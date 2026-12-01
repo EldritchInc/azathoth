@@ -72,6 +72,16 @@ from azathoth.providers.integration import (
     provider_integrations,
     provider_secrets,
 )
+from azathoth.providers.local_models import (
+    DEFAULT_LOCAL_TIMEOUT_SECONDS,
+    LOCAL_MODELS_VARIABLE,
+    LOCAL_PROVIDER,
+    LocalModel,
+    LocalModels,
+    LocalModelsConfigurationError,
+    LocalServer,
+    load_local_models,
+)
 from azathoth.providers.memory_portfolio_repository import (
     InMemoryModelPortfolioRepository,
     require_model_portfolio_repository,
@@ -174,6 +184,14 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "DEFAULT_LOCAL_TIMEOUT_SECONDS",
+    "LOCAL_MODELS_VARIABLE",
+    "LOCAL_PROVIDER",
+    "LocalModel",
+    "LocalModels",
+    "LocalModelsConfigurationError",
+    "LocalServer",
+    "load_local_models",
     "AI_GATEWAY_API_KEY_VARIABLE",
     "AI_GATEWAY_BASE_URL",
     "AI_GATEWAY_PROVIDER",

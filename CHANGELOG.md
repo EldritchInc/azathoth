@@ -38,6 +38,16 @@ own rate, and the Vercel AI Gateway is a provider.
   [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md)
   is the guide ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
 
+### Models on Your Own Hardware
+
+- `AZATHOTH_LOCAL_MODELS` names a document that declares servers on your
+  own hardware, such as vLLM, LM Studio or llama.cpp's server, and the
+  models each serves: what each costs per million tokens, zero being free
+  at the margin, its limits, its modalities and its capabilities. A server
+  that takes a key names the variable that holds it; a document holding a
+  key, or naming a server or model twice, is refused
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they
