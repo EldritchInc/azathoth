@@ -107,11 +107,15 @@ class OpenAICompatibleLanguageModel:
         *,
         provider: str,
         model: str,
+        request_model: str | None = None,
         pricing: ModelPricing | None = None,
         reads_pdfs: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Create a model; `pricing` is its catalog price, used when the provider reports no cost.
+
+        `request_model` is the name the provider knows the model by, when it
+        is not `model`, as a local server's model is named after its server.
 
         Raises:
             ValueError: The provider or the model is not named.
@@ -126,6 +130,7 @@ class OpenAICompatibleLanguageModel:
         self._configuration = configuration
         self._provider = provider
         self._model = model
+        self._request_model = request_model or model
         self._pricing = pricing
         self._reads_pdfs = reads_pdfs
         self._transport = transport
@@ -154,7 +159,7 @@ class OpenAICompatibleLanguageModel:
         """
 
         body = openai_compatible_request(
-            self._model,
+            self._request_model,
             prompt,
             identifier=self.identifier,
             reads_pdfs=self._reads_pdfs,

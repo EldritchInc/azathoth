@@ -47,6 +47,15 @@ own rate, and the Vercel AI Gateway is a provider.
   that takes a key names the variable that holds it; a document holding a
   key, or naming a server or model twice, is refused
   ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- Local servers are a provider, `local`, on when `AZATHOTH_LOCAL_MODELS`
+  names the document. Each server is asked which models it has loaded, and
+  each is named `local/<server>/<model>`: listed as declared, or unpriced
+  when the document does not declare it, and run through the server's
+  OpenAI-shaped completions by the name the server knows it by. A server
+  that cannot be reached lists nothing and says so, without stopping the
+  command.
+  [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md)
+  is the guide ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
 ## 1.6.0
 

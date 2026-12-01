@@ -24,6 +24,7 @@ USER_GUIDES = (
     "docs/openrouter.md",
     "docs/bedrock.md",
     "docs/ai-gateway.md",
+    "docs/local-models.md",
     "docs/examples.md",
     "docs/getting-started.md",
     "docs/container.md",

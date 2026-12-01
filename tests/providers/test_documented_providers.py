@@ -16,6 +16,7 @@ GUIDES = {
     "openrouter": "docs/openrouter.md",
     "bedrock": "docs/bedrock.md",
     "ai-gateway": "docs/ai-gateway.md",
+    "local": "docs/local-models.md",
 }
 """The guide that connects each provider, by the provider's name."""
 

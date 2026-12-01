@@ -66,6 +66,7 @@ from azathoth.providers.integration import (
     PROVIDERS_WITH_FIELDS,
     AIGatewayIntegration,
     BedrockIntegration,
+    LocalIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
     provider_environment,
@@ -81,6 +82,14 @@ from azathoth.providers.local_models import (
     LocalModelsConfigurationError,
     LocalServer,
     load_local_models,
+)
+from azathoth.providers.local_servers import (
+    DISCOVERY_TIMEOUT_SECONDS,
+    LocalModelDirectory,
+    LocalModelRegistryLoader,
+    local_key_variables,
+    local_models_path,
+    local_server_configurations,
 )
 from azathoth.providers.memory_portfolio_repository import (
     InMemoryModelPortfolioRepository,
@@ -184,6 +193,13 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "DISCOVERY_TIMEOUT_SECONDS",
+    "LocalIntegration",
+    "LocalModelDirectory",
+    "LocalModelRegistryLoader",
+    "local_key_variables",
+    "local_models_path",
+    "local_server_configurations",
     "DEFAULT_LOCAL_TIMEOUT_SECONDS",
     "LOCAL_MODELS_VARIABLE",
     "LOCAL_PROVIDER",
