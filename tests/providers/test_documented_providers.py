@@ -29,6 +29,24 @@ GUIDES = {
 
 REPOSITORY = "https://github.com/EldritchInc/azathoth/blob/main"
 
+LISTED_AS = {
+    "openrouter": "OpenRouter",
+    "bedrock": "Bedrock",
+    "ai-gateway": "the AI Gateway",
+    "local": "local servers",
+    "ollama": "Ollama",
+    "anthropic": "Anthropic",
+    "openai": "OpenAI",
+    "google": "Google",
+    "mistral": "Mistral",
+    "xai": "xAI",
+    "nanogpt": "NanoGPT",
+}
+"""How the providers README names each provider in the order they are listed."""
+
+ORDER = "in the order their models are listed:"
+"""What opens the providers README's sentence listing the integrations in order."""
+
 
 def text(
     path: Path,
@@ -85,6 +103,57 @@ def test_the_providers_readme_describes_declared_prices_and_anthropic() -> None:
         "ADR 0147",
     ):
         assert name in readme, name
+
+
+def test_the_providers_readme_lists_the_integrations_in_their_order() -> None:
+    readme = " ".join(text(PROVIDERS_README).split())
+    start = readme.index(ORDER) + len(ORDER)
+    sentence = readme[start : readme.index(".", start)]
+
+    assert set(LISTED_AS) == {integration.name for integration in provider_integrations()}
+
+    position = 0
+
+    for integration in provider_integrations():
+        found = sentence.find(LISTED_AS[integration.name], position)
+
+        assert found >= position, (integration.name, sentence)
+
+        position = found + len(LISTED_AS[integration.name])
+
+
+def test_the_providers_readme_describes_the_providers_reached_directly() -> None:
+    readme = text(PROVIDERS_README)
+
+    for name in (
+        "## Providers Reached Directly",
+        "### OpenAI",
+        "### Google",
+        "### Mistral",
+        "### xAI",
+        "### NanoGPT",
+        "`OpenAIModelDirectory`",
+        "`GoogleModelDirectory`",
+        "`MistralModelDirectory`",
+        "`XAIModelDirectory`",
+        "`NanoGPTModelDirectory`",
+        "`openai_chats`",
+        "`google_chats`",
+        "`xai_chats`",
+        "`GOOGLE_OPENAI_BASE_URL`",
+        "openai/<id>",
+        "google/<id>",
+        "mistral/<id>",
+        "xai/<id>",
+        "nanogpt/<id>",
+        "ADR 0148",
+    ):
+        assert name in readme, name
+
+    for integration in provider_integrations():
+        if integration.name in ("openai", "google", "mistral", "xai", "nanogpt"):
+            for variable in integration.variables:
+                assert f"`{variable}`" in readme, variable
 
 
 def test_the_prices_guide_says_how_a_declared_price_is_used() -> None:

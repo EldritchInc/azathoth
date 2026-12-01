@@ -553,9 +553,10 @@ integration says:
 
 `provider_integrations()` returns every integration, in the order their
 models are listed: OpenRouter, Bedrock, the AI Gateway, local servers,
-Ollama, then Anthropic. The command line and the service API both build the
-environment the integrations read with `provider_environment`, and discover
-models with `provider_directories`; neither names a provider.
+Ollama, Anthropic, OpenAI, Google, Mistral, xAI, then NanoGPT. The command
+line and the service API both build the environment the integrations read
+with `provider_environment`, and discover models with
+`provider_directories`; neither names a provider.
 
 An integration reads nothing but the environment it is given, and reaches
 its provider only when asked for its directory or registry, so listing the
@@ -821,6 +822,78 @@ written to its cache. A reply's `prompt_tokens` are all three, with
 `cached_prompt_tokens` and `cache_write_prompt_tokens` counted apart. A
 refusal is a `ModelExecutionError`, and so is a refused request, naming its
 status and Anthropic's error type.
+
+## Providers Reached Directly
+
+Azathoth 1.7 reaches five more providers on their own keys (ADR 0148). Each
+is on when its variable holds a key, and each one's guide is linked from the
+project README. Their listings say different amounts about their models;
+Azathoth reads what each says and assumes nothing more. A model of unknown
+limits is a text model, so a step that requires images, files or a minimum
+context window is never filled by it.
+
+Every one runs its models on `OpenAICompatibleLanguageModel` at its catalog
+price, with the cached prompt tokens its provider reports at the cached
+rate, and is given 600 seconds a call and 30 to list.
+
+| Provider | Variable | Identifier | Priced by |
+| --- | --- | --- | --- |
+| OpenAI | `OPENAI_API_KEY` | `openai/<id>` | The prices document |
+| Google | `GEMINI_API_KEY` | `google/<id>` | The prices document |
+| Mistral | `MISTRAL_API_KEY` | `mistral/<id>` | The prices document |
+| xAI | `XAI_API_KEY` | `xai/<id>` | The prices document |
+| NanoGPT | `NANOGPT_API_KEY` | `nanogpt/<id>` | Its own listing |
+
+### OpenAI
+
+`OpenAIModelDirectory` reads `GET /v1/models`, which names each model and
+nothing else. `openai_chats` keeps the families that chat, leaving out
+those whose names start with one of `NOT_CHAT_PREFIXES` (embedding, speech,
+transcription, images, moderation and the legacy completion models) or hold
+one of `NOT_CHAT_MARKERS` (realtime, transcription, audio and speech). Each
+is listed as `openai/<id>`, a text model of unknown limits. A model the rule
+misses is listed unpriced, so the optimizer never chooses it.
+
+### Google
+
+`GoogleModelDirectory` reads every page of the Gemini API's own listing,
+`GET /v1beta/models`, `PAGE_SIZE` at a time, with the key in
+`x-goog-api-key`. `google_chats` keeps a model that supports
+`generateContent` and does not speak, draw, stream audio or run live; it is
+listed as `google/<id>`, a text model with the listing's input and output
+limits. Its models run at `GOOGLE_OPENAI_BASE_URL`, Google's
+OpenAI-compatible endpoint.
+
+### Mistral
+
+`MistralModelDirectory` reads `GET /v1/models` and lists each model whose
+capabilities include `completion_chat` as `mistral/<id>`: `vision` is vision
+and image input, `function_calling` is tool use, and its context length is
+`max_context_length`.
+
+### xAI
+
+`XAIModelDirectory` reads `GET /v1/models`, OpenAI's shape, which names
+each model and nothing else. `xai_chats` leaves out the models whose names
+hold `-image`, `-imagine` or `-video`; the rest are listed as `xai/<id>`,
+text models of unknown limits. xAI's own richer listing gives prices in
+units not yet confirmed, so its models are priced by the prices document.
+
+### NanoGPT
+
+`NanoGPTModelDirectory` reads `GET /api/v1/models?detailed=true` and lists
+each model not marked unavailable as `nanogpt/<id>`, keeping the maker in
+NanoGPT's identifier, as in `nanogpt/openai/<model>`:
+
+- `vision` is vision and image input, `pdf_upload` file input,
+  `tool_calling` tool use, and `structured_output` structured output;
+- its limits are `context_length` and `max_output_tokens`;
+- `prompt` and `completion` are its price per million tokens, when the
+  listing's `unit` is `per_million_tokens`, and its cache read and write
+  rates, given per thousand tokens, are multiplied by a thousand.
+
+A price in any other unit or currency is no price, so the prices document
+can fill it in.
 
 ## Persistence Boundaries
 
