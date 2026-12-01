@@ -1524,6 +1524,10 @@ Either way the run stops where it is, releases its lease at once, and is not
 recorded as a finished run: its journal shows how far it got. Nothing is
 printed on stdout, and `job run` prints no envelope.
 
+SIGTERM cancels the command's own tasks and leaves asyncio's to asyncio, so
+a command terminated just as a tool's process starts kills that process and
+stops at once (ADR 0149).
+
 # Resume an Interrupted Run
 
 A run that stopped before it finished resumes where it stopped, under the
