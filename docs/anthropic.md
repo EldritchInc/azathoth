@@ -77,6 +77,7 @@ $env:AZATHOTH_MODEL_PRICES = "$HOME\model-prices.json"
 
 The document prices any model its provider leaves unpriced, not only
 Anthropic's. It never overrides a price a provider gives.
+[Pricing Models](model-prices.md) says more.
 
 ## 4. Find and Authorize Models
 

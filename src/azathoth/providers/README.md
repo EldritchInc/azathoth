@@ -107,8 +107,9 @@ Provider-specific implementations translate external provider APIs into
 V1 includes `OpenRouterModelDirectory` for OpenRouter discovery. Azathoth
 1.1 adds `BedrockModelDirectory` for Amazon Bedrock (ADR 0103), and 1.7
 `AIGatewayModelDirectory` for the Vercel AI Gateway (ADR 0144),
-`LocalModelDirectory` for servers on your own hardware and
-`OllamaModelDirectory` for Ollama (ADR 0145).
+`LocalModelDirectory` for servers on your own hardware,
+`OllamaModelDirectory` for Ollama (ADR 0145), and `AnthropicModelDirectory`
+for Anthropic (ADR 0147).
 
 Provider discovery can fail explicitly with `ModelDiscoveryError`. A local
 server or Ollama that cannot be reached is the exception: it lists no
@@ -516,8 +517,12 @@ estimated zero. `FREE_AT_THE_MARGIN` is that price.
 own prompt cache; `prompt_tokens` includes them. A `ModelPricing` may carry
 `cached_input_usd_per_million_tokens`, and `estimated_cost` charges cached
 tokens at that rate, or at the full input rate when there is none (ADR
-0144). A response with no cached tokens, and a price with no cached rate,
-serialize as they always did, so no model's fingerprint changes.
+0144). `cache_write_prompt_tokens` counts those the provider wrote to its
+cache, which `prompt_tokens` also includes, charged at
+`cache_write_input_usd_per_million_tokens` or the full input rate (ADR
+0146). A response with no cached or written tokens, and a price with no
+cached or write rate, serialize as they always did, so no model's
+fingerprint changes.
 
 ## Model Executor
 
@@ -547,11 +552,10 @@ integration says:
 - the `registry` that runs the models of a catalog that are its own.
 
 `provider_integrations()` returns every integration, in the order their
-models are listed: OpenRouter, Bedrock, the AI Gateway, local servers, then
-Ollama. The command
-line and the service API both build the environment the integrations read
-with `provider_environment`, and ask each integration that is on for its
-directory and registry; neither names a provider.
+models are listed: OpenRouter, Bedrock, the AI Gateway, local servers,
+Ollama, then Anthropic. The command line and the service API both build the
+environment the integrations read with `provider_environment`, and discover
+models with `provider_directories`; neither names a provider.
 
 An integration reads nothing but the environment it is given, and reaches
 its provider only when asked for its directory or registry, so listing the
@@ -770,6 +774,53 @@ vision and image input, and the context length is
 `<architecture>.context_length`. Each is free at the margin unless the
 document's `ollama` section prices it. `OllamaModelRegistryLoader` runs
 them through Ollama's OpenAI-shaped completions at `/v1`.
+
+## Declared Prices
+
+Azathoth 1.7 prices models their provider does not price (ADR 0146).
+[Pricing Models](../../../docs/model-prices.md) is the guide.
+
+`AZATHOTH_MODEL_PRICES` names a JSON document, read by `load_model_prices`
+into `ModelPrices`, whose `models` map a full identifier,
+`<provider>/<model>`, to a `ModelPricing`. A document that cannot be used
+raises `ModelPricesConfigurationError`, a `ProviderSetupError`.
+
+`provider_directories` gives each provider that is on its directory, as the
+command line and the service API both discover models. With a document
+named, each is a `PricedModelDirectory`, which fills in the document's price
+for a model its provider lists without one. A provider's own price is never
+overridden. The document is read only when some provider is on.
+
+## Anthropic
+
+Azathoth 1.7 reaches Anthropic directly (ADR 0147), at
+`https://api.anthropic.com/v1`, when `ANTHROPIC_API_KEY` holds a key.
+[Connecting Anthropic](../../../docs/anthropic.md) is the guide. Every
+request carries the key in `x-api-key` and `ANTHROPIC_VERSION` in
+`anthropic-version`.
+
+`AnthropicModelDirectory` reads every page of `GET /v1/models`, and lists
+each model that is not retired as `anthropic/<id>`: `image_input` is vision
+and image input, `pdf_input` file input, `structured_outputs` structured
+output, and every model uses tools. Its limits are `max_input_tokens` and
+`max_tokens`. Its listing names no price.
+
+`AnthropicLanguageModel` sends a prompt to `POST /v1/messages` as one user
+message, asking for the model's output limit, or
+`DEFAULT_ANTHROPIC_MAX_TOKENS`:
+
+- text, images as base64 image blocks, and PDFs as base64 document blocks
+  named `document-<n>`, only to a model that reads them;
+- documents cited when the prompt asks for native citations, Anthropic's
+  citations becoming the reply's;
+- one cache breakpoint after the last image or document, and none on a
+  prompt of text alone.
+
+Anthropic's `input_tokens` counts only the tokens neither read from nor
+written to its cache. A reply's `prompt_tokens` are all three, with
+`cached_prompt_tokens` and `cache_write_prompt_tokens` counted apart. A
+refusal is a `ModelExecutionError`, and so is a refused request, naming its
+status and Anthropic's error type.
 
 ## Persistence Boundaries
 

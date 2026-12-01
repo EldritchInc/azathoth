@@ -120,6 +120,7 @@ still passes, follow
 | [Connecting OpenRouter](https://github.com/EldritchInc/azathoth/blob/main/docs/openrouter.md) | An API key, finding and authorizing models, adding judges |
 | [Connecting Amazon Bedrock](https://github.com/EldritchInc/azathoth/blob/main/docs/bedrock.md) | AWS credentials, the IAM policy, pricing Bedrock models and authorizing them |
 | [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md) | One key for many providers' models, priced from the Gateway's catalog |
+| [Pricing Models](https://github.com/EldritchInc/azathoth/blob/main/docs/model-prices.md) | Prices for models their provider does not price, and how every price is used |
 | [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md) | Claude on your own Anthropic key, priced in a prices document, with citations and prompt caching |
 | [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md) | vLLM, LM Studio and llama.cpp's server, declared and priced in one document, free at the margin |
 | [Getting Started](https://github.com/EldritchInc/azathoth/blob/main/docs/getting-started.md) | One workflow from import to production |
