@@ -167,3 +167,4 @@ requests that made it:
 - [ADR 0142: Remotes Are Served from Linux and macOS](0142-remotes-are-served-from-linux-and-macos.md)
 - [ADR 0143: Providers Plug In Through One Seam](0143-providers-plug-in-through-one-seam.md)
 - [ADR 0144: The Vercel AI Gateway](0144-the-vercel-ai-gateway.md)
+- [ADR 0145: Models on Your Own Hardware](0145-models-on-your-own-hardware.md)

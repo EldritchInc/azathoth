@@ -76,11 +76,13 @@ def no_boto3() -> NoReturn:
 #
 
 
-def test_the_integrations_are_openrouter_then_bedrock_then_the_ai_gateway() -> None:
+def test_the_integrations_are_listed_in_the_order_they_were_added() -> None:
     assert tuple(integration.name for integration in provider_integrations()) == (
         "openrouter",
         "bedrock",
         "ai-gateway",
+        "local",
+        "ollama",
     )
 
 

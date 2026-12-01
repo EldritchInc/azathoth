@@ -10,7 +10,9 @@ release dates are on the
 
 Azathoth 1.7 widens the models a workflow can use. So far, every provider
 plugs into Azathoth the same way, cached prompt tokens are priced at their
-own rate, and the Vercel AI Gateway is a provider.
+own rate, the Vercel AI Gateway is a provider, and so are models on your own
+hardware: servers you declare in one document, and Ollama, free at the
+margin unless you price them.
 
 ### Providers
 
@@ -37,6 +39,38 @@ own rate, and the Vercel AI Gateway is a provider.
   kept as a secret beside the settings OpenRouter and Bedrock have.
   [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md)
   is the guide ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
+
+### Models on Your Own Hardware
+
+- `AZATHOTH_LOCAL_MODELS` names a document that declares servers on your
+  own hardware, such as vLLM, LM Studio or llama.cpp's server, and the
+  models each serves: what each costs per million tokens, zero being free
+  at the margin, its limits, its modalities and its capabilities. A server
+  that takes a key names the variable that holds it; a document holding a
+  key, or naming a server or model twice, is refused
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- Local servers are a provider, `local`, on when `AZATHOTH_LOCAL_MODELS`
+  names the document. Each server is asked which models it has loaded, and
+  each is named `local/<server>/<model>`: listed as declared, or unpriced
+  when the document does not declare it, and run through the server's
+  OpenAI-shaped completions by the name the server knows it by. A server
+  that cannot be reached lists nothing and says so, without stopping the
+  command.
+  [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md)
+  is the guide ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- Ollama is a provider, on when `AZATHOTH_OLLAMA` turns it on, and found
+  where `OLLAMA_HOST` says. Its models that complete prompts are listed as
+  `ollama/<model:tag>`, with the context length and capabilities Ollama
+  shows, and run through its OpenAI-shaped completions. They are free at
+  the margin unless the local models document's `ollama` section prices
+  them. Ollama that cannot be reached lists nothing and says so
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- A price of zero is free at the margin. A free model is strictly cheaper
+  than any paid one, so the optimizer substitutes it when it passes, and
+  two free models are not cheaper than each other. A call to one is spent
+  as an estimated zero, never an unpriced call. `model show` says
+  `free at the margin` for a price of zero, here and on a remote
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
 ## 1.6.0
 

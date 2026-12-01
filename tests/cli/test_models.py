@@ -14,6 +14,7 @@ from azathoth.cli import (
     list_portfolio_models,
     show_model,
 )
+from azathoth.cli.rendering.prices import price_text
 from azathoth.providers import (
     ModelCapability,
     ModelCatalog,
@@ -272,6 +273,34 @@ def test_model_show_renders_unknown_optional_metadata(
     assert "Maximum Output Tokens: unknown\n" in captured.out
     assert "Input Price: unknown\n" in captured.out
     assert "Output Price: unknown\n" in captured.out
+
+
+def test_model_show_says_a_free_price_is_free_at_the_margin(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    model = ModelMetadata(
+        provider="ollama",
+        model="llama3.3:70b",
+        display_name="llama3.3:70b",
+        pricing=ModelPricing(
+            input_usd_per_million_tokens=0.0,
+            output_usd_per_million_tokens=0.0,
+        ),
+    )
+
+    configure_models(monkeypatch, ModelCatalog(models=(model,)))
+
+    assert show_model(model.identifier) == 0
+
+    out = capsys.readouterr().out
+
+    assert out.endswith("Input Price: free at the margin\nOutput Price: free at the margin\n")
+
+
+def test_model_show_says_each_price_that_is_free_on_its_own() -> None:
+    assert price_text(0.0) == "free at the margin"
+    assert price_text(0.5) == "$0.500000 per million tokens"
 
 
 def test_model_show_reports_model_not_currently_available(

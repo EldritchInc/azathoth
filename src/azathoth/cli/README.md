@@ -3531,7 +3531,9 @@ For example:
 openrouter/some-model
 ```
 
-The command inspects current model metadata.
+The command inspects current model metadata. A price is per million
+tokens, `unknown` when the provider gives none, and `free at the margin` when
+it is zero, as a model on your own hardware is declared (ADR 0145).
 
 # Authorize a Model
 

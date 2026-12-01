@@ -18,6 +18,7 @@ from azathoth.cli.remote_models import (
     model_policy_on_remote,
     show_model_on_remote,
 )
+from azathoth.cli.rendering.prices import price_text
 from azathoth.cli.service import current_author
 from azathoth.providers import (
     ModelCapability,
@@ -353,9 +354,9 @@ def _print_model(
         print("Output Price: unknown")
         return
 
-    print(f"Input Price: ${model.pricing.input_usd_per_million_tokens:.6f} per million tokens")
+    print(f"Input Price: {price_text(model.pricing.input_usd_per_million_tokens)}")
 
-    print(f"Output Price: ${model.pricing.output_usd_per_million_tokens:.6f} per million tokens")
+    print(f"Output Price: {price_text(model.pricing.output_usd_per_million_tokens)}")
 
 
 def _render_values(

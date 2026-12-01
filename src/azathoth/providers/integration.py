@@ -43,6 +43,27 @@ from azathoth.providers.bedrock_configuration import (
 )
 from azathoth.providers.bedrock_directory import BedrockModelDirectory
 from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.local_models import (
+    LOCAL_MODELS_VARIABLE,
+    LOCAL_PROVIDER,
+    LocalModels,
+    load_local_models,
+)
+from azathoth.providers.local_servers import (
+    LocalModelDirectory,
+    LocalModelRegistryLoader,
+    local_key_variables,
+    local_models_path,
+)
+from azathoth.providers.ollama import (
+    OLLAMA_ENABLED_VARIABLE,
+    OLLAMA_HOST_VARIABLE,
+    OLLAMA_PROVIDER,
+    OllamaModelDirectory,
+    OllamaModelRegistryLoader,
+    ollama_base_url,
+    ollama_enabled,
+)
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.openrouter_directory import OpenRouterModelDirectory
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
@@ -317,6 +338,140 @@ class AIGatewayIntegration:
         return ai_gateway_configuration(environment[AI_GATEWAY_API_KEY_VARIABLE])
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class LocalIntegration:
+    """Servers on your own hardware, on when `AZATHOTH_LOCAL_MODELS` names a document (ADR 0145).
+
+    The document is read each time a directory or registry is asked for, so
+    a change to it is seen by the next command.
+    """
+
+    name: str = LOCAL_PROVIDER
+    variables: tuple[str, ...] = (LOCAL_MODELS_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment names a local models document."""
+
+        return local_models_path(environment) is not None
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists what the declared servers have loaded.
+
+        Raises:
+            LocalModelsConfigurationError: The document cannot be used, or a
+                server's key variable is not set.
+            ValueError: The environment names no document.
+        """
+
+        return LocalModelDirectory(self._document(environment), environment)
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each local model in the catalog.
+
+        Raises:
+            LocalModelsConfigurationError: The document cannot be used, or a
+                server's key variable is not set.
+            ValueError: The environment names no document.
+        """
+
+        return LocalModelRegistryLoader(self._document(environment), environment).load_registry(
+            catalog
+        )
+
+    def _document(
+        self,
+        environment: Mapping[str, str],
+    ) -> LocalModels:
+        """Read the document, or refuse when none is named."""
+
+        path = local_models_path(environment)
+
+        if path is None:
+            raise ValueError(f"{LOCAL_MODELS_VARIABLE} is not set, so local servers are off.")
+
+        return load_local_models(path)
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class OllamaIntegration:
+    """Ollama, on when `AZATHOTH_OLLAMA` turns it on (ADR 0145).
+
+    Its models are free at the margin unless the local models document, when
+    `AZATHOTH_LOCAL_MODELS` names one, prices them.
+    """
+
+    name: str = OLLAMA_PROVIDER
+    variables: tuple[str, ...] = (OLLAMA_ENABLED_VARIABLE, OLLAMA_HOST_VARIABLE)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether `AZATHOTH_OLLAMA` turns Ollama on."""
+
+        return ollama_enabled(environment)
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Ollama's models, priced.
+
+        Raises:
+            LocalModelsConfigurationError: A local models document is named
+                and cannot be used.
+            ValueError: The environment does not turn Ollama on.
+        """
+
+        self._require_on(environment)
+        path = local_models_path(environment)
+
+        return OllamaModelDirectory(
+            ollama_base_url(environment),
+            prices=load_local_models(path) if path is not None else None,
+        )
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Ollama model in the catalog.
+
+        Raises:
+            ValueError: The environment does not turn Ollama on.
+        """
+
+        self._require_on(environment)
+
+        return OllamaModelRegistryLoader(ollama_base_url(environment)).load_registry(catalog)
+
+    def _require_on(
+        self,
+        environment: Mapping[str, str],
+    ) -> None:
+        """Refuse when Ollama is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{OLLAMA_ENABLED_VARIABLE} is not set, so Ollama is off.")
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -331,6 +486,8 @@ def provider_integrations(
         OpenRouterIntegration(),
         BedrockIntegration(driver=bedrock_driver),
         AIGatewayIntegration(),
+        LocalIntegration(),
+        OllamaIntegration(),
     )
 
 
@@ -361,14 +518,22 @@ def provider_secrets(
 ) -> tuple[tuple[str, SecretStr], ...]:
     """Return the set variables of every provider without fields of its own, as secrets.
 
-    An empty variable is not kept, as an empty key turns no provider on.
+    They are each integration's variables, and the variables the local models
+    document names for its servers' keys (ADR 0145). An empty variable is not
+    kept, as an empty key turns no provider on.
     """
 
-    return tuple(
-        (name, SecretStr(environment[name]))
+    names = [
+        name
         for integration in provider_integrations()
         if integration.name not in PROVIDERS_WITH_FIELDS
         for name in integration.variables
+    ]
+    names.extend(local_key_variables(environment))
+
+    return tuple(
+        (name, SecretStr(environment[name]))
+        for name in dict.fromkeys(names)
         if environment.get(name)
     )
 
@@ -380,6 +545,8 @@ __all__ = [
     "PROVIDERS_WITH_FIELDS",
     "AIGatewayIntegration",
     "BedrockIntegration",
+    "LocalIntegration",
+    "OllamaIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
     "provider_environment",

@@ -66,11 +66,31 @@ from azathoth.providers.integration import (
     PROVIDERS_WITH_FIELDS,
     AIGatewayIntegration,
     BedrockIntegration,
+    LocalIntegration,
+    OllamaIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
     provider_environment,
     provider_integrations,
     provider_secrets,
+)
+from azathoth.providers.local_models import (
+    DEFAULT_LOCAL_TIMEOUT_SECONDS,
+    LOCAL_MODELS_VARIABLE,
+    LOCAL_PROVIDER,
+    LocalModel,
+    LocalModels,
+    LocalModelsConfigurationError,
+    LocalServer,
+    load_local_models,
+)
+from azathoth.providers.local_servers import (
+    DISCOVERY_TIMEOUT_SECONDS,
+    LocalModelDirectory,
+    LocalModelRegistryLoader,
+    local_key_variables,
+    local_models_path,
+    local_server_configurations,
 )
 from azathoth.providers.memory_portfolio_repository import (
     InMemoryModelPortfolioRepository,
@@ -96,6 +116,17 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+)
+from azathoth.providers.ollama import (
+    DEFAULT_OLLAMA_URL,
+    FREE_AT_THE_MARGIN,
+    OLLAMA_ENABLED_VARIABLE,
+    OLLAMA_HOST_VARIABLE,
+    OLLAMA_PROVIDER,
+    OllamaModelDirectory,
+    OllamaModelRegistryLoader,
+    ollama_base_url,
+    ollama_enabled,
 )
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -174,6 +205,31 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "DEFAULT_OLLAMA_URL",
+    "FREE_AT_THE_MARGIN",
+    "OLLAMA_ENABLED_VARIABLE",
+    "OLLAMA_HOST_VARIABLE",
+    "OLLAMA_PROVIDER",
+    "OllamaIntegration",
+    "OllamaModelDirectory",
+    "OllamaModelRegistryLoader",
+    "ollama_base_url",
+    "ollama_enabled",
+    "DISCOVERY_TIMEOUT_SECONDS",
+    "LocalIntegration",
+    "LocalModelDirectory",
+    "LocalModelRegistryLoader",
+    "local_key_variables",
+    "local_models_path",
+    "local_server_configurations",
+    "DEFAULT_LOCAL_TIMEOUT_SECONDS",
+    "LOCAL_MODELS_VARIABLE",
+    "LOCAL_PROVIDER",
+    "LocalModel",
+    "LocalModels",
+    "LocalModelsConfigurationError",
+    "LocalServer",
+    "load_local_models",
     "AI_GATEWAY_API_KEY_VARIABLE",
     "AI_GATEWAY_BASE_URL",
     "AI_GATEWAY_PROVIDER",

@@ -13,6 +13,7 @@ from collections.abc import Sequence
 
 from azathoth import api
 from azathoth.cli.configuration import CliRuntimeConfiguration
+from azathoth.cli.rendering.prices import price_text
 from azathoth.cli.rendering.production_views import author_text
 from azathoth.cli.service import service_instance
 from azathoth.sensitivity import DataPolicy, PolicyAnswer
@@ -94,8 +95,8 @@ def show_model_on_remote(
 
         return 0
 
-    print(f"Input Price: ${model.input_usd_per_million_tokens:.6f} per million tokens")
-    print(f"Output Price: ${model.output_usd_per_million_tokens:.6f} per million tokens")
+    print(f"Input Price: {price_text(model.input_usd_per_million_tokens)}")
+    print(f"Output Price: {price_text(model.output_usd_per_million_tokens)}")
 
     return 0
 

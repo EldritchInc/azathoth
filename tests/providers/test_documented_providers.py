@@ -16,6 +16,8 @@ GUIDES = {
     "openrouter": "docs/openrouter.md",
     "bedrock": "docs/bedrock.md",
     "ai-gateway": "docs/ai-gateway.md",
+    "local": "docs/local-models.md",
+    "ollama": "docs/local-models.md",
 }
 """The guide that connects each provider, by the provider's name."""
 
@@ -58,6 +60,42 @@ def test_the_gateway_guide_names_its_models_and_where_they_come_from() -> None:
     assert "AI_GATEWAY_API_KEY" in guide
     assert "base price" in guide
     assert "cached" in guide
+
+
+def test_the_providers_readme_describes_models_on_your_own_hardware() -> None:
+    readme = text(PROVIDERS_README)
+
+    for name in (
+        "## Models on Your Own Hardware",
+        "### The local models document",
+        "### Local servers",
+        "### Ollama",
+        "`LocalModelsConfigurationError`",
+        "`LocalModelDirectory`",
+        "`OllamaModelDirectory`",
+        "`FREE_AT_THE_MARGIN`",
+        "local/<server>/<model>",
+        "ollama/<model:tag>",
+        "free at the margin",
+        "ADR 0145",
+    ):
+        assert name in readme, name
+
+
+def test_the_local_models_guide_covers_every_server_and_ollama() -> None:
+    guide = text(PROJECT_ROOT / GUIDES["local"])
+
+    for name in (
+        "LM Studio",
+        "vLLM",
+        "llama.cpp",
+        "## Ollama",
+        "`OLLAMA_HOST`",
+        "free at the margin",
+        "`api_key_variable`",
+        "could not be reached",
+    ):
+        assert name in guide, name
 
 
 def test_the_providers_readme_describes_the_seam_and_the_gateway() -> None:

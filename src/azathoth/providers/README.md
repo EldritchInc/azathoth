@@ -106,9 +106,13 @@ Provider-specific implementations translate external provider APIs into
 
 V1 includes `OpenRouterModelDirectory` for OpenRouter discovery. Azathoth
 1.1 adds `BedrockModelDirectory` for Amazon Bedrock (ADR 0103), and 1.7
-`AIGatewayModelDirectory` for the Vercel AI Gateway (ADR 0144).
+`AIGatewayModelDirectory` for the Vercel AI Gateway (ADR 0144),
+`LocalModelDirectory` for servers on your own hardware and
+`OllamaModelDirectory` for Ollama (ADR 0145).
 
-Provider discovery can fail explicitly with `ModelDiscoveryError`.
+Provider discovery can fail explicitly with `ModelDiscoveryError`. A local
+server or Ollama that cannot be reached is the exception: it lists no
+models, and a warning names it, since its being off is ordinary.
 
 ## Provider Observations
 
@@ -502,6 +506,12 @@ Bedrock for a model its operator has not priced, reports `None`, and
 whatever weighs cost treats the model as unpriced: scoring a run that used
 it fails naming the model, and it is never substituted as a cheaper model.
 
+A known price of zero is free at the margin (ADR 0145): the model's
+hardware is paid for, and a call costs nothing more. It is a price, not an
+unknown one. A free model is strictly cheaper than any paid model, two free
+models are not cheaper than each other, and a call to one costs an
+estimated zero. `FREE_AT_THE_MARGIN` is that price.
+
 `cached_prompt_tokens` counts the prompt tokens the provider read from its
 own prompt cache; `prompt_tokens` includes them. A `ModelPricing` may carry
 `cached_input_usd_per_million_tokens`, and `estimated_cost` charges cached
@@ -537,7 +547,8 @@ integration says:
 - the `registry` that runs the models of a catalog that are its own.
 
 `provider_integrations()` returns every integration, in the order their
-models are listed: OpenRouter, Bedrock, then the AI Gateway. The command
+models are listed: OpenRouter, Bedrock, the AI Gateway, local servers, then
+Ollama. The command
 line and the service API both build the environment the integrations read
 with `provider_environment`, and ask each integration that is on for its
 directory and registry; neither names a provider.
@@ -709,6 +720,56 @@ Embedding and decision models are left out until the steps that use them.
 `AIGatewayModelRegistryLoader` runs each Gateway model of a catalog on
 `OpenAICompatibleLanguageModel`, at its catalog price, sending PDFs to the
 models that take the `file` modality.
+
+## Models on Your Own Hardware
+
+Azathoth 1.7 reaches models on servers you run yourself (ADR 0145).
+[Running Models on Your Own Hardware](../../../docs/local-models.md) is the
+guide.
+
+### The local models document
+
+`AZATHOTH_LOCAL_MODELS` names a JSON document, read by `load_local_models`
+into `LocalModels`. It declares each `LocalServer`, by a name that is one
+lowercase segment, with its `base_url`, an optional `api_key_variable`, and
+`timeout_seconds`, 300 unless given. Each `LocalModel` may declare a display
+name, a price, its limits, its modalities and its capabilities; one whose
+input modalities include `file` is sent PDFs. Its `ollama` section prices
+Ollama's models by name and tag.
+
+A key is never written in the document. A document holding one, naming a
+server or a model twice, or otherwise unusable, raises
+`LocalModelsConfigurationError`, a `ProviderSetupError`. The variables the
+document names for its servers' keys are kept in `provider_secrets` with
+every other new provider's, never printed.
+
+### Local servers
+
+`LocalIntegration` is on when the document is named, and reads it each time
+it is reached. `LocalModelDirectory` asks each server `GET /models`, within
+`DISCOVERY_TIMEOUT_SECONDS`, and names each model it has loaded
+`local/<server>/<model>`:
+
+- loaded and declared: listed as declared;
+- loaded and not declared: listed unpriced, so it can be seen and never
+  substituted as a cheaper model;
+- declared and not loaded: not available.
+
+`LocalModelRegistryLoader` runs each on `OpenAICompatibleLanguageModel`
+with its server's base URL, key and timeout, asking for it by the name its
+server knows it by, `request_model`.
+
+### Ollama
+
+`OllamaIntegration` is on with `AZATHOTH_OLLAMA`, and finds Ollama where
+`OLLAMA_HOST` says, as `ollama_base_url` reads it, or at
+`http://localhost:11434`. `OllamaModelDirectory` asks `GET /api/tags`, then
+`POST /api/show` for each model, and lists those whose capabilities include
+`completion` as `ollama/<model:tag>`: `tools` is tool use, `vision` is
+vision and image input, and the context length is
+`<architecture>.context_length`. Each is free at the margin unless the
+document's `ollama` section prices it. `OllamaModelRegistryLoader` runs
+them through Ollama's OpenAI-shaped completions at `/v1`.
 
 ## Persistence Boundaries
 
