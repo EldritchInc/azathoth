@@ -87,6 +87,18 @@ margin unless you price them.
   price or a reply without them is recorded as before
   ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
 
+### Anthropic
+
+- Anthropic is a provider, on when `ANTHROPIC_API_KEY` holds a key. Its
+  models are listed from its own listing as `anthropic/<id>`, with the
+  images, PDFs, structured output and limits it gives, and priced by the
+  prices document. A prompt is sent to its Messages API; documents are
+  cited when a step asks for native citations, and a prompt that shows a
+  document or an image asks Anthropic to cache it. Tokens read from and
+  written to the cache are counted and priced apart.
+  [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md)
+  is the guide ([ADR 0147](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0147-anthropic-reached-directly.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

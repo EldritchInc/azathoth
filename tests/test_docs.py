@@ -25,6 +25,7 @@ USER_GUIDES = (
     "docs/bedrock.md",
     "docs/ai-gateway.md",
     "docs/local-models.md",
+    "docs/anthropic.md",
     "docs/examples.md",
     "docs/getting-started.md",
     "docs/container.md",

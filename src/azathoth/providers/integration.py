@@ -26,6 +26,13 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
 )
+from azathoth.providers.anthropic import (
+    ANTHROPIC_API_KEY_VARIABLE,
+    ANTHROPIC_PROVIDER,
+    AnthropicConfiguration,
+    AnthropicModelDirectory,
+    AnthropicModelRegistryLoader,
+)
 from azathoth.providers.bedrock import BedrockModelRegistryLoader
 from azathoth.providers.bedrock_client import (
     AWS_DEFAULT_REGION_VARIABLE,
@@ -478,6 +485,61 @@ class OllamaIntegration:
             raise ValueError(f"{OLLAMA_ENABLED_VARIABLE} is not set, so Ollama is off.")
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class AnthropicIntegration:
+    """Anthropic, reached directly, on when `ANTHROPIC_API_KEY` holds a key (ADR 0147)."""
+
+    name: str = ANTHROPIC_PROVIDER
+    variables: tuple[str, ...] = (ANTHROPIC_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an Anthropic key; an empty one is none."""
+
+        return bool(environment.get(ANTHROPIC_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Anthropic's models.
+
+        Raises:
+            ValueError: The environment holds no Anthropic key.
+        """
+
+        return AnthropicModelDirectory(self._configuration(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Anthropic model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Anthropic key.
+        """
+
+        return AnthropicModelRegistryLoader(self._configuration(environment)).load_registry(catalog)
+
+    def _configuration(
+        self,
+        environment: Mapping[str, str],
+    ) -> AnthropicConfiguration:
+        """Return Anthropic's configuration, or refuse when it is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{ANTHROPIC_API_KEY_VARIABLE} is not set, so Anthropic is off.")
+
+        return AnthropicConfiguration(api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]))
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -494,6 +556,7 @@ def provider_integrations(
         AIGatewayIntegration(),
         LocalIntegration(),
         OllamaIntegration(),
+        AnthropicIntegration(),
     )
 
 
@@ -581,6 +644,7 @@ __all__ = [
     "OPENROUTER_PROVIDER",
     "PROVIDERS_WITH_FIELDS",
     "AIGatewayIntegration",
+    "AnthropicIntegration",
     "BedrockIntegration",
     "LocalIntegration",
     "OllamaIntegration",

@@ -169,3 +169,4 @@ requests that made it:
 - [ADR 0144: The Vercel AI Gateway](0144-the-vercel-ai-gateway.md)
 - [ADR 0145: Models on Your Own Hardware](0145-models-on-your-own-hardware.md)
 - [ADR 0146: Prices for Models Their Provider Does Not Price](0146-prices-for-models-their-provider-does-not-price.md)
+- [ADR 0147: Anthropic, Reached Directly](0147-anthropic-reached-directly.md)

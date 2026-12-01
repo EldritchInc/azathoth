@@ -9,16 +9,43 @@ models are not listed.
 
 Anthropic's listing names no price, so its models are priced by the prices
 document (ADR 0146), or not at all.
+
+A prompt is sent to `POST /v1/messages` as one user message: text, images as
+base64 image blocks, and PDFs as base64 document blocks, cited when the
+prompt asks for native citations (ADR 0116). A prompt that shows content
+marks one cache breakpoint after the last of it, so a document asked many
+questions is read from Anthropic's cache. Anthropic's `input_tokens` counts
+only the tokens neither read from nor written to its cache; a reply's prompt
+tokens are all three, with those read and written counted apart.
 """
 
-from typing import Final
+import base64
+from time import perf_counter
+from typing import Any, Final, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, ValidationError
 
-from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelCapability, ModelModality
+from azathoth.inputs import PDF_MEDIA_TYPE
+from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.content import prompt_content_bytes
+from azathoth.providers.exceptions import (
+    ModelDiscoveryError,
+    ModelExecutionError,
+    UnsupportedModelRequestError,
+)
+from azathoth.providers.models import (
+    ModelCapability,
+    ModelModality,
+    ModelPricing,
+    ModelResponse,
+    NativeCitation,
+    Prompt,
+    TextPart,
+)
+from azathoth.providers.pricing import estimated_cost
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.registry import LanguageModelRegistry
 
 ANTHROPIC_PROVIDER: Final = "anthropic"
 """The provider of every Anthropic model reached directly, as in `anthropic/<id>`."""
@@ -38,6 +65,18 @@ PAGE_SIZE: Final = 1000
 RETIRED: Final = "retired"
 """The lifecycle of a model no longer available for use."""
 
+DEFAULT_ANTHROPIC_MAX_TOKENS: Final = 8192
+"""The output limit a call asks for when its model's listing gives none."""
+
+DISCOVERY_TIMEOUT_SECONDS: Final = 30.0
+"""How long one page of the listing is given, however long a call is."""
+
+REFUSAL: Final = "refusal"
+"""The stop reason of a reply Anthropic declined to give."""
+
+CACHE_BREAKPOINT: Final[dict[str, JsonValue]] = {"type": "ephemeral"}
+"""What marks the end of the part of a prompt Anthropic may cache."""
+
 
 class AnthropicConfiguration(BaseModel):
     """What Azathoth needs to call Anthropic."""
@@ -46,7 +85,8 @@ class AnthropicConfiguration(BaseModel):
 
     api_key: SecretStr
     base_url: str = Field(default=ANTHROPIC_BASE_URL, min_length=1)
-    timeout_seconds: float = Field(default=120.0, gt=0.0)
+    timeout_seconds: float = Field(default=600.0, gt=0.0)
+    """How long a call is given: long, since a model may write up to its output limit."""
 
     def headers(
         self,
@@ -135,7 +175,7 @@ class AnthropicModelDirectory:
 
         async with httpx.AsyncClient(
             base_url=f"{self._configuration.base_url.rstrip('/')}/",
-            timeout=self._configuration.timeout_seconds,
+            timeout=min(self._configuration.timeout_seconds, DISCOVERY_TIMEOUT_SECONDS),
             transport=self._transport,
             headers=self._configuration.headers(),
         ) as client:
@@ -170,6 +210,329 @@ class AnthropicModelDirectory:
             raise ValueError("Anthropic model identifier must not be empty.")
 
         return next((model for model in await self.models() if model.model == identifier), None)
+
+
+class _Citation(BaseModel):
+    """One citation Anthropic returned of a document the prompt showed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str = ""
+    cited_text: str = ""
+    document_index: int | None = Field(default=None, ge=0)
+    start_page_number: int | None = None
+    end_page_number: int | None = None
+
+    def native(
+        self,
+        supports: str,
+    ) -> NativeCitation | None:
+        """Return the citation, provider-neutral, or None when it names no text of a document.
+
+        Anthropic's `end_page_number` is exclusive; a native citation names
+        the last page the text lies on.
+        """
+
+        if self.document_index is None or not self.cited_text:
+            return None
+
+        pages: tuple[int, int] | None = None
+
+        if self.type == "page_location" and self.start_page_number is not None:
+            end = self.end_page_number
+            last = self.start_page_number if end is None else max(self.start_page_number, end - 1)
+            pages = (self.start_page_number, last)
+
+        return NativeCitation(
+            document=self.document_index,
+            quote=self.cited_text,
+            pages=pages,
+            supports=supports,
+        )
+
+
+class _Block(BaseModel):
+    """One block of a reply's content; its text blocks are the answer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str
+    text: str | None = None
+    citations: tuple[_Citation, ...] | None = None
+
+
+class _Usage(BaseModel):
+    """What a call used, as Anthropic counts it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    cache_read_input_tokens: int | None = Field(default=None, ge=0)
+    cache_creation_input_tokens: int | None = Field(default=None, ge=0)
+
+
+class _Message(BaseModel):
+    """The part of Anthropic's reply Azathoth reads."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: str | None = None
+    content: tuple[_Block, ...]
+    stop_reason: str | None = None
+    usage: _Usage
+
+
+class AnthropicLanguageModel:
+    """Complete prompts with one of Anthropic's models, through its Messages API."""
+
+    def __init__(
+        self,
+        configuration: AnthropicConfiguration,
+        *,
+        model: str,
+        max_tokens: int = DEFAULT_ANTHROPIC_MAX_TOKENS,
+        pricing: ModelPricing | None = None,
+        reads_pdfs: bool = True,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        """Create a model; `max_tokens` is the output limit each call asks for.
+
+        Raises:
+            ValueError: The model is not named, or the limit is not positive.
+        """
+
+        if not model:
+            raise ValueError("Anthropic model must not be empty.")
+
+        if max_tokens <= 0:
+            raise ValueError("An Anthropic call's output limit must be positive.")
+
+        self._configuration = configuration
+        self._model = model
+        self._max_tokens = max_tokens
+        self._pricing = pricing
+        self._reads_pdfs = reads_pdfs
+        self._transport = transport
+
+    @property
+    def identifier(
+        self,
+    ) -> str:
+        """Return the provider-qualified model identifier."""
+
+        return f"{ANTHROPIC_PROVIDER}/{self._model}"
+
+    async def complete(
+        self,
+        prompt: Prompt,
+    ) -> ModelResponse:
+        """Complete a rendered prompt.
+
+        Raises:
+            UnsupportedModelRequestError: The prompt shows a PDF the model
+                does not read; nothing is sent.
+            PromptContentError: The prompt shows content whose bytes were not
+                given; nothing is sent.
+            ModelExecutionError: The call failed, its reply is not a message,
+                or Anthropic refused to answer.
+        """
+
+        body = anthropic_request(
+            self._model,
+            prompt,
+            max_tokens=self._max_tokens,
+            reads_pdfs=self._reads_pdfs,
+        )
+        started_at = perf_counter()
+
+        try:
+            async with httpx.AsyncClient(
+                base_url=f"{self._configuration.base_url.rstrip('/')}/",
+                timeout=self._configuration.timeout_seconds,
+                transport=self._transport,
+                headers=self._configuration.headers(),
+            ) as client:
+                response = await client.post("messages", json=body)
+
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise ModelExecutionError(
+                f"The request for model {self.identifier!r} failed with status "
+                f"{exc.response.status_code}{_error_type(exc.response)}."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ModelExecutionError(f"The request for model {self.identifier!r} failed.") from exc
+
+        latency_ms = round((perf_counter() - started_at) * 1000)
+
+        try:
+            reply = _Message.model_validate(response.json())
+        except (ValueError, ValidationError) as exc:
+            raise ModelExecutionError(
+                f"Model {self.identifier!r} returned an invalid response."
+            ) from exc
+
+        if reply.stop_reason == REFUSAL:
+            raise ModelExecutionError(f"Model {self.identifier!r} refused to answer.")
+
+        usage = reply.usage
+        cached = usage.cache_read_input_tokens or 0
+        written = usage.cache_creation_input_tokens or 0
+        prompt_tokens = usage.input_tokens + cached + written
+        cost = estimated_cost(
+            self._pricing,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=usage.output_tokens,
+            cached_prompt_tokens=cached,
+            cache_write_prompt_tokens=written,
+        )
+        texts = [block for block in reply.content if block.type == "text"]
+
+        return ModelResponse(
+            text="".join(block.text or "" for block in texts),
+            citations=tuple(
+                native
+                for block in texts
+                for citation in block.citations or ()
+                if (native := citation.native(block.text or "")) is not None
+            ),
+            provider=ANTHROPIC_PROVIDER,
+            model=self._model,
+            resolved_model=reply.model,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=usage.output_tokens,
+            total_tokens=prompt_tokens + usage.output_tokens,
+            cached_prompt_tokens=cached,
+            cache_write_prompt_tokens=written,
+            latency_ms=latency_ms,
+            estimated_cost_usd=cost,
+            cost_basis=None if cost is None else "estimated",
+        )
+
+
+class AnthropicModelRegistryLoader:
+    """Build executable Anthropic models from catalog metadata."""
+
+    def __init__(
+        self,
+        configuration: AnthropicConfiguration,
+        *,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._configuration = configuration
+        self._transport = transport
+
+    def load_registry(
+        self,
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Build one model for every Anthropic model in the catalog.
+
+        Each asks for its listed output limit, or the default when none is
+        listed, is priced at its catalog price, and reads PDFs when its
+        catalog entry takes the `file` modality.
+        """
+
+        models = {
+            metadata.identifier: AnthropicLanguageModel(
+                self._configuration,
+                model=metadata.model,
+                max_tokens=metadata.maximum_output_tokens or DEFAULT_ANTHROPIC_MAX_TOKENS,
+                pricing=metadata.pricing,
+                reads_pdfs=ModelModality.FILE in metadata.input_modalities,
+                transport=self._transport,
+            )
+            for metadata in catalog.models_for_provider(ANTHROPIC_PROVIDER)
+        }
+
+        return LanguageModelRegistry(models=models)
+
+
+def anthropic_request(
+    model: str,
+    prompt: Prompt,
+    *,
+    max_tokens: int,
+    reads_pdfs: bool = True,
+) -> dict[str, JsonValue]:
+    """Return the Messages request that sends one prompt to one Anthropic model.
+
+    Raises:
+        UnsupportedModelRequestError: The prompt shows a PDF and the model
+            does not read them.
+        PromptContentError: The prompt shows content whose bytes were not
+            given.
+    """
+
+    identifier = f"{ANTHROPIC_PROVIDER}/{model}"
+
+    if not reads_pdfs and any(shown.media_type == PDF_MEDIA_TYPE for shown in prompt.contents()):
+        raise UnsupportedModelRequestError(
+            f"Model {identifier!r} does not read PDFs; give it the document's text instead."
+        )
+
+    content: JsonValue = prompt.text
+
+    if prompt.parts:
+        blocks: list[dict[str, JsonValue]] = []
+        documents = 0
+        last_shown: dict[str, JsonValue] | None = None
+
+        for part in prompt.parts:
+            if isinstance(part, TextPart):
+                blocks.append({"type": "text", "text": part.text})
+                continue
+
+            shown = part.content
+            source: dict[str, JsonValue] = {
+                "type": "base64",
+                "media_type": shown.media_type,
+                "data": base64.b64encode(prompt_content_bytes(shown, model=identifier)).decode(
+                    "ascii"
+                ),
+            }
+            kind: Literal["document", "image"] = (
+                "document" if shown.media_type == PDF_MEDIA_TYPE else "image"
+            )
+            block: dict[str, JsonValue] = {"type": kind, "source": source}
+
+            if kind == "document":
+                documents += 1
+                block["title"] = f"document-{documents}"
+
+                if prompt.native_citations:
+                    block["citations"] = {"enabled": True}
+
+            blocks.append(block)
+            last_shown = block
+
+        if last_shown is not None:
+            last_shown["cache_control"] = dict(CACHE_BREAKPOINT)
+
+        content = list[JsonValue](blocks)
+
+    return {
+        "model": model,
+        "max_tokens": max_tokens,
+        "messages": [{"role": "user", "content": content}],
+    }
+
+
+def _error_type(
+    response: httpx.Response,
+) -> str:
+    """Return Anthropic's type of a refused request's error, in parentheses, or nothing."""
+
+    try:
+        body: Any = response.json()
+    except ValueError:
+        return ""
+
+    error = body.get("error") if isinstance(body, dict) else None
+    kind = error.get("type") if isinstance(error, dict) else None
+
+    return f" ({kind})" if isinstance(kind, str) and kind else ""
 
 
 async def _page(
@@ -242,6 +605,10 @@ __all__ = [
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_PROVIDER",
     "ANTHROPIC_VERSION",
+    "DEFAULT_ANTHROPIC_MAX_TOKENS",
     "AnthropicConfiguration",
+    "AnthropicLanguageModel",
     "AnthropicModelDirectory",
+    "AnthropicModelRegistryLoader",
+    "anthropic_request",
 ]
