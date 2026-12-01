@@ -10,7 +10,9 @@ release dates are on the
 
 Azathoth 1.7 widens the models a workflow can use. So far, every provider
 plugs into Azathoth the same way, cached prompt tokens are priced at their
-own rate, and the Vercel AI Gateway is a provider.
+own rate, the Vercel AI Gateway is a provider, and so are models on your own
+hardware: servers you declare in one document, and Ollama, free at the
+margin unless you price them.
 
 ### Providers
 

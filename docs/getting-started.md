@@ -27,7 +27,8 @@ You need:
   terminal inside it (see [Installing Azathoth](install.md));
 - an OpenRouter key in `OPENROUTER_API_KEY` (see
   [Connecting OpenRouter](openrouter.md)), or another provider's, such as
-  [the Vercel AI Gateway](ai-gateway.md)'s; the steps below name
+  [the Vercel AI Gateway](ai-gateway.md)'s, or
+  [a model on your own hardware](local-models.md); the steps below name
   OpenRouter's models.
 
 Use a database of its own for this guide, so you can delete it afterwards:
