@@ -140,6 +140,18 @@ directly.
   [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
+### Decision Steps
+
+- A decision model answers typed questions about one input rather than
+  completing a prompt: a predicate with the probability that it holds, a
+  choice with the value chosen and each value's probability, a score on an
+  ordered scale with each level's probability. Its output modality is
+  `decision`, so a step asking for a language model never gets one, and
+  one asking for decisions gets nothing else. The AI Gateway lists its
+  decision models, such as `ai-gateway/typesafe-ai/jev`, as text in and
+  decisions out, priced by their input
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+
 ### Stopping a Command
 
 - SIGTERM cancels a command's own tasks and no longer cancels asyncio's. A

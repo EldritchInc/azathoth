@@ -44,9 +44,16 @@ class ModelQuery(BaseModel):
         self,
         model: ModelMetadata,
     ) -> bool:
-        """Return whether a model satisfies every configured requirement."""
+        """Return whether a model satisfies every configured requirement.
+
+        A query finds decision models only when it asks for decisions, and
+        then nothing else (ADR 0150).
+        """
 
         if self.providers and model.provider not in self.providers:
+            return False
+
+        if self.asks_for_decisions != (ModelModality.DECISION in model.output_modalities):
             return False
 
         if not self.required_capabilities.issubset(model.capabilities):
@@ -96,6 +103,14 @@ class ModelQuery(BaseModel):
                 return False
 
         return True
+
+    @property
+    def asks_for_decisions(
+        self,
+    ) -> bool:
+        """Return whether the query is for a decision model."""
+
+        return ModelModality.DECISION in self.required_output_modalities
 
     @classmethod
     def from_requirements(

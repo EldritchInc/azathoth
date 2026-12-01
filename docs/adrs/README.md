@@ -172,3 +172,4 @@ requests that made it:
 - [ADR 0147: Anthropic, Reached Directly](0147-anthropic-reached-directly.md)
 - [ADR 0148: Providers Reached Directly](0148-providers-reached-directly.md)
 - [ADR 0149: Termination Cancels the Command's Tasks, Not asyncio's](0149-termination-cancels-the-commands-tasks.md)
+- [ADR 0150: Decision Steps](0150-decision-steps.md)
