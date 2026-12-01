@@ -365,3 +365,17 @@ def test_a_choice_or_level_without_a_description_is_written_without_one() -> Non
         "description": "Refunds and payments",
     }
     assert URGENCY.model_dump(mode="json")["levels"][0] == {"label": "low"}
+
+
+def test_given_the_questions_a_refusal_holds_its_types_fields_none_of_them_given() -> None:
+    answered = response(
+        {"type": "refusal", "name": "damaged"},
+        {"type": "refusal", "name": "queue"},
+        {"type": "refusal", "name": "urgency"},
+    ).answered((DAMAGED, QUEUE, URGENCY))
+
+    assert answered == {
+        "damaged": {"refused": True, "probability": None},
+        "queue": {"refused": True, "choice": None, "confidence": None, "probabilities": {}},
+        "urgency": {"refused": True, "score": None, "confidence": None, "probabilities": {}},
+    }

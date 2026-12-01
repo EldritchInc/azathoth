@@ -359,6 +359,22 @@ failed. Each item's child runs under its own idempotency key, so a map whose
 run is resumed with `run resume` reuses every item that finished. The
 standard tools README describes every setting and message.
 
+## Decision Triage Workflow
+
+`decision-triage.json` asks a decision model three questions about a support
+ticket: whether the customer reports damage, which team handles it, and how
+urgent it is (ADR 0150). Its one step binds each answer by path, and its
+result is every answer. It needs a decision model, such as the AI Gateway's
+Jev; see [Deciding With Decision Models](../../docs/decisions.md).
+
+```bash
+azathoth workflow import \
+    examples/workflows/decision-triage.json
+
+azathoth workflow run de000000-0000-4000-8000-000000000001 \
+    --input '"The package arrived with a broken screen."' --output result
+```
+
 ## JSON Document Format
 
 Workflow JSON files use the canonical serialized representation of

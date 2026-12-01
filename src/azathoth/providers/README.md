@@ -823,6 +823,42 @@ written to its cache. A reply's `prompt_tokens` are all three, with
 refusal is a `ModelExecutionError`, and so is a refused request, naming its
 status and Anthropic's error type.
 
+## Decision Models
+
+A decision model answers typed questions about one input rather than
+completing a prompt (ADR 0150). Its output modality is `decision`: a
+`ModelQuery` that does not ask for decisions never finds one, and one that
+does finds nothing else.
+
+A `DecisionRequest` asks at least one question of one input, its text and
+optionally a JSON object, each question named once. A question is a
+`PredicateQuestion`, a `ChoiceQuestion` of 1 to 255 string or boolean
+values, or a `ScoreQuestion` of 2 to 10 levels, held to those limits
+before anything is sent. A `DecisionModel` answers with a
+`DecisionResponse`: the answers in question order, each a predicate's
+probability, a choice with its confidence and each value's probability, a
+score with its confidence and each level's probability, or a refusal;
+with the tokens, latency and cost of any model call. `answered()` turns
+the answers into one JSON object keyed by question name.
+
+A `LanguageModelRegistry` holds decision models beside language models,
+`decision_models`, read with `get_decision`; an identifier names one model
+of one kind. `DeterministicDecisionModel` answers every question with
+certainty, for tests.
+
+The AI Gateway lists its catalog's models of type `decision` as text in
+and decisions out, at their input price, and nothing for their output when
+the catalog prices only their input. `AIGatewayDecisionModel` asks them at
+`POST /v1/decisions`:
+
+- the input as text, or text and an `input_json` part, and every question
+  in one request;
+- answers that do not answer the questions asked, in order, by type or as
+  a refusal, are a `ModelExecutionError`;
+- a decision's cost is the Gateway's `cost`, billed, or the catalog price,
+  estimated; a refused request names its status and the Gateway's error
+  type and parameter.
+
 ## Providers Reached Directly
 
 Azathoth 1.7 reaches five more providers on their own keys (ADR 0148). Each

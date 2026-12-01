@@ -285,6 +285,7 @@ class DecisionResponse(BaseModel):
 
     def answered(
         self,
+        questions: tuple[PredicateQuestion | ChoiceQuestion | ScoreQuestion, ...] = (),
     ) -> dict[str, JsonValue]:
         """Return the answers as one JSON object keyed by question name.
 
@@ -292,9 +293,15 @@ class DecisionResponse(BaseModel):
         `probability`; a choice its `choice`, `confidence` and `probabilities`
         by value; a score its `score`, `confidence` and `probabilities` by
         label. A confidence the model did not give is null.
+
+        Given the questions asked, a refused answer holds its question type's
+        fields too, null, with no probabilities, so a step's outputs bind to
+        a refused answer as to any other.
         """
 
-        return {answer.name: _answered(answer) for answer in self.answers}
+        types = {question.name: question.type for question in questions}
+
+        return {answer.name: _answered(answer, types.get(answer.name)) for answer in self.answers}
 
 
 class DecisionModel(Protocol):
@@ -331,13 +338,31 @@ def choice_key(
     return value
 
 
+def _refused(
+    question_type: str | None,
+) -> dict[str, JsonValue]:
+    """Return a refused answer, with the fields its type of question has, none of them given."""
+
+    if question_type == "predicate":
+        return {"refused": True, "probability": None}
+
+    if question_type == "choice":
+        return {"refused": True, "choice": None, "confidence": None, "probabilities": {}}
+
+    if question_type == "score":
+        return {"refused": True, "score": None, "confidence": None, "probabilities": {}}
+
+    return {"refused": True}
+
+
 def _answered(
     answer: PredicateAnswer | ChoiceAnswer | ScoreAnswer | RefusedAnswer,
+    question_type: str | None,
 ) -> JsonValue:
-    """Return one answer as JSON."""
+    """Return one answer as JSON; a refusal with its question type's fields, when known."""
 
     if isinstance(answer, RefusedAnswer):
-        return {"refused": True}
+        return _refused(question_type)
 
     if isinstance(answer, PredicateAnswer):
         return {"refused": False, "probability": answer.probability}

@@ -64,16 +64,19 @@ the latency and the cost, billed or estimated as any model call's (ADR
 | Predicate | `refused`, `probability` |
 | Choice | `refused`, `choice`, `confidence`, `probabilities` by value |
 | Score | `refused`, `score`, `confidence`, `probabilities` by level label |
-| Refusal | `refused: true` |
+| Refusal | `refused: true`, and its question type's other fields null, with no probabilities |
 
 A boolean choice is keyed `true` or `false`. A confidence the model did not
 give is null.
 
 ### A refusal is an answer
 
-A refused question is answered `{"refused": true}`, and the step succeeds.
-The model's refusal is what it decided about that question; a condition
-can route on it, and the other answers are kept.
+A refused question is answered `refused: true`, its question type's other
+fields null, and the step succeeds. The model's refusal is what it decided
+about that question: an output bound to it is null rather than missing, a
+condition can route on it, and the other answers are kept. A step whose
+confidence is an answer's probability or confidence fails on a refusal, as
+any step fails whose confidence is not a number.
 
 ### The step
 

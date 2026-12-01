@@ -28,7 +28,8 @@ class ContextDecisionStrategy:
     """Render an input from context and ask a decision model typed questions about it.
 
     The output is the answers, one JSON object keyed by question name; a
-    refused question is answered `{"refused": true}`. `data_policy` is what the
+    refused question is answered `refused: true`, its other fields null, so
+    the step's outputs still bind. `data_policy` is what the
     bound model's portfolio entry declares, or None for a model outside the
     portfolio; a step of a restricted run asks only a model declared to
     neither retain nor train on data (ADR 0123).
@@ -119,7 +120,7 @@ class ContextDecisionStrategy:
             self._model_binding.validate_response(response)
 
         return StrategyOutcome(
-            output=response.answered(),
+            output=response.answered(self._questions),
             resources=(
                 (StrategyResourceBinding(kind="model", identifier=self._model_binding.identifier),)
                 if self._model_binding is not None

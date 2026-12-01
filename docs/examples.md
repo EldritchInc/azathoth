@@ -586,6 +586,10 @@ benchmark: [Novel Example](../examples/novel/README.md).
   work for less waiting for you to promote. It needs a provider, and the
   ticket-triage example imported for its demo watch; see
   [Model Watch Example](../examples/model-watch/README.md).
+- `workflows/decision-triage.json`: one decision step that asks a decision
+  model whether a support ticket reports damage, which team handles it and
+  how urgent it is, answered with probabilities; see
+  [Deciding With Decision Models](decisions.md).
 - `goals/accurate-answer.json`: a goal document, for `azathoth goal import`.
 - `documents/claim.pdf` and `documents/segment-claim.json`: a two-page
   claim, and a workflow that divides it with the standard `segment_pdf` tool

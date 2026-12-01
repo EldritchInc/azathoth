@@ -13,8 +13,9 @@ plugs into Azathoth the same way; prompt tokens read from or written to a
 provider's cache are priced at their own rates; the Vercel AI Gateway is a
 provider, and so are models on your own hardware, servers you declare in
 one document and Ollama, free at the margin unless you price them; a
-document prices the models a provider does not; and Anthropic is reached
-directly.
+document prices the models a provider does not; Anthropic and five more
+providers are reached directly; and a decision step asks a decision model,
+such as Jev, typed questions answered with probabilities.
 
 ### Providers
 
@@ -161,8 +162,9 @@ directly.
 - A decision step asks a decision model typed questions about its input,
   rendered from context by a template as a prompt step's is. Its output is
   one JSON object keyed by question name, so later steps bind
-  `["queue", "choice"]` or `["damaged", "probability"]`, and a refused
-  question is `{"refused": true}`. Its model selection must require
+  `["queue", "choice"]` or `["damaged", "probability"]`. A refused
+  question is answered `refused: true`, its other fields null, so its
+  bindings still resolve. Its model selection must require
   decision output, and a prompt step's may not; a decision step whose input
   shows content is refused before anything is sent
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
@@ -172,6 +174,10 @@ directly.
   decision model it ran on, and production falls back only to an approved
   decision model. The service API's step readiness names its kind
   `decision`, and `workflow show` its type
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- `examples/workflows/decision-triage.json` triages a support ticket with
+  three questions. [Deciding With Decision Models](https://github.com/EldritchInc/azathoth/blob/main/docs/decisions.md)
+  is the guide
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
 ### Stopping a Command

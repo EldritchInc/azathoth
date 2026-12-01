@@ -1,0 +1,140 @@
+{
+  "metadata": {
+    "id": "de000000-0000-4000-8000-000000000001",
+    "name": "decision triage",
+    "description": "Decide which team handles a support ticket, how urgent it is, and whether the customer reports damage.",
+    "version": "1.0.0"
+  },
+  "steps": [
+    {
+      "id": "de000000-0000-4000-8000-000000000011",
+      "specification": {
+        "metadata": {
+          "id": "de000000-0000-4000-8000-000000000021",
+          "name": "triage ticket",
+          "description": "Ask a decision model about one support ticket.",
+          "version": "1.0.0"
+        },
+        "template": {
+          "text": "Support ticket:\n\n{ticket}",
+          "bindings": [
+            {
+              "variable_name": "ticket",
+              "input_name": "ticket"
+            }
+          ]
+        },
+        "questions": [
+          {
+            "name": "damaged",
+            "instructions": "Does the customer report a damaged or broken item?",
+            "type": "predicate"
+          },
+          {
+            "name": "queue",
+            "instructions": "Which team should handle this ticket?",
+            "type": "choice",
+            "choices": [
+              {
+                "value": "billing",
+                "description": "Charges, refunds and payments"
+              },
+              {
+                "value": "shipping",
+                "description": "Delivery, lost parcels and damaged items"
+              },
+              {
+                "value": "technical",
+                "description": "The product or the app not working"
+              }
+            ]
+          },
+          {
+            "name": "urgency",
+            "instructions": "How urgent is this ticket?",
+            "type": "score",
+            "levels": [
+              {
+                "label": "low",
+                "description": "Can wait a few days"
+              },
+              {
+                "label": "medium",
+                "description": "Should be handled today"
+              },
+              {
+                "label": "high",
+                "description": "The customer is blocked or out of money now"
+              }
+            ]
+          }
+        ],
+        "model_selection": {
+          "requirements": {
+            "required_capabilities": [],
+            "required_input_modalities": [
+              "text"
+            ],
+            "required_output_modalities": [
+              "decision"
+            ],
+            "minimum_context_window_tokens": null,
+            "minimum_output_tokens": null,
+            "maximum_input_usd_per_million_tokens": null,
+            "maximum_output_usd_per_million_tokens": null,
+            "require_known_pricing": false
+          }
+        }
+      },
+      "depends_on": [],
+      "inputs": [
+        {
+          "name": "ticket",
+          "source": {
+            "event_type": "workflow.input.received",
+            "field_name": "input"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "queue",
+          "path": [
+            "queue",
+            "choice"
+          ]
+        },
+        {
+          "name": "urgency",
+          "path": [
+            "urgency",
+            "score"
+          ]
+        },
+        {
+          "name": "damaged",
+          "path": [
+            "damaged",
+            "probability"
+          ]
+        },
+        {
+          "name": "answers",
+          "path": []
+        }
+      ],
+      "conditions": [],
+      "retry_policy": {
+        "max_attempts": 1,
+        "initial_delay_seconds": 0.0,
+        "backoff_multiplier": 1.0,
+        "maximum_delay_seconds": null
+      },
+      "failure_policy": "fail_workflow"
+    }
+  ],
+  "result": {
+    "producer_step_id": "de000000-0000-4000-8000-000000000011",
+    "name": "answers"
+  }
+}
