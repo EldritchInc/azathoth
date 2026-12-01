@@ -71,6 +71,15 @@ from azathoth.providers.exceptions import (
     UnsupportedModelRequestError,
 )
 from azathoth.providers.execution import ModelExecutor
+from azathoth.providers.google import (
+    GEMINI_API_KEY_VARIABLE,
+    GOOGLE_BASE_URL,
+    GOOGLE_OPENAI_BASE_URL,
+    GOOGLE_PROVIDER,
+    GoogleModelDirectory,
+    GoogleModelRegistryLoader,
+    google_chats,
+)
 from azathoth.providers.integration import (
     BEDROCK_VARIABLES,
     OPENROUTER_API_KEY_VARIABLE,
@@ -79,10 +88,15 @@ from azathoth.providers.integration import (
     AIGatewayIntegration,
     AnthropicIntegration,
     BedrockIntegration,
+    GoogleIntegration,
     LocalIntegration,
+    MistralIntegration,
+    NanoGPTIntegration,
     OllamaIntegration,
+    OpenAIIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
+    XAIIntegration,
     provider_directories,
     provider_environment,
     provider_integrations,
@@ -118,6 +132,13 @@ from azathoth.providers.memory_repository import (
     InMemoryModelRepository,
     require_model_repository,
 )
+from azathoth.providers.mistral import (
+    MISTRAL_API_KEY_VARIABLE,
+    MISTRAL_BASE_URL,
+    MISTRAL_PROVIDER,
+    MistralModelDirectory,
+    MistralModelRegistryLoader,
+)
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
     ModelPrices,
@@ -138,6 +159,13 @@ from azathoth.providers.models import (
     PromptPart,
     TextPart,
 )
+from azathoth.providers.nanogpt import (
+    NANOGPT_API_KEY_VARIABLE,
+    NANOGPT_BASE_URL,
+    NANOGPT_PROVIDER,
+    NanoGPTModelDirectory,
+    NanoGPTModelRegistryLoader,
+)
 from azathoth.providers.ollama import (
     DEFAULT_OLLAMA_URL,
     FREE_AT_THE_MARGIN,
@@ -148,6 +176,17 @@ from azathoth.providers.ollama import (
     OllamaModelRegistryLoader,
     ollama_base_url,
     ollama_enabled,
+)
+from azathoth.providers.openai import (
+    NOT_CHAT_MARKERS,
+    NOT_CHAT_PREFIXES,
+    OPENAI_API_KEY_VARIABLE,
+    OPENAI_BASE_URL,
+    OPENAI_PROVIDER,
+    OpenAIModelDirectory,
+    OpenAIModelRegistryLoader,
+    openai_chats,
+    openai_configuration,
 )
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -224,8 +263,53 @@ from azathoth.providers.sqlite_provider_observation_repository import (
     SQLiteProviderModelObservationRepository,
 )
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
+from azathoth.providers.xai import (
+    XAI_API_KEY_VARIABLE,
+    XAI_BASE_URL,
+    XAI_PROVIDER,
+    XAIModelDirectory,
+    XAIModelRegistryLoader,
+    xai_chats,
+)
 
 __all__ = [
+    "NANOGPT_API_KEY_VARIABLE",
+    "NANOGPT_BASE_URL",
+    "NANOGPT_PROVIDER",
+    "NanoGPTIntegration",
+    "NanoGPTModelDirectory",
+    "NanoGPTModelRegistryLoader",
+    "XAI_API_KEY_VARIABLE",
+    "XAI_BASE_URL",
+    "XAI_PROVIDER",
+    "XAIIntegration",
+    "XAIModelDirectory",
+    "XAIModelRegistryLoader",
+    "xai_chats",
+    "MISTRAL_API_KEY_VARIABLE",
+    "MISTRAL_BASE_URL",
+    "MISTRAL_PROVIDER",
+    "MistralIntegration",
+    "MistralModelDirectory",
+    "MistralModelRegistryLoader",
+    "GEMINI_API_KEY_VARIABLE",
+    "GOOGLE_BASE_URL",
+    "GOOGLE_OPENAI_BASE_URL",
+    "GOOGLE_PROVIDER",
+    "GoogleIntegration",
+    "GoogleModelDirectory",
+    "GoogleModelRegistryLoader",
+    "google_chats",
+    "NOT_CHAT_MARKERS",
+    "NOT_CHAT_PREFIXES",
+    "OPENAI_API_KEY_VARIABLE",
+    "OPENAI_BASE_URL",
+    "OPENAI_PROVIDER",
+    "OpenAIIntegration",
+    "OpenAIModelDirectory",
+    "OpenAIModelRegistryLoader",
+    "openai_chats",
+    "openai_configuration",
     "ANTHROPIC_API_KEY_VARIABLE",
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_PROVIDER",

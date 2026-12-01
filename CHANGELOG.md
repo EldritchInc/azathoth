@@ -101,6 +101,45 @@ directly.
   [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md)
   is the guide ([ADR 0147](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0147-anthropic-reached-directly.md)).
 
+### Providers Reached Directly
+
+- OpenAI is a provider, on when `OPENAI_API_KEY` holds a key. Every model of
+  a family that chats in text is listed as `openai/<id>`, a text model of
+  unknown limits; models that embed, speak, transcribe, draw, moderate or
+  stream audio are not. They run through OpenAI's chat completions, priced
+  by the prices document, with the tokens OpenAI read from its cache at the
+  cached rate.
+  [Connecting OpenAI](https://github.com/EldritchInc/azathoth/blob/main/docs/openai.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- Google's Gemini API is a provider, on when `GEMINI_API_KEY` holds a key.
+  Every page of its own listing is read; each model that generates content,
+  and does not speak, draw, stream audio or run live, is listed as
+  `google/<id>` with its input and output limits. They run through Google's
+  OpenAI-compatible chat completions, priced by the prices document.
+  [Connecting Google](https://github.com/EldritchInc/azathoth/blob/main/docs/google.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- Mistral is a provider, on when `MISTRAL_API_KEY` holds a key. Each model
+  its listing says chats is listed as `mistral/<id>`, with vision and tool
+  use as the listing says and its context length. They run through
+  Mistral's chat completions, priced by the prices document.
+  [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- xAI is a provider, on when `XAI_API_KEY` holds a key. Every model its
+  listing names that chats is listed as `xai/<id>`, a text model of unknown
+  limits; those that make images or video are not. They run through xAI's
+  chat completions, priced by the prices document, with the tokens xAI read
+  from its cache at the cached rate.
+  [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- NanoGPT is a provider, on when `NANOGPT_API_KEY` holds a key. Every model
+  its detailed listing does not mark unavailable is listed as
+  `nanogpt/<id>`, keeping the maker in NanoGPT's identifier, with its
+  limits, modalities and capabilities. Each is priced from the listing,
+  with its cache read and write rates converted from per thousand tokens to
+  per million. They run through NanoGPT's chat completions.
+  [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

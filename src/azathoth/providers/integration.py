@@ -51,6 +51,12 @@ from azathoth.providers.bedrock_configuration import (
 )
 from azathoth.providers.bedrock_directory import BedrockModelDirectory
 from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.google import (
+    GEMINI_API_KEY_VARIABLE,
+    GOOGLE_PROVIDER,
+    GoogleModelDirectory,
+    GoogleModelRegistryLoader,
+)
 from azathoth.providers.local_models import (
     LOCAL_MODELS_VARIABLE,
     LOCAL_PROVIDER,
@@ -63,10 +69,22 @@ from azathoth.providers.local_servers import (
     local_key_variables,
     local_models_path,
 )
+from azathoth.providers.mistral import (
+    MISTRAL_API_KEY_VARIABLE,
+    MISTRAL_PROVIDER,
+    MistralModelDirectory,
+    MistralModelRegistryLoader,
+)
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
     PricedModelDirectory,
     load_model_prices,
+)
+from azathoth.providers.nanogpt import (
+    NANOGPT_API_KEY_VARIABLE,
+    NANOGPT_PROVIDER,
+    NanoGPTModelDirectory,
+    NanoGPTModelRegistryLoader,
 )
 from azathoth.providers.ollama import (
     OLLAMA_ENABLED_VARIABLE,
@@ -77,12 +95,25 @@ from azathoth.providers.ollama import (
     ollama_base_url,
     ollama_enabled,
 )
+from azathoth.providers.openai import (
+    OPENAI_API_KEY_VARIABLE,
+    OPENAI_PROVIDER,
+    OpenAIModelDirectory,
+    OpenAIModelRegistryLoader,
+    openai_configuration,
+)
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.openrouter_directory import OpenRouterModelDirectory
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
 from azathoth.providers.openrouter_registry import OpenRouterModelRegistryLoader
 from azathoth.providers.provider_directory import ProviderModelDirectory
 from azathoth.providers.registry import LanguageModelRegistry
+from azathoth.providers.xai import (
+    XAI_API_KEY_VARIABLE,
+    XAI_PROVIDER,
+    XAIModelDirectory,
+    XAIModelRegistryLoader,
+)
 
 OPENROUTER_PROVIDER: Final = "openrouter"
 """The provider of every OpenRouter model, as in `openrouter/<model>`."""
@@ -540,6 +571,281 @@ class AnthropicIntegration:
         return AnthropicConfiguration(api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]))
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class OpenAIIntegration:
+    """OpenAI, reached directly, on when `OPENAI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = OPENAI_PROVIDER
+    variables: tuple[str, ...] = (OPENAI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an OpenAI key; an empty one is none."""
+
+        return bool(environment.get(OPENAI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists OpenAI's models that chat.
+
+        Raises:
+            ValueError: The environment holds no OpenAI key.
+        """
+
+        return OpenAIModelDirectory(self._configuration(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each OpenAI model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no OpenAI key.
+        """
+
+        return OpenAIModelRegistryLoader(self._configuration(environment)).load_registry(catalog)
+
+    def _configuration(
+        self,
+        environment: Mapping[str, str],
+    ) -> OpenAICompatibleConfiguration:
+        """Return OpenAI's configuration, or refuse when it is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{OPENAI_API_KEY_VARIABLE} is not set, so OpenAI is off.")
+
+        return openai_configuration(environment[OPENAI_API_KEY_VARIABLE])
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class GoogleIntegration:
+    """Google's Gemini API, reached directly, on when `GEMINI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = GOOGLE_PROVIDER
+    variables: tuple[str, ...] = (GEMINI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a Gemini key; an empty one is none."""
+
+        return bool(environment.get(GEMINI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Google's models that chat.
+
+        Raises:
+            ValueError: The environment holds no Gemini key.
+        """
+
+        return GoogleModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Google model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Gemini key.
+        """
+
+        return GoogleModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the Gemini key, or refuse when Google is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{GEMINI_API_KEY_VARIABLE} is not set, so Google is off.")
+
+        return SecretStr(environment[GEMINI_API_KEY_VARIABLE])
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class MistralIntegration:
+    """Mistral, reached directly, on when `MISTRAL_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = MISTRAL_PROVIDER
+    variables: tuple[str, ...] = (MISTRAL_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a Mistral key; an empty one is none."""
+
+        return bool(environment.get(MISTRAL_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Mistral's models that chat.
+
+        Raises:
+            ValueError: The environment holds no Mistral key.
+        """
+
+        return MistralModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Mistral model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Mistral key.
+        """
+
+        return MistralModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the Mistral key, or refuse when Mistral is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{MISTRAL_API_KEY_VARIABLE} is not set, so Mistral is off.")
+
+        return SecretStr(environment[MISTRAL_API_KEY_VARIABLE])
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class XAIIntegration:
+    """xAI, reached directly, on when `XAI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = XAI_PROVIDER
+    variables: tuple[str, ...] = (XAI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an xAI key; an empty one is none."""
+
+        return bool(environment.get(XAI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists xAI's models that chat.
+
+        Raises:
+            ValueError: The environment holds no xAI key.
+        """
+
+        return XAIModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each xAI model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no xAI key.
+        """
+
+        return XAIModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the xAI key, or refuse when xAI is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{XAI_API_KEY_VARIABLE} is not set, so xAI is off.")
+
+        return SecretStr(environment[XAI_API_KEY_VARIABLE])
+
+
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class NanoGPTIntegration:
+    """NanoGPT, on when `NANOGPT_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = NANOGPT_PROVIDER
+    variables: tuple[str, ...] = (NANOGPT_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a NanoGPT key; an empty one is none."""
+
+        return bool(environment.get(NANOGPT_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists NanoGPT's available models.
+
+        Raises:
+            ValueError: The environment holds no NanoGPT key.
+        """
+
+        return NanoGPTModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each NanoGPT model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no NanoGPT key.
+        """
+
+        return NanoGPTModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the NanoGPT key, or refuse when NanoGPT is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{NANOGPT_API_KEY_VARIABLE} is not set, so NanoGPT is off.")
+
+        return SecretStr(environment[NANOGPT_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -557,6 +863,11 @@ def provider_integrations(
         LocalIntegration(),
         OllamaIntegration(),
         AnthropicIntegration(),
+        OpenAIIntegration(),
+        GoogleIntegration(),
+        MistralIntegration(),
+        XAIIntegration(),
+        NanoGPTIntegration(),
     )
 
 
@@ -646,9 +957,14 @@ __all__ = [
     "AIGatewayIntegration",
     "AnthropicIntegration",
     "BedrockIntegration",
+    "GoogleIntegration",
     "LocalIntegration",
+    "MistralIntegration",
+    "NanoGPTIntegration",
     "OllamaIntegration",
+    "OpenAIIntegration",
     "OpenRouterIntegration",
+    "XAIIntegration",
     "ProviderIntegration",
     "provider_directories",
     "provider_environment",
