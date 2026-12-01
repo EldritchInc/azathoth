@@ -5,9 +5,14 @@ raises `CommandTerminated`. Either unwinds the command like any other
 exception, so a run it is executing releases its lease on the way out and
 can be resumed at once, and the command exits with the status a shell
 expects: 130 when interrupted, 143 when terminated.
+
+SIGTERM cancels the command's own tasks and never asyncio's (ADR 0149): a
+task asyncio runs for itself, such as the one that connects a new
+subprocess's pipes, is finished by the code that owns it.
 """
 
 import asyncio
+import os
 import signal
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -25,6 +30,9 @@ INTERRUPTED_MESSAGE: Final = "Interrupted."
 
 TERMINATED_MESSAGE: Final = "Terminated."
 """What a command stopped by SIGTERM prints on stderr."""
+
+ASYNCIO_DIRECTORY: Final = os.path.dirname(asyncio.__file__)
+"""Where asyncio's own modules are; a task whose coroutine is defined there is asyncio's."""
 
 
 class CommandTerminated(SystemExit):
@@ -55,10 +63,10 @@ class _Termination:
     ) -> None:
         """Stop the command where it is.
 
-        Inside a running event loop, every task is cancelled, as asyncio does
-        for Ctrl-C, so each unwinds through its own cleanup; the block then
-        raises `CommandTerminated`. Outside one, or on a second SIGTERM, it is
-        raised at once.
+        Inside a running event loop, every task of the command is cancelled,
+        so each unwinds through its own cleanup; the block then raises
+        `CommandTerminated`. asyncio's own tasks are left to their owners.
+        Outside one, or on a second SIGTERM, it is raised at once.
         """
 
         if self.requested:
@@ -77,10 +85,27 @@ class _Termination:
 def _cancel_every_task(
     loop: asyncio.AbstractEventLoop,
 ) -> None:
-    """Cancel every task of the loop that has not finished."""
+    """Cancel every task of the command's that has not finished, and none of asyncio's."""
 
     for task in asyncio.all_tasks(loop):
-        task.cancel()
+        if not _asyncios_own(task):
+            task.cancel()
+
+
+def _asyncios_own(
+    task: asyncio.Task[object],
+) -> bool:
+    """Return whether a task runs a coroutine asyncio defines for itself.
+
+    Cancelling one of these, such as the task that connects a new
+    subprocess's pipes, can leave asyncio waiting for ever on Python 3.11
+    and 3.12. The command's own tasks that await them are cancelled, and
+    cancel what they await.
+    """
+
+    code = getattr(task.get_coro(), "cr_code", None)
+
+    return code is not None and os.path.dirname(code.co_filename) == ASYNCIO_DIRECTORY
 
 
 @contextmanager

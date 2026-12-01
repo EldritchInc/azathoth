@@ -1,6 +1,6 @@
 # ADR 0105: Resume Interrupted Runs From a Journal
 
-- Status: Accepted; amended by ADR 0107
+- Status: Accepted; amended by ADR 0107, ADR 0149
 - Date: 2026-11-01
 - Decided in: #123
 

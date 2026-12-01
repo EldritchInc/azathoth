@@ -140,6 +140,14 @@ directly.
   [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
+### Stopping a Command
+
+- SIGTERM cancels a command's own tasks and no longer cancels asyncio's. A
+  command terminated just as a tool's process started, before the
+  process's pipes connected, waited for ever on Python 3.11 and 3.12; it
+  now kills the process and exits with status 143 at once
+  ([ADR 0149](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0149-termination-cancels-the-commands-tasks.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

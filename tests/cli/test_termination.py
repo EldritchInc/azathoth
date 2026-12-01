@@ -115,6 +115,123 @@ def test_sigterm_inside_an_event_loop_cancels_its_tasks_so_they_clean_up() -> No
     assert sorted(cleaned) == ["child", "parent"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX delivers SIGTERM to a handler.")
+def test_sigterm_cancels_the_commands_tasks_and_leaves_asyncios_own_to_their_owners() -> None:
+    seen: dict[str, bool] = {}
+
+    async def ours() -> None:
+        await asyncio.sleep(30)
+
+    async def work() -> None:
+        #
+        # A task whose coroutine is asyncio's own, as the task that connects
+        # a new subprocess's pipes is, is left for its owner to finish.
+        #
+        own = asyncio.ensure_future(asyncio.sleep(30))
+        mine = asyncio.create_task(ours())
+
+        try:
+            os.kill(os.getpid(), signal.SIGTERM)
+            await asyncio.sleep(30)
+        finally:
+            await asyncio.wait({mine}, timeout=5)
+            seen.update(mine=mine.cancelled(), own=own.done())
+            own.cancel()
+
+    with pytest.raises(CommandTerminated), terminating_on_sigterm():
+        asyncio.run(work())
+
+    assert seen == {"mine": True, "own": False}
+
+
+SIGTERM_AS_A_PROCESS_STARTS = """
+import asyncio
+import os
+import signal
+import sys
+
+from azathoth.cli.termination import terminating_on_sigterm
+
+PID_FILE = sys.argv[1]
+
+SLEEPER = (
+    "import os, sys, time\\n"
+    "open(sys.argv[1], 'w').write(str(os.getpid()))\\n"
+    "time.sleep(60)\\n"
+)
+
+
+async def work() -> None:
+    os.kill(os.getpid(), signal.SIGTERM)
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-c",
+        SLEEPER,
+        PID_FILE,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    await process.communicate()
+
+
+with terminating_on_sigterm():
+    asyncio.run(work())
+"""
+"""A command that is sent SIGTERM as it starts a process, before the process's pipes connect.
+
+The handler's cancellation runs on the loop before the task asyncio starts
+to connect the pipes. On Python 3.11 and 3.12, cancelling that task as well
+left the process's exit unreported, and the command waited for ever.
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX delivers SIGTERM to a handler.")
+def test_sigterm_as_a_tool_process_starts_stops_the_command_at_once(
+    tmp_path: Path,
+) -> None:
+    pid_file = tmp_path / "sleeper.pid"
+    child = subprocess.Popen(
+        [sys.executable, "-X", "faulthandler", "-c", SIGTERM_AS_A_PROCESS_STARTS, str(pid_file)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+    )
+
+    try:
+        out, err = child.communicate(timeout=20)
+    except subprocess.TimeoutExpired:
+        child.send_signal(signal.SIGABRT)
+        _, stacks = child.communicate(timeout=30)
+
+        raise AssertionError(
+            f"the command did not stop within 20 seconds of SIGTERM; its threads were:\n{stacks}"
+        ) from None
+
+    assert (child.returncode, out, err) == (143, "", "")
+
+    if pid_file.exists():
+        deadline = time.monotonic() + 5
+
+        while sleeper_alive(int(pid_file.read_text(encoding="utf-8"))):
+            assert time.monotonic() < deadline, "the tool process outlived the command"
+            time.sleep(0.05)
+
+
+def sleeper_alive(
+    pid: int,
+) -> bool:
+    """Return whether a process is still running."""
+
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+
+    return True
+
+
 def test_a_cancellation_that_is_not_termination_is_left_alone() -> None:
     async def cancelled() -> None:
         raise asyncio.CancelledError()
