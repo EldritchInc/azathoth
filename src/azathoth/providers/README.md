@@ -105,7 +105,8 @@ Provider-specific implementations translate external provider APIs into
 `ProviderModel` values.
 
 V1 includes `OpenRouterModelDirectory` for OpenRouter discovery. Azathoth
-1.1 adds `BedrockModelDirectory` for Amazon Bedrock (ADR 0103).
+1.1 adds `BedrockModelDirectory` for Amazon Bedrock (ADR 0103), and 1.7
+`AIGatewayModelDirectory` for the Vercel AI Gateway (ADR 0144).
 
 Provider discovery can fail explicitly with `ModelDiscoveryError`.
 
@@ -436,7 +437,9 @@ V1 includes:
 - `OpenRouterLanguageModel`
 - `DeterministicLanguageModel`
 
-Azathoth 1.1 adds `BedrockLanguageModel`.
+Azathoth 1.1 adds `BedrockLanguageModel`, and 1.7
+`OpenAICompatibleLanguageModel`, which every provider with an OpenAI-shaped
+API shares.
 
 `DeterministicLanguageModel` provides predictable execution for tests and local
 composition.
@@ -487,6 +490,7 @@ content it was not given. The deterministic model reads them the same way.
 - prompt token count
 - completion token count
 - total token count
+- prompt tokens the provider read from its own cache, when there are any
 - latency
 - estimated cost, or `None` when it is unknown
 
@@ -497,6 +501,13 @@ An unknown cost is never free. A provider that cannot price a call, such as
 Bedrock for a model its operator has not priced, reports `None`, and
 whatever weighs cost treats the model as unpriced: scoring a run that used
 it fails naming the model, and it is never substituted as a cheaper model.
+
+`cached_prompt_tokens` counts the prompt tokens the provider read from its
+own prompt cache; `prompt_tokens` includes them. A `ModelPricing` may carry
+`cached_input_usd_per_million_tokens`, and `estimated_cost` charges cached
+tokens at that rate, or at the full input rate when there is none (ADR
+0144). A response with no cached tokens, and a price with no cached rate,
+serialize as they always did, so no model's fingerprint changes.
 
 ## Model Executor
 
@@ -513,6 +524,39 @@ Provider execution failures use `ModelExecutionError`.
 
 The execution abstraction therefore avoids silently ignoring unsupported
 request semantics.
+
+## Provider Integrations
+
+Every provider Azathoth reaches is one `ProviderIntegration` (ADR 0143). An
+integration says:
+
+- its `name`, the provider in every identifier it serves, `<name>/<model>`;
+- the environment `variables` it reads;
+- whether an environment turns it on;
+- the `directory` that discovers its models;
+- the `registry` that runs the models of a catalog that are its own.
+
+`provider_integrations()` returns every integration, in the order their
+models are listed: OpenRouter, Bedrock, then the AI Gateway. The command
+line and the service API both build the environment the integrations read
+with `provider_environment`, and ask each integration that is on for its
+directory and registry; neither names a provider.
+
+An integration reads nothing but the environment it is given, and reaches
+its provider only when asked for its directory or registry, so listing the
+integrations imports no provider's library. Asking an integration that is
+off is refused with `ValueError`.
+
+A provider that is on and cannot be used raises `ProviderSetupError`.
+Bedrock's two such errors derive from it and keep their classes. The
+command line stops on any of them; the service API turns any of them into
+`ProviderConfigurationError`.
+
+OpenRouter's key and Bedrock's variables have fields of their own in
+`ProviderSettings` and the command line's configuration. Every provider
+added since keeps its variables in `provider_secrets`, each a `SecretStr`
+that is never printed; `provider_secrets()` collects them from an
+environment.
 
 ## OpenRouter
 
@@ -620,6 +664,51 @@ through Converse; Bedrock's listing says nothing of documents. They are
 added to what Bedrock reports and never take one away (ADR 0115).
 
 Every test reaches Bedrock through a fake `BedrockClient`, so none needs AWS.
+
+## OpenAI-Shaped APIs
+
+Many providers answer `POST <base URL>/chat/completions` in OpenAI's shape.
+`OpenAICompatibleLanguageModel` is what they share: an
+`OpenAICompatibleConfiguration` holds the base URL, an optional key, and a
+timeout, and each model is named by its provider and model, with its
+catalog price and whether its provider reads PDFs.
+
+- A prompt of text is one user message of text. A prompt of parts is one
+  user message of content parts, in order: `text`, `image_url` with a data
+  URL, and, only for a provider that reads them, `file` with a PDF as a
+  data URL, named `document-<n>.pdf`.
+- A PDF for a provider that does not read them, and a prompt asking for
+  native citations, are refused with `UnsupportedModelRequestError` before
+  any content is read.
+- A reply's cost is the provider's own when its usage reports one
+  (`billed`), the catalog price otherwise (`estimated`), and unknown with
+  neither. Cached prompt tokens are read from
+  `prompt_tokens_details.cached_tokens`.
+- A refused request says its HTTP status, and a reply that is not a
+  completion, or has no text, is a `ModelExecutionError`.
+
+## The Vercel AI Gateway
+
+Azathoth 1.7 reaches the Vercel AI Gateway (ADR 0144), at
+`https://ai-gateway.vercel.sh/v1`, when `AI_GATEWAY_API_KEY` holds a key.
+[Connecting the Vercel AI Gateway](../../../docs/ai-gateway.md) is the
+guide.
+
+`AIGatewayModelDirectory` reads the Gateway's catalog, `GET /v1/models`, and
+lists its language models as `ai-gateway/<creator>/<model>`:
+
+- the catalog's `pdf` input is the `file` modality;
+- the tags `tool-use` and `vision`, an image input, and the
+  `structured_outputs` parameter are capabilities;
+- a price per token is a price per million, with the cached rate from
+  `input_cache_read`; a model priced in tiers takes its base price, and a
+  missing or negative price leaves it unpriced.
+
+Embedding and decision models are left out until the steps that use them.
+
+`AIGatewayModelRegistryLoader` runs each Gateway model of a catalog on
+`OpenAICompatibleLanguageModel`, at its catalog price, sending PDFs to the
+models that take the `file` modality.
 
 ## Persistence Boundaries
 

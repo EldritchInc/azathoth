@@ -165,3 +165,5 @@ requests that made it:
 - [ADR 0140: The Command Line on a Remote](0140-the-command-line-on-a-remote.md)
 - [ADR 0141: Tokens Printed by a Command](0141-tokens-printed-by-a-command.md)
 - [ADR 0142: Remotes Are Served from Linux and macOS](0142-remotes-are-served-from-linux-and-macos.md)
+- [ADR 0143: Providers Plug In Through One Seam](0143-providers-plug-in-through-one-seam.md)
+- [ADR 0144: The Vercel AI Gateway](0144-the-vercel-ai-gateway.md)

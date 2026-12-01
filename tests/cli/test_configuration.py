@@ -74,3 +74,24 @@ def test_cli_runtime_configuration_ignores_empty_openrouter_api_key() -> None:
     )
 
     assert configuration.openrouter_api_key is None
+
+
+def test_cli_runtime_configuration_keeps_the_gateways_key_as_a_secret() -> None:
+    configuration = CliRuntimeConfiguration.from_environment(
+        {
+            "AI_GATEWAY_API_KEY": "test-gateway-key",
+        }
+    )
+
+    assert "test-gateway-key" not in repr(configuration)
+    assert configuration.provider_environment() == {"AI_GATEWAY_API_KEY": "test-gateway-key"}
+
+
+def test_cli_runtime_configuration_ignores_an_empty_gateway_key() -> None:
+    configuration = CliRuntimeConfiguration.from_environment(
+        {
+            "AI_GATEWAY_API_KEY": "",
+        }
+    )
+
+    assert configuration.provider_secrets == ()

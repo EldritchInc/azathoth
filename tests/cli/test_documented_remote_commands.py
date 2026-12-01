@@ -183,7 +183,7 @@ def test_the_service_api_names_every_field_the_command_line_prints_from() -> Non
 def test_the_guide_and_the_changelog_say_what_runs_on_a_remote() -> None:
     documented(GUIDE, NEVER_ON_A_REMOTE["init"])
 
-    changelog = text(CHANGELOG).split("\n## ", 2)[1]
+    changelog = text(CHANGELOG).split("\n## 1.6.0\n", 1)[1].split("\n## ", 1)[0]
 
     for name in ("0139-a-run-job-names-its-run", "0140-the-command-line-on-a-remote"):
         assert (

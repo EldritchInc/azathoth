@@ -191,7 +191,7 @@ def test_the_remote_guide_names_a_remote_by_its_command_and_troubleshoots_one() 
 
 
 def test_the_changelog_cites_the_decision_and_the_schema_it_moves_to() -> None:
-    entry = text(CHANGELOG).split("\n## ", 2)[1]
+    entry = text(CHANGELOG).split("\n## 1.6.0\n", 1)[1].split("\n## ", 1)[0]
 
     assert f"({LINK})" in entry
     assert "--token-command" in entry

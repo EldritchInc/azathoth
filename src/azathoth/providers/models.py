@@ -37,12 +37,33 @@ class ModelCapability(StrEnum):
 
 
 class ModelPricing(BaseModel):
-    """Configured model pricing per million tokens."""
+    """Configured model pricing per million tokens.
+
+    `cached_input_usd_per_million_tokens` is what a prompt token costs when
+    the provider reads it from its own prompt cache, when the provider says.
+    A price without it serializes as prices always did, so the fingerprint
+    of a model priced without it does not change.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     input_usd_per_million_tokens: float = Field(ge=0.0)
     output_usd_per_million_tokens: float = Field(ge=0.0)
+    cached_input_usd_per_million_tokens: float | None = Field(default=None, ge=0.0)
+
+    @model_serializer(mode="wrap")
+    def serialize_without_an_unknown_cached_rate(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the price, leaving out a cached rate that is not known."""
+
+        serialized: dict[str, Any] = handler(self)
+
+        if self.cached_input_usd_per_million_tokens is None:
+            serialized.pop("cached_input_usd_per_million_tokens", None)
+
+        return serialized
 
 
 class ModelMetadata(BaseModel):
@@ -225,7 +246,9 @@ class ModelResponse(BaseModel):
     provider reported its charge, `estimated` when Azathoth priced it, and
     None for a reply recorded before 1.5 or one with no cost (ADR 0132).
     `citations` are the provider's own, when the prompt asked for them (ADR
-    0116).
+    0116). `cached_prompt_tokens` counts the prompt tokens the provider read
+    from its own prompt cache, which `prompt_tokens` includes; a response
+    with none serializes without it, as responses always did.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -239,6 +262,7 @@ class ModelResponse(BaseModel):
     prompt_tokens: int
     completion_tokens: int
     total_tokens: int
+    cached_prompt_tokens: int = Field(default=0, ge=0)
 
     latency_ms: int
 
@@ -254,3 +278,26 @@ class ModelResponse(BaseModel):
         require_cost_for_basis(self.estimated_cost_usd, self.cost_basis)
 
         return self
+
+    @model_validator(mode="after")
+    def validate_cached_prompt_tokens(self) -> Self:
+        """Refuse more cached prompt tokens than prompt tokens."""
+
+        if self.cached_prompt_tokens > self.prompt_tokens:
+            raise ValueError("Cached prompt tokens are some of the prompt's tokens, never more.")
+
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_without_uncached_tokens(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the response, leaving out a count of cached tokens that is zero."""
+
+        serialized: dict[str, Any] = handler(self)
+
+        if not self.cached_prompt_tokens:
+            serialized.pop("cached_prompt_tokens", None)
+
+        return serialized

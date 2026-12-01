@@ -1,5 +1,13 @@
 """Language model provider abstractions."""
 
+from azathoth.providers.ai_gateway import (
+    AI_GATEWAY_API_KEY_VARIABLE,
+    AI_GATEWAY_BASE_URL,
+    AI_GATEWAY_PROVIDER,
+    AIGatewayModelDirectory,
+    AIGatewayModelRegistryLoader,
+    ai_gateway_configuration,
+)
 from azathoth.providers.bedrock import (
     BEDROCK_IMAGE_FORMATS,
     BEDROCK_MAX_DOCUMENT_BYTES,
@@ -47,9 +55,23 @@ from azathoth.providers.exceptions import (
     ModelDiscoveryError,
     ModelExecutionError,
     PromptContentError,
+    ProviderSetupError,
     UnsupportedModelRequestError,
 )
 from azathoth.providers.execution import ModelExecutor
+from azathoth.providers.integration import (
+    BEDROCK_VARIABLES,
+    OPENROUTER_API_KEY_VARIABLE,
+    OPENROUTER_PROVIDER,
+    PROVIDERS_WITH_FIELDS,
+    AIGatewayIntegration,
+    BedrockIntegration,
+    OpenRouterIntegration,
+    ProviderIntegration,
+    provider_environment,
+    provider_integrations,
+    provider_secrets,
+)
 from azathoth.providers.memory_portfolio_repository import (
     InMemoryModelPortfolioRepository,
     require_model_portfolio_repository,
@@ -74,6 +96,11 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+)
+from azathoth.providers.openai_compatible import (
+    OpenAICompatibleConfiguration,
+    OpenAICompatibleLanguageModel,
+    openai_compatible_request,
 )
 from azathoth.providers.openrouter import (
     OPENROUTER_PDF_ENGINE,
@@ -101,6 +128,7 @@ from azathoth.providers.portfolio_provenance import PolicyDeclaration, Portfolio
 from azathoth.providers.portfolio_repository import (
     ModelPortfolioRepository,
 )
+from azathoth.providers.pricing import TOKENS_PER_MILLION, estimated_cost
 from azathoth.providers.protocol import LanguageModel
 from azathoth.providers.provider_catalog_synchronizer import (
     ProviderModelCatalogSynchronizer,
@@ -146,6 +174,15 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "AI_GATEWAY_API_KEY_VARIABLE",
+    "AI_GATEWAY_BASE_URL",
+    "AI_GATEWAY_PROVIDER",
+    "AIGatewayIntegration",
+    "AIGatewayModelDirectory",
+    "AIGatewayModelRegistryLoader",
+    "PROVIDERS_WITH_FIELDS",
+    "ai_gateway_configuration",
+    "provider_secrets",
     "AWS_DEFAULT_REGION_VARIABLE",
     "AWS_REGION_VARIABLE",
     "BEDROCK_IMAGE_FORMATS",
@@ -155,11 +192,13 @@ __all__ = [
     "BEDROCK_MAX_IMAGE_BYTES",
     "CONTENT_MODALITIES",
     "BLOCKED_STOP_REASONS",
+    "BedrockIntegration",
     "BedrockLanguageModel",
     "BedrockModelRegistryLoader",
     "BEDROCK_ENABLED_VARIABLE",
     "BEDROCK_PRICING_VARIABLE",
     "BEDROCK_PROVIDER",
+    "BEDROCK_VARIABLES",
     "MISSING_BEDROCK_EXTRA_MESSAGE",
     "MISSING_REGION_MESSAGE",
     "BedrockClient",
@@ -180,7 +219,9 @@ __all__ = [
     "MODEL_PORTFOLIO_PROVENANCE_TABLES",
     "MODEL_PORTFOLIO_TABLES",
     "MODEL_TABLES",
+    "OPENROUTER_API_KEY_VARIABLE",
     "OPENROUTER_PDF_ENGINE",
+    "OPENROUTER_PROVIDER",
     "PROVIDER_MODEL_OBSERVATION_TABLES",
     "PolicyDeclaration",
     "PortfolioProvenance",
@@ -212,7 +253,10 @@ __all__ = [
     "ModelRepository",
     "ModelRequirements",
     "ModelResponse",
+    "OpenAICompatibleConfiguration",
+    "OpenAICompatibleLanguageModel",
     "OpenRouterConfiguration",
+    "OpenRouterIntegration",
     "OpenRouterLanguageModel",
     "OpenRouterModelDirectory",
     "OpenRouterModelRegistryLoader",
@@ -220,6 +264,7 @@ __all__ = [
     "Prompt",
     "PromptContentError",
     "PromptPart",
+    "ProviderIntegration",
     "ProviderModel",
     "ProviderModelCatalogSynchronizer",
     "ProviderModelDirectory",
@@ -227,15 +272,21 @@ __all__ = [
     "ProviderModelObservationRepository",
     "ProviderModelObservationUpdate",
     "ProviderModelObserver",
+    "ProviderSetupError",
     "SQLiteModelRepository",
     "SQLiteModelPortfolioRepository",
     "SQLiteProviderModelObservationRepository",
+    "TOKENS_PER_MILLION",
     "TextPart",
     "UnsupportedModelRequestError",
+    "estimated_cost",
     "giving_prompt_content",
     "model_catalog_for_portfolio",
     "model_metadata_from_provider_model",
+    "openai_compatible_request",
     "openrouter_request",
+    "provider_environment",
+    "provider_integrations",
     "prompt_content_bytes",
     "require_model_portfolio_repository",
     "require_model_repository",

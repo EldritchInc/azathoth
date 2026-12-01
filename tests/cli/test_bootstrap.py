@@ -297,7 +297,7 @@ def test_cli_bootstrap_discovers_current_openrouter_models(
     persist_configuration(database)
 
     monkeypatch.setattr(
-        "azathoth.cli.bootstrap.OpenRouterModelDirectory",
+        "azathoth.providers.integration.OpenRouterModelDirectory",
         FakeOpenRouterModelDirectory,
     )
 
@@ -320,7 +320,7 @@ def test_cli_bootstrap_records_current_provider_observations(
     persist_configuration(database)
 
     monkeypatch.setattr(
-        "azathoth.cli.bootstrap.OpenRouterModelDirectory",
+        "azathoth.providers.integration.OpenRouterModelDirectory",
         FakeOpenRouterModelDirectory,
     )
 
@@ -348,7 +348,7 @@ def test_cli_bootstrap_reuses_unchanged_provider_observation(
     persist_configuration(database)
 
     monkeypatch.setattr(
-        "azathoth.cli.bootstrap.OpenRouterModelDirectory",
+        "azathoth.providers.integration.OpenRouterModelDirectory",
         FakeOpenRouterModelDirectory,
     )
 
@@ -405,7 +405,7 @@ def test_cli_bootstrap_uses_one_database_for_durable_state_and_observations(
     persist_configuration(database)
 
     monkeypatch.setattr(
-        "azathoth.cli.bootstrap.OpenRouterModelDirectory",
+        "azathoth.providers.integration.OpenRouterModelDirectory",
         FakeOpenRouterModelDirectory,
     )
 

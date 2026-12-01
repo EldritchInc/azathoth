@@ -15,3 +15,12 @@ class PromptContentError(ModelExecutionError):
 
 class ModelDiscoveryError(RuntimeError):
     """Raised when provider model discovery cannot complete."""
+
+
+class ProviderSetupError(Exception):
+    """Raised when a provider that is on is set up in a way that cannot be used (ADR 0143).
+
+    Each provider's own errors of this kind derive from it, such as Bedrock
+    without its extra or its region, so whoever reaches providers can stop
+    on any of them without naming each.
+    """

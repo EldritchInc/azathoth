@@ -1,57 +1,42 @@
-"""Which model providers an instance reaches (ADR 0120).
+"""Which model providers an instance reaches (ADR 0120, ADR 0143).
 
 An instance reaches no provider unless it is given `ProviderSettings`, and
 reaches those only when a call needs to know what they serve: opening never
-imports boto3 or calls a provider.
+imports boto3 or calls a provider. The providers are the integrations
+`provider_integrations()` lists, the same ones the command line reaches.
 """
 
 import os
 from collections.abc import Mapping
-from typing import Final
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 from azathoth.api.errors import ProviderConfigurationError
 from azathoth.providers import (
-    AWS_DEFAULT_REGION_VARIABLE,
-    AWS_REGION_VARIABLE,
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
-    BedrockClient,
-    BedrockConfiguration,
-    BedrockConfigurationError,
-    BedrockModelDirectory,
-    BedrockModelRegistryLoader,
-    BedrockUnavailableError,
+    BEDROCK_VARIABLES,
+    OPENROUTER_API_KEY_VARIABLE,
+    BedrockDriver,
     LanguageModelRegistry,
     ModelCatalog,
-    OpenRouterConfiguration,
-    OpenRouterModelDirectory,
-    OpenRouterModelRegistryLoader,
+    ProviderIntegration,
     ProviderModelDirectory,
+    ProviderSetupError,
     bedrock_enabled,
     boto3_driver,
-    configure_bedrock,
+    provider_environment,
+    provider_integrations,
+    provider_secrets,
 )
-
-OPENROUTER_API_KEY_VARIABLE: Final = "OPENROUTER_API_KEY"
-"""The variable whose value is the OpenRouter API key."""
-
-BEDROCK_VARIABLES: Final = (
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
-    AWS_REGION_VARIABLE,
-    AWS_DEFAULT_REGION_VARIABLE,
-)
-"""The variables that configure Bedrock (ADR 0103); boto3 finds AWS's credentials itself."""
 
 
 class ProviderSettings(BaseModel):
     """The providers an instance may ask for models, and how to reach them.
 
     OpenRouter is on when it has a key. Bedrock is on when its environment
-    turns it on, as `AZATHOTH_BEDROCK` does for the command line. With
-    neither, an instance serves no models.
+    turns it on, as `AZATHOTH_BEDROCK` does for the command line. Every
+    other provider's variables, such as the AI Gateway's key, are kept in
+    `provider_secrets`, never printed (ADR 0144). With none on, an instance
+    serves no models.
     """
 
     model_config = ConfigDict(
@@ -62,6 +47,8 @@ class ProviderSettings(BaseModel):
     openrouter_api_key: SecretStr | None = None
 
     bedrock_environment: tuple[tuple[str, str], ...] = ()
+
+    provider_secrets: tuple[tuple[str, SecretStr], ...] = ()
 
     @classmethod
     def from_environment(
@@ -85,36 +72,38 @@ class ProviderSettings(BaseModel):
                 if bedrock_enabled(values)
                 else ()
             ),
+            provider_secrets=provider_secrets(values),
+        )
+
+    def provider_environment(
+        self,
+    ) -> dict[str, str]:
+        """Return the variables the settings hold, as the integrations read them (ADR 0143)."""
+
+        return provider_environment(
+            self.openrouter_api_key,
+            self.bedrock_environment,
+            secrets=self.provider_secrets,
         )
 
 
 def model_directories(
     settings: ProviderSettings,
 ) -> tuple[ProviderModelDirectory, ...]:
-    """Return the directory of each provider the settings turn on, OpenRouter first.
+    """Return the directory of each provider the settings turn on, in the integrations' order.
 
     Raises:
-        ProviderConfigurationError: Bedrock is on without the `bedrock`
-            extra, without a region, or with a pricing document that cannot
-            be used.
+        ProviderConfigurationError: A provider is on in a way that cannot be
+            used, such as Bedrock without the `bedrock` extra, without a
+            region, or with a pricing document that cannot be used.
     """
 
-    directories: list[ProviderModelDirectory] = []
+    environment = settings.provider_environment()
 
-    if settings.openrouter_api_key is not None:
-        directories.append(
-            OpenRouterModelDirectory(
-                OpenRouterConfiguration(api_key=settings.openrouter_api_key),
-            )
-        )
-
-    bedrock = _bedrock(settings)
-
-    if bedrock is not None:
-        configuration, client = bedrock
-        directories.append(BedrockModelDirectory(configuration, client))
-
-    return tuple(directories)
+    try:
+        return tuple(integration.directory(environment) for integration in _enabled(environment))
+    except ProviderSetupError as exc:
+        raise ProviderConfigurationError(str(exc)) from exc
 
 
 def language_models(
@@ -124,56 +113,42 @@ def language_models(
     """Return the executable models the settings' providers serve, for the models discovered.
 
     Raises:
-        ProviderConfigurationError: Bedrock is configured in a way that
-            cannot be used.
+        ProviderConfigurationError: A provider is on in a way that cannot be
+            used.
     """
 
-    registries: list[LanguageModelRegistry] = []
+    environment = settings.provider_environment()
 
-    if settings.openrouter_api_key is not None:
-        registries.append(
-            OpenRouterModelRegistryLoader(
-                OpenRouterConfiguration(api_key=settings.openrouter_api_key),
-            ).load_registry(models)
-        )
-
-    bedrock = _bedrock(settings)
-
-    if bedrock is not None:
-        _, client = bedrock
-        registries.append(BedrockModelRegistryLoader(client).load_registry(models))
-
-    if not registries:
-        return LanguageModelRegistry()
+    try:
+        registries = [
+            integration.registry(environment, models) for integration in _enabled(environment)
+        ]
+    except ProviderSetupError as exc:
+        raise ProviderConfigurationError(str(exc)) from exc
 
     return LanguageModelRegistry.compose(registries)
 
 
-def _bedrock(
-    settings: ProviderSettings,
-) -> tuple[BedrockConfiguration, BedrockClient] | None:
-    """Return Bedrock's configuration and a client for it, or None when Bedrock is off.
+def _enabled(
+    environment: Mapping[str, str],
+) -> tuple[ProviderIntegration, ...]:
+    """Return the integrations the environment turns on, in order."""
+
+    return tuple(
+        integration
+        for integration in provider_integrations(bedrock_driver=_bedrock_driver)
+        if integration.enabled(environment)
+    )
+
+
+def _bedrock_driver() -> BedrockDriver:
+    """Return boto3's driver, looked up only as Bedrock is reached.
 
     Raises:
-        ProviderConfigurationError: Bedrock is on without the `bedrock`
-            extra, without a region, or with a pricing document that cannot
-            be used.
+        BedrockUnavailableError: The `bedrock` extra is not installed.
     """
 
-    environment = dict(settings.bedrock_environment)
-
-    if not bedrock_enabled(environment):
-        return None
-
-    try:
-        driver = boto3_driver()
-        configuration = configure_bedrock(environment, driver=driver)
-    except (BedrockUnavailableError, BedrockConfigurationError) as exc:
-        raise ProviderConfigurationError(str(exc)) from exc
-
-    assert configuration is not None
-
-    return configuration, driver.client(configuration)
+    return boto3_driver()
 
 
 __all__ = [

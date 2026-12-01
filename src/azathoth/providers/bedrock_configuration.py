@@ -13,6 +13,7 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from azathoth.providers.exceptions import ProviderSetupError
 from azathoth.providers.models import ModelModality, ModelPricing
 
 BEDROCK_PROVIDER: Final = "bedrock"
@@ -35,7 +36,7 @@ MISSING_REGION_MESSAGE: Final = (
 )
 
 
-class BedrockUnavailableError(RuntimeError):
+class BedrockUnavailableError(ProviderSetupError, RuntimeError):
     """Raised when Bedrock is turned on without the `bedrock` extra installed."""
 
     def __init__(
@@ -44,7 +45,7 @@ class BedrockUnavailableError(RuntimeError):
         super().__init__(MISSING_BEDROCK_EXTRA_MESSAGE)
 
 
-class BedrockConfigurationError(ValueError):
+class BedrockConfigurationError(ProviderSetupError, ValueError):
     """Raised when the environment configures Bedrock in a way that cannot be used."""
 
 

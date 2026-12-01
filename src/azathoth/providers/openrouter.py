@@ -41,12 +41,21 @@ class _OpenRouterChoice(BaseModel):
     message: _OpenRouterMessage
 
 
+class _OpenRouterPromptTokenDetails(BaseModel):
+    """What OpenRouter says of a prompt's tokens."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cached_tokens: int | None = Field(default=None, ge=0)
+
+
 class _OpenRouterUsage(BaseModel):
     """Usage accounting returned by OpenRouter."""
 
     model_config = ConfigDict(frozen=True)
 
     prompt_tokens: int = Field(ge=0)
+    prompt_tokens_details: _OpenRouterPromptTokenDetails | None = None
     completion_tokens: int = Field(ge=0)
     total_tokens: int = Field(ge=0)
     cost: float | None = Field(default=None, ge=0.0)
@@ -119,6 +128,7 @@ class OpenRouterLanguageModel:
             resolved_model=payload.model,
             prompt_tokens=payload.usage.prompt_tokens,
             completion_tokens=payload.usage.completion_tokens,
+            cached_prompt_tokens=_cached_tokens(payload.usage),
             total_tokens=payload.usage.total_tokens,
             latency_ms=latency_ms,
             estimated_cost_usd=payload.usage.cost,
@@ -145,6 +155,19 @@ class OpenRouterLanguageModel:
                 "chat/completions",
                 json=body,
             )
+
+
+def _cached_tokens(
+    usage: _OpenRouterUsage,
+) -> int:
+    """Return how many prompt tokens OpenRouter says were read from cache: none unless it says."""
+
+    details = usage.prompt_tokens_details
+
+    if details is None or details.cached_tokens is None:
+        return 0
+
+    return details.cached_tokens
 
 
 def openrouter_request(

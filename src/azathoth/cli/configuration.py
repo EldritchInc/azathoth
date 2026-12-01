@@ -17,24 +17,19 @@ from azathoth.persistence import (
 )
 from azathoth.persistence import DEFAULT_DATABASE as DEFAULT_DATABASE
 from azathoth.providers import (
-    AWS_DEFAULT_REGION_VARIABLE,
-    AWS_REGION_VARIABLE,
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
+    BEDROCK_VARIABLES,
+    OPENROUTER_API_KEY_VARIABLE,
     bedrock_enabled,
+    provider_environment,
+    provider_secrets,
 )
 
 DATABASE_ENVIRONMENT_VARIABLE = DATABASE_VARIABLE
 """The variable that names the database; `azathoth.persistence` keeps the rule (ADR 0134)."""
 
-OPENROUTER_API_KEY_ENVIRONMENT_VARIABLE = "OPENROUTER_API_KEY"
+OPENROUTER_API_KEY_ENVIRONMENT_VARIABLE = OPENROUTER_API_KEY_VARIABLE
 
-BEDROCK_ENVIRONMENT_VARIABLES = (
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
-    AWS_REGION_VARIABLE,
-    AWS_DEFAULT_REGION_VARIABLE,
-)
+BEDROCK_ENVIRONMENT_VARIABLES = BEDROCK_VARIABLES
 """The variables Azathoth reads to configure Bedrock (ADR 0103).
 
 AWS's credentials are not among them: boto3 finds those itself.
@@ -58,12 +53,17 @@ class CliRuntimeConfiguration:
 
     `content_store` is the S3 location `AZATHOTH_CONTENT_STORE` names, or
     `None` to keep resolved content in the database (ADR 0108).
+
+    `provider_secrets` holds the variables of every provider added since
+    OpenRouter and Bedrock, such as the AI Gateway's key, each a secret
+    that is never printed (ADR 0144).
     """
 
     database: Path | PostgresLocation = DEFAULT_DATABASE
     openrouter_api_key: SecretStr | None = None
     bedrock_environment: tuple[tuple[str, str], ...] = ()
     content_store: S3ContentLocation | None = None
+    provider_secrets: tuple[tuple[str, SecretStr], ...] = ()
 
     @property
     def bedrock_enabled(
@@ -72,6 +72,20 @@ class CliRuntimeConfiguration:
         """Return whether Bedrock is on."""
 
         return bedrock_enabled(dict(self.bedrock_environment))
+
+    def provider_environment(
+        self,
+    ) -> dict[str, str]:
+        """Return the provider variables the configuration holds, as the integrations read them.
+
+        Every provider is reached through its integration (ADR 0143).
+        """
+
+        return provider_environment(
+            self.openrouter_api_key,
+            self.bedrock_environment,
+            secrets=self.provider_secrets,
+        )
 
     @property
     def location(
@@ -119,4 +133,5 @@ class CliRuntimeConfiguration:
             openrouter_api_key=api_key,
             bedrock_environment=bedrock,
             content_store=content_store_location(values),
+            provider_secrets=provider_secrets(values),
         )

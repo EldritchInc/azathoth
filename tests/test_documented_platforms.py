@@ -87,7 +87,7 @@ def test_release_validation_says_what_windows_skips() -> None:
 
 
 def test_the_changelog_cites_the_decision() -> None:
-    entry = text(ROOT / "CHANGELOG.md").split("\n## ", 2)[1]
+    entry = text(ROOT / "CHANGELOG.md").split("\n## 1.6.0\n", 1)[1].split("\n## ", 1)[0]
 
     assert f"({LINK})" in entry
     assert "### Serving on Windows" in entry
