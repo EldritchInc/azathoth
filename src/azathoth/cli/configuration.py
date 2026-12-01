@@ -17,24 +17,18 @@ from azathoth.persistence import (
 )
 from azathoth.persistence import DEFAULT_DATABASE as DEFAULT_DATABASE
 from azathoth.providers import (
-    AWS_DEFAULT_REGION_VARIABLE,
-    AWS_REGION_VARIABLE,
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
+    BEDROCK_VARIABLES,
+    OPENROUTER_API_KEY_VARIABLE,
     bedrock_enabled,
+    provider_environment,
 )
 
 DATABASE_ENVIRONMENT_VARIABLE = DATABASE_VARIABLE
 """The variable that names the database; `azathoth.persistence` keeps the rule (ADR 0134)."""
 
-OPENROUTER_API_KEY_ENVIRONMENT_VARIABLE = "OPENROUTER_API_KEY"
+OPENROUTER_API_KEY_ENVIRONMENT_VARIABLE = OPENROUTER_API_KEY_VARIABLE
 
-BEDROCK_ENVIRONMENT_VARIABLES = (
-    BEDROCK_ENABLED_VARIABLE,
-    BEDROCK_PRICING_VARIABLE,
-    AWS_REGION_VARIABLE,
-    AWS_DEFAULT_REGION_VARIABLE,
-)
+BEDROCK_ENVIRONMENT_VARIABLES = BEDROCK_VARIABLES
 """The variables Azathoth reads to configure Bedrock (ADR 0103).
 
 AWS's credentials are not among them: boto3 finds those itself.
@@ -72,6 +66,16 @@ class CliRuntimeConfiguration:
         """Return whether Bedrock is on."""
 
         return bedrock_enabled(dict(self.bedrock_environment))
+
+    def provider_environment(
+        self,
+    ) -> dict[str, str]:
+        """Return the provider variables the configuration holds, as the integrations read them.
+
+        Every provider is reached through its integration (ADR 0143).
+        """
+
+        return provider_environment(self.openrouter_api_key, self.bedrock_environment)
 
     @property
     def location(

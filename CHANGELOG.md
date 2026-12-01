@@ -6,6 +6,22 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## Unreleased
+
+Azathoth 1.7 widens the models a workflow can use. So far, every provider
+plugs into Azathoth the same way, and nothing a provider does changes yet.
+
+### Providers
+
+- A provider plugs in as one `ProviderIntegration`: the variables it
+  reads, whether they turn it on, the directory that discovers its models,
+  and the registry that runs them. The command line and the service API
+  both reach providers through `provider_integrations()`, OpenRouter then
+  Bedrock, so a provider added once is reached both ways. A provider that
+  is on and cannot be used raises `ProviderSetupError`; Bedrock's errors
+  derive from it and keep their classes
+  ([ADR 0143](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0143-providers-plug-in-through-one-seam.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

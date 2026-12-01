@@ -1,25 +1,20 @@
 """Bootstrap Azathoth runtime composition for the command-line application."""
 
 import asyncio
+from collections.abc import Mapping
 
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.persistence import repositories
 from azathoth.providers import (
-    BedrockClient,
-    BedrockConfiguration,
     BedrockDriver,
-    BedrockModelDirectory,
-    BedrockModelRegistryLoader,
     LanguageModelRegistry,
     ModelCatalog,
     ModelPortfolioLoader,
-    OpenRouterConfiguration,
-    OpenRouterModelDirectory,
-    OpenRouterModelRegistryLoader,
+    ProviderIntegration,
     ProviderModelCatalogSynchronizer,
     ProviderModelObserver,
     boto3_driver,
-    configure_bedrock,
+    provider_integrations,
 )
 from azathoth.runtime import AzathothRuntime
 from azathoth.tools import (
@@ -81,9 +76,9 @@ def current_models(
 
     Raises:
         ModelDiscoveryError: A provider that is on could not be discovered.
-        BedrockUnavailableError: Bedrock is on without the `bedrock` extra.
-        BedrockConfigurationError: Bedrock is on without a region, or with a
-            pricing document that cannot be used.
+        ProviderSetupError: A provider is on in a way that cannot be used,
+            such as Bedrock without the `bedrock` extra, without a region,
+            or with a pricing document that cannot be used.
     """
 
     return _load_current_models(configuration)
@@ -94,40 +89,25 @@ def _load_current_models(
 ) -> ModelCatalog:
     """Return current provider model state for runtime composition.
 
-    Every provider that is on contributes its models: OpenRouter when its key
-    is set, and Bedrock when `AZATHOTH_BEDROCK` is (ADR 0103). With neither,
+    Every provider that is on contributes its models, in the order
+    `provider_integrations()` lists them (ADR 0143): OpenRouter when its key
+    is set, and Bedrock when `AZATHOTH_BEDROCK` is (ADR 0103). With none,
     the catalog is empty.
 
     Raises:
         ModelDiscoveryError: A provider that is on could not be discovered.
-        BedrockUnavailableError: Bedrock is on without the `bedrock` extra.
-        BedrockConfigurationError: Bedrock is on without a region, or with a
-            pricing document that cannot be used.
+        ProviderSetupError: A provider is on in a way that cannot be used.
     """
 
-    observers: list[ProviderModelObserver] = []
+    environment = configuration.provider_environment()
 
-    if configuration.openrouter_api_key is not None:
-        provider_configuration = OpenRouterConfiguration(api_key=configuration.openrouter_api_key)
-
-        observers.append(
-            ProviderModelObserver(
-                directory=OpenRouterModelDirectory(provider_configuration),
-                repository=repositories(configuration).provider_observations,
-            )
+    observers = [
+        ProviderModelObserver(
+            directory=integration.directory(environment),
+            repository=repositories(configuration).provider_observations,
         )
-
-    bedrock = _bedrock(configuration)
-
-    if bedrock is not None:
-        bedrock_configuration, client = bedrock
-
-        observers.append(
-            ProviderModelObserver(
-                directory=BedrockModelDirectory(bedrock_configuration, client),
-                repository=repositories(configuration).provider_observations,
-            )
-        )
+        for integration in _enabled(environment)
+    ]
 
     if not observers:
         return ModelCatalog()
@@ -142,48 +122,29 @@ def _load_language_models(
     configuration: CliRuntimeConfiguration,
     models: ModelCatalog,
 ) -> LanguageModelRegistry:
-    """Construct executable provider implementations for current models."""
+    """Construct executable provider implementations for current models.
 
-    registries: list[LanguageModelRegistry] = []
+    Raises:
+        ProviderSetupError: A provider is on in a way that cannot be used.
+    """
 
-    if configuration.openrouter_api_key is not None:
-        provider_configuration = OpenRouterConfiguration(api_key=configuration.openrouter_api_key)
+    environment = configuration.provider_environment()
 
-        registries.append(
-            OpenRouterModelRegistryLoader(provider_configuration).load_registry(models)
-        )
-
-    bedrock = _bedrock(configuration)
-
-    if bedrock is not None:
-        _, client = bedrock
-
-        registries.append(BedrockModelRegistryLoader(client).load_registry(models))
-
-    if not registries:
-        return LanguageModelRegistry()
-
-    return LanguageModelRegistry.compose(registries)
-
-
-def _bedrock(
-    configuration: CliRuntimeConfiguration,
-) -> tuple[BedrockConfiguration, BedrockClient] | None:
-    """Return Bedrock's configuration and a client for it, or None when Bedrock is off."""
-
-    if not configuration.bedrock_enabled:
-        return None
-
-    driver = _bedrock_driver()
-
-    bedrock_configuration = configure_bedrock(
-        dict(configuration.bedrock_environment),
-        driver=driver,
+    return LanguageModelRegistry.compose(
+        [integration.registry(environment, models) for integration in _enabled(environment)]
     )
 
-    assert bedrock_configuration is not None
 
-    return bedrock_configuration, driver.client(bedrock_configuration)
+def _enabled(
+    environment: Mapping[str, str],
+) -> tuple[ProviderIntegration, ...]:
+    """Return the integrations the environment turns on, in order."""
+
+    return tuple(
+        integration
+        for integration in provider_integrations(bedrock_driver=_bedrock_driver)
+        if integration.enabled(environment)
+    )
 
 
 def _bedrock_driver() -> BedrockDriver:

@@ -255,7 +255,10 @@ def test_openrouter_and_bedrock_are_composed_together_openrouter_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-openrouter-key")
-    monkeypatch.setattr(cli_bootstrap, "OpenRouterModelDirectory", FakeOpenRouterModelDirectory)
+    monkeypatch.setattr(
+        "azathoth.providers.integration.OpenRouterModelDirectory",
+        FakeOpenRouterModelDirectory,
+    )
 
     runtime = load_runtime(CliRuntimeConfiguration.from_environment())
 

@@ -106,7 +106,7 @@ def databases(
     def directory(*_: object, **__: object) -> StaticDirectory:
         return StaticDirectory("openrouter", (ALPHA, BETA, GAMMA))
 
-    monkeypatch.setattr("azathoth.cli.bootstrap.OpenRouterModelDirectory", directory)
+    monkeypatch.setattr("azathoth.providers.integration.OpenRouterModelDirectory", directory)
     monkeypatch.setattr("azathoth.api.instance.model_directories", lambda _settings: (directory(),))
     monkeypatch.setenv(OPENROUTER_API_KEY_ENVIRONMENT_VARIABLE, "test-openrouter-key")
     monkeypatch.setenv(AUTHOR_VARIABLE, ERIS.name)

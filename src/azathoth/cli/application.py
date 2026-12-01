@@ -171,9 +171,8 @@ from azathoth.inputs import ContentStoreError, InputUnavailableError
 from azathoth.persistence import DatabaseSchemaError, DatabaseUnavailableError
 from azathoth.persistence.repositories import close_postgres_databases
 from azathoth.providers import (
-    BedrockConfigurationError,
-    BedrockUnavailableError,
     ModelDiscoveryError,
+    ProviderSetupError,
 )
 from azathoth.worker import WorkerError
 from azathoth.workflows import RunJournalError, RunLeaseError, RunResumeError
@@ -250,8 +249,7 @@ def main(
     except (
         DatabaseUnavailableError,
         DatabaseSchemaError,
-        BedrockUnavailableError,
-        BedrockConfigurationError,
+        ProviderSetupError,
         ModelDiscoveryError,
         LineageError,
         WorkflowDepthError,
