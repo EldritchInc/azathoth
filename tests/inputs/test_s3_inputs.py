@@ -34,6 +34,11 @@ BUCKET = "azathoth-inputs"
 
 URI = f"s3://{BUCKET}/requests/chapter-12.md"
 
+# S3 version IDs may hold a slash and a plus, so a URI percent-encodes them.
+VERSION_ID = "3HL4.kq/lcp+XroDTDmJ"
+
+VERSIONED_URI = f"{URI}?versionId=3HL4.kq%2Flcp%2BXroDTDmJ"
+
 CHAPTER = b"# Chapter 12\n\nThe old ones wait.\n"
 
 
@@ -92,14 +97,18 @@ def expect_get(
     *,
     key: str = "requests/chapter-12.md",
     max_bytes: int = 1024,
+    version_id: str | None = None,
 ) -> None:
-    """Expect one ranged read of an object, answered with some content."""
+    """Expect one ranged read of an object, answered with some content, of a version if named."""
 
-    stubber.add_response(
-        "get_object",
-        {"Body": body(content), "ContentLength": len(content)},
-        {"Bucket": BUCKET, "Key": key, "Range": f"bytes=0-{max_bytes}"},
-    )
+    response: dict[str, Any] = {"Body": body(content), "ContentLength": len(content)}
+    parameters: dict[str, Any] = {"Bucket": BUCKET, "Key": key, "Range": f"bytes=0-{max_bytes}"}
+
+    if version_id is not None:
+        response["VersionId"] = version_id
+        parameters["VersionId"] = version_id
+
+    stubber.add_response("get_object", response, parameters)
 
 
 def resolver(
@@ -119,8 +128,13 @@ def resolver(
 
 def test_an_s3_uri_names_a_bucket_and_a_key() -> None:
     assert S3_SCHEME == "s3"
-    assert s3_object(URI) == (BUCKET, "requests/chapter-12.md")
-    assert s3_object("s3://azathoth-inputs/a b/ü.md") == (BUCKET, "a b/ü.md")
+    assert s3_object(URI) == (BUCKET, "requests/chapter-12.md", None)
+    assert s3_object("s3://azathoth-inputs/a b/ü.md") == (BUCKET, "a b/ü.md", None)
+
+
+def test_an_s3_uri_may_name_a_version_of_its_object() -> None:
+    assert s3_object("s3://azathoth-inputs/x.md?versionId=3") == (BUCKET, "x.md", "3")
+    assert s3_object(VERSIONED_URI) == (BUCKET, "requests/chapter-12.md", VERSION_ID)
 
 
 @pytest.mark.parametrize(
@@ -136,14 +150,49 @@ def test_an_s3_uri_names_a_bucket_and_a_key() -> None:
             "Input s3://azathoth-inputs/ must name a bucket and an object key.",
         ),
         (
-            "s3://azathoth-inputs/x.md?versionId=3",
-            "Input s3://azathoth-inputs/x.md?versionId=3 must name an object only, "
-            "with no query or fragment.",
+            "s3://azathoth-inputs/x.md?",
+            "Input s3://azathoth-inputs/x.md? must name an object, with at most a "
+            "versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=",
+            "Input s3://azathoth-inputs/x.md?versionId= must name an object, with at most a "
+            "versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=1&versionId=2",
+            "Input s3://azathoth-inputs/x.md?versionId=1&versionId=2 must name an object, "
+            "with at most a versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionid=3",
+            "Input s3://azathoth-inputs/x.md?versionid=3 must name an object, with at most a "
+            "versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=3&range=0-9",
+            "Input s3://azathoth-inputs/x.md?versionId=3&range=0-9 must name an object, "
+            "with at most a versionId query and no fragment.",
         ),
         (
             "s3://azathoth-inputs/x.md#part",
-            "Input s3://azathoth-inputs/x.md#part must name an object only, "
-            "with no query or fragment.",
+            "Input s3://azathoth-inputs/x.md#part must name an object, with at most a "
+            "versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=3#part",
+            "Input s3://azathoth-inputs/x.md?versionId=3#part must name an object, "
+            "with at most a versionId query and no fragment.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=abc+def",
+            "Input s3://azathoth-inputs/x.md?versionId=abc+def has whitespace in its versionId; "
+            "percent-encode a literal plus sign as %2B.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=abc%20def",
+            "Input s3://azathoth-inputs/x.md?versionId=abc%20def has whitespace in its versionId; "
+            "percent-encode a literal plus sign as %2B.",
         ),
     ],
 )
@@ -231,6 +280,92 @@ def test_an_object_beyond_the_cap_is_refused_without_reading_it_all(
         resolver(client).read(URI, max_bytes=8)
 
     assert str(raised.value) == f"Input {URI} is larger than the limit of 8 bytes."
+
+
+def test_a_versioned_reference_reads_that_version_with_one_ranged_get(
+    client: Any,
+    stubber: Any,
+) -> None:
+    expect_get(stubber, CHAPTER, version_id=VERSION_ID)
+
+    read = resolver(client).read_versioned(VERSIONED_URI, max_bytes=1024)
+
+    assert read.content == CHAPTER
+    assert read.version_id == VERSION_ID
+
+
+def test_a_version_the_object_does_not_have_is_refused_in_one_line(
+    client: Any,
+    stubber: Any,
+) -> None:
+    stubber.add_client_error(
+        "get_object",
+        service_error_code="NoSuchVersion",
+        service_message="The specified version does not exist.",
+        http_status_code=404,
+        expected_params={
+            "Bucket": BUCKET,
+            "Key": "requests/chapter-12.md",
+            "Range": "bytes=0-1024",
+            "VersionId": VERSION_ID,
+        },
+    )
+
+    with pytest.raises(InputResolutionError) as raised:
+        resolver(client).read(VERSIONED_URI, max_bytes=1024)
+
+    assert str(raised.value) == f"Input {VERSIONED_URI} names a version that does not exist."
+
+
+def test_a_version_s3_rejects_as_invalid_is_refused_in_one_line(
+    client: Any,
+    stubber: Any,
+) -> None:
+    stubber.add_client_error(
+        "get_object",
+        service_error_code="InvalidArgument",
+        service_message="Invalid version id",
+        http_status_code=400,
+        expected_params={
+            "Bucket": BUCKET,
+            "Key": "requests/chapter-12.md",
+            "Range": "bytes=0-1024",
+            "VersionId": VERSION_ID,
+        },
+    )
+
+    with pytest.raises(InputResolutionError) as raised:
+        resolver(client).read(VERSIONED_URI, max_bytes=1024)
+
+    assert str(raised.value) == f"Input {VERSIONED_URI} names a version S3 rejected as invalid."
+
+
+def test_an_empty_versioned_object_is_read_plainly_for_its_version(
+    client: Any,
+    stubber: Any,
+) -> None:
+    stubber.add_client_error(
+        "get_object",
+        service_error_code="InvalidRange",
+        service_message="The requested range is not satisfiable",
+        http_status_code=416,
+        expected_params={
+            "Bucket": BUCKET,
+            "Key": "requests/chapter-12.md",
+            "Range": "bytes=0-1024",
+            "VersionId": VERSION_ID,
+        },
+    )
+    stubber.add_response(
+        "get_object",
+        {"Body": body(b""), "ContentLength": 0, "VersionId": VERSION_ID},
+        {"Bucket": BUCKET, "Key": "requests/chapter-12.md", "VersionId": VERSION_ID},
+    )
+
+    read = resolver(client).read_versioned(VERSIONED_URI, max_bytes=1024)
+
+    assert read.content == b""
+    assert read.version_id == VERSION_ID
 
 
 def test_an_empty_object_reads_as_no_bytes(
@@ -410,6 +545,25 @@ def test_an_s3_reference_resolves_with_its_provenance(
     assert resolved.provenance.size_bytes == len(CHAPTER)
     assert resolved.provenance.digest == content_bytes_digest(CHAPTER)
     assert store.get(content_bytes_digest(CHAPTER)) == CHAPTER
+
+
+def test_a_versioned_s3_reference_records_the_version_it_read(
+    client: Any,
+    stubber: Any,
+    tmp_path: Path,
+) -> None:
+    expect_get(stubber, CHAPTER, max_bytes=4096, version_id=VERSION_ID)
+
+    resolved = resolve_input(
+        ReferenceInput(uri=VERSIONED_URI, media_type="text/markdown"),
+        policy=InputPolicy(resolvers={S3_SCHEME: resolver(client)}, max_bytes=4096),
+        store=SQLiteContentStore(tmp_path / "azathoth.db"),
+    )
+
+    assert resolved.provenance is not None
+    assert resolved.provenance.uri == VERSIONED_URI
+    assert resolved.provenance.origin is not None
+    assert resolved.provenance.origin.version_id == VERSION_ID
 
 
 def test_an_s3_reference_that_does_not_decode_is_refused(

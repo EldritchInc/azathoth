@@ -187,9 +187,14 @@ also allows `requests-old/`, and only a trailing `/` stops it. A resolver
 with no locations allows nothing.
 
 The key is the rest of the URI after the bucket, exactly as written. A URI
-with a query or a fragment, such as `?versionId=`, is refused: a request
-names an object, and the provenance's digest pins exactly which bytes ran.
-The media type is the reference's own; S3's `Content-Type` is ignored.
+may name one version of its object with a single `?versionId=<ID>` query,
+percent-encoded as S3 needs it (ADR 0146); its GET names that version. Any
+other query, an empty or repeated `versionId`, a version ID containing
+whitespace, and a fragment are refused. A literal plus in a version ID must
+be encoded as `%2B`.
+The provenance's digest pins exactly which bytes ran, and its origin the
+version they came from. The media type is the reference's own; S3's
+`Content-Type` is ignored.
 
 An allowed object is read with one ranged GET of at most the cap plus one
 byte, so an object beyond the cap is refused without downloading it. The

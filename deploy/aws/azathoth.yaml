@@ -318,6 +318,7 @@ Resources:
                     Effect: Allow
                     Action:
                       - s3:GetObject
+                      - s3:GetObjectVersion
                     Resource:
                       Fn::Sub: arn:${AWS::Partition}:s3:::${InputBucket}/${InputPrefix}*
                   - Ref: AWS::NoValue

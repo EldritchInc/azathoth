@@ -72,6 +72,13 @@ margin unless you price them.
   `free at the margin` for a price of zero, here and on a remote
   ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
+### Inputs
+
+- An `s3://` input can name an exact object version with `?versionId=`;
+  the resolver records the version it read, refuses invalid or missing
+  versions, and the AWS worker role can read specific versions
+  ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-accept-versions-of-s3-references.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

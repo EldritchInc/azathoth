@@ -1,6 +1,6 @@
 # ADR 0108: Read Inputs From S3
 
-- Status: Accepted; amended by ADR 0110
+- Status: Accepted; amended by ADR 0110, ADR 0146
 - Date: 2026-11-02
 - Decided in: #126
 
