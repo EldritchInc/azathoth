@@ -51,6 +51,12 @@ from azathoth.providers.bedrock_configuration import (
 )
 from azathoth.providers.bedrock_directory import BedrockModelDirectory
 from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.google import (
+    GEMINI_API_KEY_VARIABLE,
+    GOOGLE_PROVIDER,
+    GoogleModelDirectory,
+    GoogleModelRegistryLoader,
+)
 from azathoth.providers.local_models import (
     LOCAL_MODELS_VARIABLE,
     LOCAL_PROVIDER,
@@ -602,6 +608,61 @@ class OpenAIIntegration:
         return openai_configuration(environment[OPENAI_API_KEY_VARIABLE])
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class GoogleIntegration:
+    """Google's Gemini API, reached directly, on when `GEMINI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = GOOGLE_PROVIDER
+    variables: tuple[str, ...] = (GEMINI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a Gemini key; an empty one is none."""
+
+        return bool(environment.get(GEMINI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Google's models that chat.
+
+        Raises:
+            ValueError: The environment holds no Gemini key.
+        """
+
+        return GoogleModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Google model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Gemini key.
+        """
+
+        return GoogleModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the Gemini key, or refuse when Google is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{GEMINI_API_KEY_VARIABLE} is not set, so Google is off.")
+
+        return SecretStr(environment[GEMINI_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -620,6 +681,7 @@ def provider_integrations(
         OllamaIntegration(),
         AnthropicIntegration(),
         OpenAIIntegration(),
+        GoogleIntegration(),
     )
 
 
@@ -709,6 +771,7 @@ __all__ = [
     "AIGatewayIntegration",
     "AnthropicIntegration",
     "BedrockIntegration",
+    "GoogleIntegration",
     "LocalIntegration",
     "OllamaIntegration",
     "OpenAIIntegration",

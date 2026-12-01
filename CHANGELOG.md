@@ -111,6 +111,13 @@ directly.
   cached rate.
   [Connecting OpenAI](https://github.com/EldritchInc/azathoth/blob/main/docs/openai.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- Google's Gemini API is a provider, on when `GEMINI_API_KEY` holds a key.
+  Every page of its own listing is read; each model that generates content,
+  and does not speak, draw, stream audio or run live, is listed as
+  `google/<id>` with its input and output limits. They run through Google's
+  OpenAI-compatible chat completions, priced by the prices document.
+  [Connecting Google](https://github.com/EldritchInc/azathoth/blob/main/docs/google.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
 ## 1.6.0
 

@@ -71,6 +71,15 @@ from azathoth.providers.exceptions import (
     UnsupportedModelRequestError,
 )
 from azathoth.providers.execution import ModelExecutor
+from azathoth.providers.google import (
+    GEMINI_API_KEY_VARIABLE,
+    GOOGLE_BASE_URL,
+    GOOGLE_OPENAI_BASE_URL,
+    GOOGLE_PROVIDER,
+    GoogleModelDirectory,
+    GoogleModelRegistryLoader,
+    google_chats,
+)
 from azathoth.providers.integration import (
     BEDROCK_VARIABLES,
     OPENROUTER_API_KEY_VARIABLE,
@@ -79,6 +88,7 @@ from azathoth.providers.integration import (
     AIGatewayIntegration,
     AnthropicIntegration,
     BedrockIntegration,
+    GoogleIntegration,
     LocalIntegration,
     OllamaIntegration,
     OpenAIIntegration,
@@ -238,6 +248,14 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "GEMINI_API_KEY_VARIABLE",
+    "GOOGLE_BASE_URL",
+    "GOOGLE_OPENAI_BASE_URL",
+    "GOOGLE_PROVIDER",
+    "GoogleIntegration",
+    "GoogleModelDirectory",
+    "GoogleModelRegistryLoader",
+    "google_chats",
     "NOT_CHAT_MARKERS",
     "NOT_CHAT_PREFIXES",
     "OPENAI_API_KEY_VARIABLE",
