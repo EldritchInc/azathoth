@@ -1126,8 +1126,8 @@ class WorkflowCheck(ApiModel):
     problems: tuple[DocumentProblem, ...]
 
 
-StepKind = Literal["prompt", "context_prompt", "tool"]
-"""How a step runs: a prompt, a prompt rendered from the context, or a tool."""
+StepKind = Literal["prompt", "context_prompt", "decision", "tool"]
+"""How a step runs: a prompt, a prompt rendered from the context, a decision, or a tool."""
 
 
 class StepReadiness(ApiModel):

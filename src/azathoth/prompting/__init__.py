@@ -37,6 +37,15 @@ from azathoth.prompting.exceptions import (
     PromptOutputFormatError,
     RestrictedInputRefusedError,
 )
+from azathoth.prompting.kinds import (
+    PROMPT_STRATEGIES,
+    PromptBackedStrategy,
+    bound_model,
+    generate_specification_candidates,
+    runs_model,
+    shows_run_data,
+    strategy_model,
+)
 from azathoth.prompting.model_selection import (
     FixedModelSelection,
     ModelSelection,
@@ -65,6 +74,13 @@ from azathoth.prompting.specifications import (
 from azathoth.prompting.strategy import PromptStrategy
 
 __all__ = [
+    "PROMPT_STRATEGIES",
+    "PromptBackedStrategy",
+    "bound_model",
+    "generate_specification_candidates",
+    "runs_model",
+    "shows_run_data",
+    "strategy_model",
     "ContextDecisionStrategy",
     "ContextDecisionStrategySpec",
     "generate_context_decision_candidates",

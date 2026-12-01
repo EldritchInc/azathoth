@@ -1,10 +1,9 @@
 """Generate executable workflow candidates."""
 
 from azathoth.prompting import (
+    ContextDecisionStrategySpec,
     ContextPromptStrategySpec,
-    PromptStrategySpec,
-    generate_context_prompt_candidates,
-    generate_prompt_candidates,
+    generate_specification_candidates,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -73,6 +72,8 @@ def generate_workflow_candidate(
             kind = (
                 "context prompt"
                 if isinstance(workflow_step.specification, ContextPromptStrategySpec)
+                else "decision"
+                if isinstance(workflow_step.specification, ContextDecisionStrategySpec)
                 else "prompt"
             )
 
@@ -122,7 +123,8 @@ def generate_step_strategies(
     A tool step resolves to the one implementation it would run. A prompt
     step's strategies are one per model it could run on, the first being the
     one a candidate uses; there are none when no model it may use is served.
-    For a run labelled `sensitivity`, a context prompt step's models that may
+    A decision step's are its decision models (ADR 0150). For a run labelled
+    `sensitivity`, the models of a step rendered from context that may
     receive input so labelled come first (ADR 0123).
 
     Raises:
@@ -141,22 +143,12 @@ def generate_step_strategies(
             ),
         )
 
-    if isinstance(step_specification, ContextPromptStrategySpec):
-        return generate_context_prompt_candidates(
-            specification=step_specification,
-            catalog=catalog,
-            registry=registry,
-            portfolio=portfolio,
-            sensitivity=sensitivity,
-        )
-
-    assert isinstance(step_specification, PromptStrategySpec)
-
-    return generate_prompt_candidates(
-        specification=step_specification,
-        catalog=catalog,
-        registry=registry,
+    return generate_specification_candidates(
+        step_specification,
+        catalog,
+        registry,
         portfolio=portfolio,
+        sensitivity=sensitivity,
     )
 
 

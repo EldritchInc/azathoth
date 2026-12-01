@@ -50,7 +50,7 @@ from azathoth.optimization import (
     resolve_workflow_experiment_winner,
 )
 from azathoth.persistence.repositories import Repositories
-from azathoth.prompting import ContextPromptStrategy, PromptStrategy
+from azathoth.prompting import strategy_model
 from azathoth.runtime import RuntimeEnvironment
 from azathoth.workflows import (
     WorkflowBenchmarkResult,
@@ -368,17 +368,12 @@ def _optimized_step(
     """Return one step of a winning candidate: its strategy, and the model it is bound to."""
 
     strategy = step.strategy
-    binding = (
-        strategy.model_binding
-        if isinstance(strategy, (PromptStrategy, ContextPromptStrategy))
-        else None
-    )
 
     return OptimizedStep(
         step_id=step.id,
         name=strategy.metadata.name,
         strategy_id=strategy.metadata.id,
-        model=None if binding is None else binding.identifier,
+        model=strategy_model(strategy),
     )
 
 

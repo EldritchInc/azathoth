@@ -166,6 +166,13 @@ directly.
   decision output, and a prompt step's may not; a decision step whose input
   shows content is refused before anything is sent
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision step is generated, run, benchmarked, optimized and promoted
+  as a prompt step is, among decision models only: the optimizer
+  substitutes a cheaper decision model, a promoted step is pinned to the
+  decision model it ran on, and production falls back only to an approved
+  decision model. The service API's step readiness names its kind
+  `decision`, and `workflow show` its type
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
 ### Stopping a Command
 

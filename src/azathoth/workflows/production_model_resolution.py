@@ -4,8 +4,10 @@ from uuid import UUID
 
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
-    ContextPromptStrategySpec,
     FixedModelSelection,
+    PromptSpecification,
+    runs_model,
+    shows_run_data,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -81,17 +83,22 @@ def resolve_production_model_selection(
     )
 
     #
-    # Only a context prompt shows a model the run's data; a fixed prompt's
-    # text is its own, so its model is chosen as for any invocation.
+    # Only a step rendered from context shows a model the run's data; a fixed
+    # prompt's text is its own, so its model is chosen as for any invocation.
     #
-    label = sensitivity if isinstance(specification, ContextPromptStrategySpec) else None
+    label = sensitivity if shows_run_data(specification) else None
     approved = (primary, *(() if substitution is None else substitution.substitutes))
     receiving = next(
         (
             selection
             for selection in approved
             if _receives(selection, portfolio=portfolio, sensitivity=label)
-            and _is_executable(selection=selection, catalog=catalog, registry=registry)
+            and _is_executable(
+                selection=selection,
+                specification=specification,
+                catalog=catalog,
+                registry=registry,
+            )
         ),
         None,
     )
@@ -101,6 +108,7 @@ def resolve_production_model_selection(
 
     if _is_executable(
         selection=primary,
+        specification=specification,
         catalog=catalog,
         registry=registry,
     ):
@@ -115,6 +123,7 @@ def resolve_production_model_selection(
     for substitute in substitution.substitutes:
         if _is_executable(
             selection=substitute,
+            specification=specification,
             catalog=catalog,
             registry=registry,
         ):
@@ -141,11 +150,12 @@ def _receives(
 def _is_executable(
     *,
     selection: FixedModelSelection,
+    specification: PromptSpecification,
     catalog: ModelCatalog,
     registry: LanguageModelRegistry,
 ) -> bool:
-    """Return whether one fixed model is both current and executable."""
+    """Return whether one fixed model is current, and executable as the step's kind of model."""
 
     identifier = selection.identifier
 
-    return catalog.get(identifier) is not None and registry.get(identifier) is not None
+    return catalog.get(identifier) is not None and runs_model(specification, registry, identifier)

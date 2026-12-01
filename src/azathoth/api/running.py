@@ -96,11 +96,13 @@ from azathoth.jobs import (
 )
 from azathoth.persistence.repositories import Repositories
 from azathoth.prompting import (
+    ContextDecisionStrategy,
+    ContextDecisionStrategySpec,
     ContextPromptStrategy,
     ContextPromptStrategySpec,
     FixedModelSelection,
     ModelSelection,
-    PromptStrategy,
+    strategy_model,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -1455,20 +1457,18 @@ def _step_kind(
     if isinstance(step.specification, ContextPromptStrategySpec):
         return "context_prompt"
 
+    if isinstance(step.specification, ContextDecisionStrategySpec):
+        return "decision"
+
     return "prompt"
 
 
 def _model_of(
     strategy: Strategy,
 ) -> str | None:
-    """Return the model a prompt strategy runs on, or `None` for any other strategy."""
+    """Return the model a prompt-backed strategy runs on, or `None` for any other strategy."""
 
-    if isinstance(strategy, PromptStrategy | ContextPromptStrategy):
-        binding = strategy.model_binding
-
-        return binding.identifier if binding is not None else None
-
-    return None
+    return strategy_model(strategy)
 
 
 def _no_model(
@@ -1543,14 +1543,14 @@ def _step_readiness(
     receiving = tuple(
         strategy
         for strategy in strategies
-        if not isinstance(strategy, ContextPromptStrategy)
+        if not isinstance(strategy, ContextPromptStrategy | ContextDecisionStrategy)
         or may_receive(strategy.data_policy, sensitivity)
     )
 
     if not receiving:
         [first, *_] = strategies
 
-        assert isinstance(first, ContextPromptStrategy)
+        assert isinstance(first, ContextPromptStrategy | ContextDecisionStrategy)
 
         model = models[0]
 
