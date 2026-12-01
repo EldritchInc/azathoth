@@ -14,6 +14,7 @@ from azathoth.providers import (
     ProviderModelCatalogSynchronizer,
     ProviderModelObserver,
     boto3_driver,
+    provider_directories,
     provider_integrations,
 )
 from azathoth.runtime import AzathothRuntime
@@ -90,9 +91,9 @@ def _load_current_models(
     """Return current provider model state for runtime composition.
 
     Every provider that is on contributes its models, in the order
-    `provider_integrations()` lists them (ADR 0143): OpenRouter when its key
-    is set, and Bedrock when `AZATHOTH_BEDROCK` is (ADR 0103). With none,
-    the catalog is empty.
+    `provider_integrations()` lists them (ADR 0143), each priced by its
+    provider or else by the prices document (ADR 0146). With none on, the
+    catalog is empty.
 
     Raises:
         ModelDiscoveryError: A provider that is on could not be discovered.
@@ -103,10 +104,13 @@ def _load_current_models(
 
     observers = [
         ProviderModelObserver(
-            directory=integration.directory(environment),
+            directory=directory,
             repository=repositories(configuration).provider_observations,
         )
-        for integration in _enabled(environment)
+        for directory in provider_directories(
+            environment,
+            provider_integrations(bedrock_driver=_bedrock_driver),
+        )
     ]
 
     if not observers:

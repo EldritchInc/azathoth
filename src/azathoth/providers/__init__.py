@@ -70,6 +70,7 @@ from azathoth.providers.integration import (
     OllamaIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
+    provider_directories,
     provider_environment,
     provider_integrations,
     provider_secrets,
@@ -103,6 +104,13 @@ from azathoth.providers.memory_provider_observation_repository import (
 from azathoth.providers.memory_repository import (
     InMemoryModelRepository,
     require_model_repository,
+)
+from azathoth.providers.model_prices import (
+    MODEL_PRICES_VARIABLE,
+    ModelPrices,
+    ModelPricesConfigurationError,
+    PricedModelDirectory,
+    load_model_prices,
 )
 from azathoth.providers.models import (
     ContentPart,
@@ -205,6 +213,12 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "MODEL_PRICES_VARIABLE",
+    "ModelPrices",
+    "ModelPricesConfigurationError",
+    "PricedModelDirectory",
+    "load_model_prices",
+    "provider_directories",
     "DEFAULT_OLLAMA_URL",
     "FREE_AT_THE_MARGIN",
     "OLLAMA_ENABLED_VARIABLE",

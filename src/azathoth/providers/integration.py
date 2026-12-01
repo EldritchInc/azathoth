@@ -12,8 +12,9 @@ its provider only when its directory or registry is asked for, so listing
 the integrations imports no provider's library.
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, Protocol
 
 from pydantic import SecretStr
@@ -54,6 +55,11 @@ from azathoth.providers.local_servers import (
     LocalModelRegistryLoader,
     local_key_variables,
     local_models_path,
+)
+from azathoth.providers.model_prices import (
+    MODEL_PRICES_VARIABLE,
+    PricedModelDirectory,
+    load_model_prices,
 )
 from azathoth.providers.ollama import (
     OLLAMA_ENABLED_VARIABLE,
@@ -513,6 +519,36 @@ def provider_environment(
     return environment
 
 
+def provider_directories(
+    environment: Mapping[str, str],
+    integrations: Sequence[ProviderIntegration],
+) -> tuple[ProviderModelDirectory, ...]:
+    """Return the directory of each integration the environment turns on, in order.
+
+    When `AZATHOTH_MODEL_PRICES` names a prices document, each directory
+    fills in the document's price for a model its provider gives none
+    (ADR 0146). The document is read only when some provider is on.
+
+    Raises:
+        ProviderSetupError: A provider is on in a way that cannot be used,
+            or the prices document cannot be used.
+    """
+
+    directories = tuple(
+        integration.directory(environment)
+        for integration in integrations
+        if integration.enabled(environment)
+    )
+    named = environment.get(MODEL_PRICES_VARIABLE, "").strip()
+
+    if not directories or not named:
+        return directories
+
+    prices = load_model_prices(Path(named).expanduser())
+
+    return tuple(PricedModelDirectory(directory, prices) for directory in directories)
+
+
 def provider_secrets(
     environment: Mapping[str, str],
 ) -> tuple[tuple[str, SecretStr], ...]:
@@ -529,6 +565,7 @@ def provider_secrets(
         if integration.name not in PROVIDERS_WITH_FIELDS
         for name in integration.variables
     ]
+    names.append(MODEL_PRICES_VARIABLE)
     names.extend(local_key_variables(environment))
 
     return tuple(
@@ -549,6 +586,7 @@ __all__ = [
     "OllamaIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
+    "provider_directories",
     "provider_environment",
     "provider_integrations",
     "provider_secrets",

@@ -72,6 +72,15 @@ margin unless you price them.
   `free at the margin` for a price of zero, here and on a remote
   ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
+### Declared Prices
+
+- `AZATHOTH_MODEL_PRICES` names a document that prices models by their full
+  identifier, for providers whose listings name no price. A declared price
+  fills in only where a model's provider gives none, and never overrides a
+  provider's own. The command line and the service API both discover
+  models through `provider_directories`, which fills the prices in
+  ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

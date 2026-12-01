@@ -1,6 +1,7 @@
 """Tests that the service API reaches providers through their integrations (ADR 0143)."""
 
 from collections.abc import Mapping
+from pathlib import Path
 from typing import NoReturn
 
 import pytest
@@ -18,6 +19,7 @@ from azathoth.providers import (
     ProviderSetupError,
 )
 from tests.providers.fake_bedrock import FakeBedrockClient
+from tests.providers.test_model_prices import ANTHROPIC, DECLARED, listed, write
 
 OPENROUTER_MODEL = ModelMetadata(
     provider="openrouter",
@@ -152,3 +154,21 @@ def test_no_registry_is_an_empty_one() -> None:
 
     assert isinstance(registry, LanguageModelRegistry)
     assert registry.identifiers == ()
+
+
+def test_the_service_api_prices_models_from_the_prices_document(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "azathoth.api.providers.provider_integrations",
+        lambda **_: (ANTHROPIC,),
+    )
+
+    settings = api.ProviderSettings.from_environment(
+        {"AZATHOTH_MODEL_PRICES": str(write(tmp_path))}
+    )
+
+    (directory,) = model_directories(settings)
+
+    assert listed(directory)["anthropic/claude-opus-5-5"].pricing == DECLARED
