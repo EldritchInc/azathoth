@@ -34,8 +34,9 @@ own rate, and the Vercel AI Gateway is a provider.
   `ai-gateway/<creator>/<model>`, priced per million tokens with their
   cached rate, and run through its OpenAI-shaped completions; a model that
   reads PDFs is sent them. The key, like every provider's added since, is
-  kept as a secret beside the settings OpenRouter and Bedrock have
-  ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
+  kept as a secret beside the settings OpenRouter and Bedrock have.
+  [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md)
+  is the guide ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
 
 ## 1.6.0
 

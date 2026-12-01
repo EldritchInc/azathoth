@@ -23,6 +23,7 @@ USER_GUIDES = (
     "docs/install.md",
     "docs/openrouter.md",
     "docs/bedrock.md",
+    "docs/ai-gateway.md",
     "docs/examples.md",
     "docs/getting-started.md",
     "docs/container.md",
