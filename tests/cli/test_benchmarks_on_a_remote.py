@@ -25,7 +25,7 @@ from azathoth.cli.rendering.benchmarks import render_benchmark_run
 from azathoth.persistence.repositories import open_repositories
 from azathoth.remote.calling import CallerInstances
 from azathoth.remote.runners import JobRunners
-from azathoth.workflows import decode_workflow_document
+from azathoth.workflows import WorkflowScorer, WorkflowScoringPolicy, decode_workflow_document
 from tests.api.test_benchmark_run import (
     NO_RESULT_STEP_ID,
     NO_RESULT_WORKFLOW_ID,
@@ -43,12 +43,22 @@ from tests.api.test_runs import (
 from tests.cli.test_remote_option import Reaching
 from tests.cli.test_workflow_run import configure_database
 from tests.remote.test_call_routes import ERIS, Served
+from tests.workflows.test_scoring import create_evaluation, create_run
 
 URL = "http://remote.test"
 
 TOKEN_VARIABLE = "AZATHOTH_ORIGIN_TOKEN"
 
 UUID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+UNREACHED_LATENCY_SECONDS = "3600"
+"""A latency target no test run takes as long as.
+
+A run's latency is measured, and scores `target / actual` once it takes
+longer than its target. Two runs compared here and on a remote score alike
+only when neither depends on the clock: under this target every run scores
+1.0, and under a target of 0 every run scores 0.
+"""
 
 
 class Stocked:
@@ -277,7 +287,7 @@ def test_a_benchmark_comparison_says_the_same_here_and_on_a_remote(
     named = [word for workflow_id in workflow_ids for word in ("--workflow", str(workflow_id))]
 
     for benchmark in (stocked.counted, stocked.empty, MISSING_ID):
-        for targets in (("5", "0.01"), ("0", "0.01")):
+        for targets in ((UNREACHED_LATENCY_SECONDS, "0.01"), ("0", "0.01")):
             here, there = here_and_there(
                 capsys,
                 stocked,
@@ -320,7 +330,7 @@ def test_an_optimization_says_the_same_here_and_on_a_remote(
             "--benchmark",
             str(benchmark),
             "--target-latency",
-            "5",
+            UNREACHED_LATENCY_SECONDS,
             "--target-cost",
             "0.01",
             "--generations",
@@ -328,6 +338,32 @@ def test_an_optimization_says_the_same_here_and_on_a_remote(
         )
 
         assert there == here, benchmark
+
+
+@pytest.mark.parametrize(
+    ("target", "latency_score"),
+    [
+        pytest.param(5.0, 5.0 / 5.38, id="a target a slow runner exceeds"),
+        pytest.param(float(UNREACHED_LATENCY_SECONDS), 1.0, id="the target the parity tests use"),
+    ],
+)
+def test_a_slow_runs_latency_scores_by_the_clock_unless_its_target_is_unreached(
+    target: float,
+    latency_score: float,
+) -> None:
+    #
+    # On a busy Windows runner, a run on the remote once took 5.38 seconds
+    # where the same run here finished within 5, and the two optimizations'
+    # winners differed only in their latency, 0.929 against 1.0.
+    #
+    scorecard = WorkflowScorer(
+        policy=WorkflowScoringPolicy(target_latency_seconds=target, target_cost_usd=0.10),
+    ).score(
+        run=create_run(duration_seconds=5.38),
+        evaluation=create_evaluation(),
+    )
+
+    assert scorecard.latency_score == pytest.approx(latency_score)
 
 
 def test_a_successful_optimization_on_a_remote_records_its_experiments_there(
