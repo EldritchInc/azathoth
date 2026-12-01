@@ -7,7 +7,7 @@ instance authorizes for selection, is read from the database alone.
 
 import asyncio
 import shlex
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from enum import StrEnum
 
 from pydantic import JsonValue, ValidationError
@@ -19,9 +19,11 @@ from azathoth.api.errors import (
     InvalidArgumentError,
     ModelInUseError,
     NotFoundError,
+    ProviderConfigurationError,
     ProviderUnavailableError,
 )
 from azathoth.api.models import (
+    Embeddings,
     ModelSummary,
     ModelUsage,
     PortfolioEntry,
@@ -32,9 +34,13 @@ from azathoth.api.models import (
 from azathoth.api.usage import model_usage_of
 from azathoth.persistence.repositories import Repositories
 from azathoth.providers import (
+    EmbeddingRequest,
+    LanguageModelRegistry,
     ModelCatalog,
     ModelDiscoveryError,
+    ModelExecutionError,
     ModelMetadata,
+    ModelModality,
     ModelPortfolioEntry,
     ModelPortfolioLoader,
     ModelQuery,
@@ -51,6 +57,9 @@ from azathoth.workflows import WorkflowProductionModelUsageRole, model_usage_rep
 
 DirectoriesAccess = Callable[[], tuple[ProviderModelDirectory, ...]]
 """Return the directories of an instance's providers, made the first time they are needed."""
+
+RegistryAccess = Callable[[ModelCatalog], LanguageModelRegistry]
+"""Return the executable models of an instance's providers, for the models discovered."""
 
 
 def discover(
@@ -223,11 +232,13 @@ class Models:
         self,
         repositories: RepositoriesAccess,
         directories: DirectoriesAccess,
+        registry: RegistryAccess | None = None,
     ) -> None:
-        """Browse the models the providers `directories` returns serve."""
+        """Browse the models the providers `directories` returns serve, and run `registry`'s."""
 
         self._repositories = repositories
         self._directories = directories
+        self._registry = registry
 
     def list(
         self,
@@ -298,6 +309,73 @@ class Models:
                 production_states=repositories.production_states.states(),
                 runs=repositories.runs.runs(),
             )
+        )
+
+    def embed(
+        self,
+        identifier: str,
+        texts: Sequence[str],
+        *,
+        dimensions: int | None = None,
+    ) -> Embeddings:
+        """Return an embedding model's vector for each text, in their order (ADR 0151).
+
+        `dimensions` asks a model that can shorten its vectors for that many.
+        The model need not be in the portfolio: it is named exactly, as a
+        step's fixed model is. An embedding spends what a run of a model
+        spends, so it is the `run_workflow` action.
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: No text was given, a text is blank, the
+                dimension is not positive, or the model is not an embedding
+                model.
+            NotFoundError: No configured provider serves the model.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used, or serves the model but cannot run it.
+            ProviderUnavailableError: A provider could not be asked, or the
+                embedding failed.
+        """
+
+        try:
+            request = EmbeddingRequest(texts=tuple(texts), dimensions=dimensions)
+        except ValidationError as exc:
+            raise InvalidArgumentError(
+                "Embed at least one text, none of them blank, in a positive dimension."
+            ) from exc
+
+        catalog = discover(self._repositories(), self._directories())
+        model = catalog.get(identifier)
+
+        if model is None:
+            raise _unavailable(identifier)
+
+        if ModelModality.EMBEDDINGS not in model.output_modalities:
+            raise InvalidArgumentError(f"Model {identifier!r} is not an embedding model.")
+
+        embedder = (
+            self._registry(catalog).get_embedding(identifier)
+            if self._registry is not None
+            else None
+        )
+
+        if embedder is None:
+            raise ProviderConfigurationError(
+                f"Model {identifier!r} is served, but cannot be run here."
+            )
+
+        try:
+            embedded = asyncio.run(embedder.embed(request))
+        except ModelExecutionError as exc:
+            raise ProviderUnavailableError(str(exc)) from exc
+
+        return Embeddings(
+            model=identifier,
+            dimensions=embedded.dimensions,
+            vectors=embedded.vectors,
+            prompt_tokens=embedded.prompt_tokens,
+            cost_usd=embedded.estimated_cost_usd,
+            cost_basis=embedded.cost_basis,
         )
 
     def matching(

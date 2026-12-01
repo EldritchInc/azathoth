@@ -68,6 +68,14 @@ directly.
 
 Models run through Google's OpenAI-compatible endpoint.
 
+## Embedding Models
+
+Gemini API models that embed and do not chat, such as
+`google/gemini-embedding-001`, are listed as embedding models, with their
+input limit, and embed at most 100 texts a request. Price them in the
+prices document, with an output price of 0. See
+[Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **No `google/` models are listed**: `GEMINI_API_KEY` isn't set in this

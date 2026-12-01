@@ -157,6 +157,7 @@ with api.open("azathoth.db", providers=api.ProviderSettings.from_environment()) 
 | `models.get(identifier)` | One of them. | Yes |
 | `models.usage(identifier)` | A `ModelUsage`: each workflow that configures the model, where its production uses it, and the runs that called it, as `model usage` prints it (ADR 0133). | No |
 | `tools.usage(id)` | A `ToolUsage` of one tool identity, the same of a tool, with the names its versions are required by. | No |
+| `models.embed(identifier, texts, dimensions=None)` | `Embeddings`: an embedding model's vector for each text, in their order, of one dimension, with the tokens read and the cost (ADR 0151). The model need not be authorized. | Yes |
 | `models.matching(requirements, sensitivity=None, scope="portfolio")` | The portfolio's models that meet a step's requirements, in the order a run tries them; with `sensitivity`, only those that may receive input so labelled; with `scope="catalog"`, every served model that meets them, each marked `authorized` or not. | Yes |
 | `portfolio.list()` | Every authorized model, in the order authorized. | No |
 | `portfolio.add(identifier, data_policy=...)` | Authorizes a model a provider serves now. | Yes |
@@ -830,6 +831,7 @@ refused.
 | `models.get` | `read_portfolio` |  |  |
 | `models.matching` | `read_portfolio` |  |  |
 | `models.usage` | `read_catalog`, `read_runs` |  |  |
+| `models.embed` | `run_workflow` |  |  |
 | `portfolio.list` | `read_portfolio` |  |  |
 | `portfolio.add` | `authorize_model` |  | `model_authorized` |
 | `portfolio.set_data_policy` | `declare_policy` |  | `data_policy_declared` |

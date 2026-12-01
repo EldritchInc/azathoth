@@ -153,6 +153,10 @@ azathoth
 │   ├── deauthorize <MODEL_IDENTIFIER>
 │   │   └── --force
 │   ├── portfolio
+│   ├── embed <MODEL_IDENTIFIER>
+│   │   ├── --text <TEXT> ...
+│   │   ├── --dimensions <N>
+│   │   └── --output text|json
 │   └── usage <MODEL_IDENTIFIER>
 │
 ├── spend
@@ -3774,6 +3778,33 @@ credentials or current provider availability, so a model a provider has stopped
 offering can still be traced.
 
 An unused model reports zero workflows and exits successfully.
+
+# Embed Texts
+
+Embed texts with one embedding model (ADR 0151):
+
+```bash
+azathoth model embed <MODEL_IDENTIFIER> --text "Earth is round." --text "The Earth is spherical."
+```
+
+It prints the model, how many texts it embedded, the vectors' dimension,
+the tokens read and the cost, billed or estimated:
+
+```text
+Model: ai-gateway/openai/text-embedding-3-small
+Texts: 2
+Dimensions: 1536
+Prompt Tokens: 11
+Cost: $0.00000022 (billed)
+```
+
+`--dimensions <N>` asks a model that can shorten its vectors for that many.
+`--output json` prints the `Embeddings` the service API returns, the
+vectors included. The model must be an embedding model one of the
+providers serves; it need not be authorized. A model that is not an
+embedding model is refused, and the command exits with status 1. Given
+`--remote`, the remote embeds with its own providers, and the caller's
+token must allow `run_workflow`.
 
 # List the Portfolio
 

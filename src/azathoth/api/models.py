@@ -874,6 +874,29 @@ class BenchmarkExecutionDetail(ApiModel):
     command: str
 
 
+class Embeddings(ApiModel):
+    """The vectors an embedding model gave a list of texts, and what they cost (ADR 0151).
+
+    One vector per text, in the order the texts were given, all of one
+    dimension. A cost is unknown when the model is unpriced and its provider
+    did not say what it charged.
+    """
+
+    model: str = Field(
+        description="The provider-qualified identifier of the embedding model.",
+    )
+
+    dimensions: int
+
+    vectors: tuple[tuple[float, ...], ...]
+
+    prompt_tokens: int
+
+    cost_usd: float | None
+
+    cost_basis: Literal["billed", "estimated"] | None
+
+
 class ModelSummary(ApiModel):
     """One model a configured provider currently serves.
 
@@ -2763,6 +2786,7 @@ __all__ = [
     "InvocationFinished",
     "InvocationOutcome",
     "InvocationRun",
+    "Embeddings",
     "ModelSummary",
     "PortfolioEntry",
     "PortfolioRemoval",

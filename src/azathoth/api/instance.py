@@ -98,7 +98,11 @@ class Azathoth:
             self._author,
             self._configured_runtime,
         )
-        self._models = Models(self._open_repositories, self._model_directories)
+        self._models = Models(
+            self._open_repositories,
+            self._model_directories,
+            self._language_models,
+        )
         self._portfolio = Portfolio(
             self._open_repositories,
             self._model_directories,

@@ -48,6 +48,25 @@ A registry holds embedding models beside language and decision models,
 `embedding_models`, read with `get_embedding`. An identifier names one
 model of one kind.
 
+### Where they come from
+
+The AI Gateway lists its catalog's `embedding` models, and OpenRouter those
+of its embeddings listing; OpenAI's `text-embedding-` models, Google's that
+support `embedContent` and do not chat, Mistral's named for embedding,
+Ollama's with the `embedding` capability, and a local server's declared to
+give embeddings are listed too. Each embeds at its provider's OpenAI-shaped
+`/embeddings` through one shared client.
+
+### Using them
+
+`models.embed(identifier, texts, dimensions=None)` returns `Embeddings`: the
+vectors, their dimension, the tokens and the cost. The model need not be in
+the portfolio: it is named exactly, as a step's fixed model is.
+`azathoth model embed` prints a summary, or the vectors as JSON. An
+embedding spends what a run of a model spends, so on a remote it asks the
+`run_workflow` action, and `model embed --remote` embeds with the remote's
+providers.
+
 ### No step yet
 
 Azathoth 1.7 runs embedding models through the library and the command

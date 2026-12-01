@@ -14,8 +14,9 @@ provider's cache are priced at their own rates; the Vercel AI Gateway is a
 provider, and so are models on your own hardware, servers you declare in
 one document and Ollama, free at the margin unless you price them; a
 document prices the models a provider does not; Anthropic and five more
-providers are reached directly; and a decision step asks a decision model,
-such as Jev, typed questions answered with probabilities.
+providers are reached directly; a decision step asks a decision model,
+such as Jev, typed questions answered with probabilities; and every
+provider's embedding models are listed and run, ready for 1.8's wiki.
 
 ### Providers
 
@@ -210,6 +211,13 @@ such as Jev, typed questions answered with probabilities.
   model declared with `"output_modalities": ["embeddings"]` embeds on its
   server. Ollama's are free at the margin; the others are priced by the
   prices document
+  ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+- `models.embed` returns an embedding model's vectors for a list of texts,
+  with their dimension, tokens and cost, and `azathoth model embed` prints
+  them, or the vectors as JSON. The model need not be authorized. On a
+  remote it asks `run_workflow`, and embeds with the remote's providers.
+  [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md)
+  is the guide
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
 
 ### Stopping a Command
