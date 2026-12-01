@@ -63,6 +63,12 @@ own rate, and the Vercel AI Gateway is a provider.
   the margin unless the local models document's `ollama` section prices
   them. Ollama that cannot be reached lists nothing and says so
   ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- A price of zero is free at the margin. A free model is strictly cheaper
+  than any paid one, so the optimizer substitutes it when it passes, and
+  two free models are not cheaper than each other. A call to one is spent
+  as an estimated zero, never an unpriced call. `model show` says
+  `free at the margin` for a price of zero, here and on a remote
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
 ## 1.6.0
 

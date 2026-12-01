@@ -350,3 +350,17 @@ def test_a_period_or_grouping_not_listed_is_refused(option: str, value: str, mes
 
 def test_a_spend_report_error_is_a_value_error() -> None:
     assert issubclass(SpendReportError, ValueError)
+
+
+# Free at the margin (ADR 0145)
+
+
+def test_a_call_to_a_free_model_is_an_estimated_zero_not_an_unpriced_call() -> None:
+    spent = report(
+        entry("2026-11-19T15:00:00+00:00", 0.0, basis="estimated", provider="ollama"),
+        entry("2026-11-19T16:00:00+00:00", None, provider="local"),
+    )
+
+    assert spent.totals.calls == 2
+    assert spent.totals.estimated_usd == 0.0
+    assert spent.totals.unpriced_calls == 1
