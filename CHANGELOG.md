@@ -9,10 +9,12 @@ release dates are on the
 ## Unreleased
 
 Azathoth 1.7 widens the models a workflow can use. So far, every provider
-plugs into Azathoth the same way, cached prompt tokens are priced at their
-own rate, the Vercel AI Gateway is a provider, and so are models on your own
-hardware: servers you declare in one document, and Ollama, free at the
-margin unless you price them.
+plugs into Azathoth the same way; prompt tokens read from or written to a
+provider's cache are priced at their own rates; the Vercel AI Gateway is a
+provider, and so are models on your own hardware, servers you declare in
+one document and Ollama, free at the margin unless you price them; a
+document prices the models a provider does not; and Anthropic is reached
+directly.
 
 ### Providers
 
@@ -71,6 +73,33 @@ margin unless you price them.
   as an estimated zero, never an unpriced call. `model show` says
   `free at the margin` for a price of zero, here and on a remote
   ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+
+### Declared Prices
+
+- `AZATHOTH_MODEL_PRICES` names a document that prices models by their full
+  identifier, for providers whose listings name no price. A declared price
+  fills in only where a model's provider gives none, and never overrides a
+  provider's own. The command line and the service API both discover
+  models through `provider_directories`, which fills the prices in
+  ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
+- A model's price may say what a prompt token costs when the provider
+  writes it to its own cache, and a reply says how many it wrote. An
+  estimated cost charges those at the write rate, or at the full input rate
+  when there is none. The AI Gateway's catalog gives the write rate. A
+  price or a reply without them is recorded as before
+  ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
+
+### Anthropic
+
+- Anthropic is a provider, on when `ANTHROPIC_API_KEY` holds a key. Its
+  models are listed from its own listing as `anthropic/<id>`, with the
+  images, PDFs, structured output and limits it gives, and priced by the
+  prices document. A prompt is sent to its Messages API; documents are
+  cited when a step asks for native citations, and a prompt that shows a
+  document or an image asks Anthropic to cache it. Tokens read from and
+  written to the cache are counted and priced apart.
+  [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md)
+  is the guide ([ADR 0147](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0147-anthropic-reached-directly.md)).
 
 ## 1.6.0
 

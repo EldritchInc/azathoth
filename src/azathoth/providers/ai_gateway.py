@@ -68,6 +68,7 @@ class _Pricing(BaseModel):
     input: str | None = None
     output: str | None = None
     input_cache_read: str | None = None
+    input_cache_write: str | None = None
 
 
 class _Model(BaseModel):
@@ -277,6 +278,7 @@ def _pricing(
         input_usd_per_million_tokens=prompt,
         output_usd_per_million_tokens=completion,
         cached_input_usd_per_million_tokens=_per_million(pricing.input_cache_read),
+        cache_write_input_usd_per_million_tokens=_per_million(pricing.input_cache_write),
     )
 
 

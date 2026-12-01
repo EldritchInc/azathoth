@@ -8,6 +8,18 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
 )
+from azathoth.providers.anthropic import (
+    ANTHROPIC_API_KEY_VARIABLE,
+    ANTHROPIC_BASE_URL,
+    ANTHROPIC_PROVIDER,
+    ANTHROPIC_VERSION,
+    DEFAULT_ANTHROPIC_MAX_TOKENS,
+    AnthropicConfiguration,
+    AnthropicLanguageModel,
+    AnthropicModelDirectory,
+    AnthropicModelRegistryLoader,
+    anthropic_request,
+)
 from azathoth.providers.bedrock import (
     BEDROCK_IMAGE_FORMATS,
     BEDROCK_MAX_DOCUMENT_BYTES,
@@ -65,11 +77,13 @@ from azathoth.providers.integration import (
     OPENROUTER_PROVIDER,
     PROVIDERS_WITH_FIELDS,
     AIGatewayIntegration,
+    AnthropicIntegration,
     BedrockIntegration,
     LocalIntegration,
     OllamaIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
+    provider_directories,
     provider_environment,
     provider_integrations,
     provider_secrets,
@@ -103,6 +117,13 @@ from azathoth.providers.memory_provider_observation_repository import (
 from azathoth.providers.memory_repository import (
     InMemoryModelRepository,
     require_model_repository,
+)
+from azathoth.providers.model_prices import (
+    MODEL_PRICES_VARIABLE,
+    ModelPrices,
+    ModelPricesConfigurationError,
+    PricedModelDirectory,
+    load_model_prices,
 )
 from azathoth.providers.models import (
     ContentPart,
@@ -205,6 +226,23 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "ANTHROPIC_API_KEY_VARIABLE",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_PROVIDER",
+    "ANTHROPIC_VERSION",
+    "AnthropicConfiguration",
+    "AnthropicModelDirectory",
+    "AnthropicIntegration",
+    "AnthropicLanguageModel",
+    "AnthropicModelRegistryLoader",
+    "DEFAULT_ANTHROPIC_MAX_TOKENS",
+    "anthropic_request",
+    "MODEL_PRICES_VARIABLE",
+    "ModelPrices",
+    "ModelPricesConfigurationError",
+    "PricedModelDirectory",
+    "load_model_prices",
+    "provider_directories",
     "DEFAULT_OLLAMA_URL",
     "FREE_AT_THE_MARGIN",
     "OLLAMA_ENABLED_VARIABLE",

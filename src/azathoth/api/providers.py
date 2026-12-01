@@ -23,6 +23,7 @@ from azathoth.providers import (
     ProviderSetupError,
     bedrock_enabled,
     boto3_driver,
+    provider_directories,
     provider_environment,
     provider_integrations,
     provider_secrets,
@@ -95,13 +96,17 @@ def model_directories(
     Raises:
         ProviderConfigurationError: A provider is on in a way that cannot be
             used, such as Bedrock without the `bedrock` extra, without a
-            region, or with a pricing document that cannot be used.
+            region, or with a pricing document that cannot be used; or the
+            prices document cannot be used (ADR 0146).
     """
 
     environment = settings.provider_environment()
 
     try:
-        return tuple(integration.directory(environment) for integration in _enabled(environment))
+        return provider_directories(
+            environment,
+            provider_integrations(bedrock_driver=_bedrock_driver),
+        )
     except ProviderSetupError as exc:
         raise ProviderConfigurationError(str(exc)) from exc
 

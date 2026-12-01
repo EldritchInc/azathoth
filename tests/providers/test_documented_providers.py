@@ -18,6 +18,7 @@ GUIDES = {
     "ai-gateway": "docs/ai-gateway.md",
     "local": "docs/local-models.md",
     "ollama": "docs/local-models.md",
+    "anthropic": "docs/anthropic.md",
 }
 """The guide that connects each provider, by the provider's name."""
 
@@ -60,6 +61,42 @@ def test_the_gateway_guide_names_its_models_and_where_they_come_from() -> None:
     assert "AI_GATEWAY_API_KEY" in guide
     assert "base price" in guide
     assert "cached" in guide
+
+
+def test_the_providers_readme_describes_declared_prices_and_anthropic() -> None:
+    readme = text(PROVIDERS_README)
+
+    for name in (
+        "## Declared Prices",
+        "## Anthropic",
+        "`PricedModelDirectory`",
+        "`provider_directories`",
+        "`ModelPricesConfigurationError`",
+        "`cache_write_prompt_tokens`",
+        "`AnthropicModelDirectory`",
+        "`AnthropicLanguageModel`",
+        "anthropic/<id>",
+        "ADR 0146",
+        "ADR 0147",
+    ):
+        assert name in readme, name
+
+
+def test_the_prices_guide_says_how_a_declared_price_is_used() -> None:
+    guide = " ".join(text(PROJECT_ROOT / "docs" / "model-prices.md").split())
+
+    for name in (
+        "`AZATHOTH_MODEL_PRICES`",
+        "never overrides",
+        "cached_input_usd_per_million_tokens",
+        "cache_write_input_usd_per_million_tokens",
+        "free at the margin",
+        "AZATHOTH_LOCAL_MODELS",
+        "AZATHOTH_BEDROCK_PRICING",
+    ):
+        assert name in guide, name
+
+    assert f"]({REPOSITORY}/docs/model-prices.md)" in text(README)
 
 
 def test_the_providers_readme_describes_models_on_your_own_hardware() -> None:

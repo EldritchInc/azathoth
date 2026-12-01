@@ -12,8 +12,9 @@ its provider only when its directory or registry is asked for, so listing
 the integrations imports no provider's library.
 """
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Final, Protocol
 
 from pydantic import SecretStr
@@ -24,6 +25,13 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelDirectory,
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
+)
+from azathoth.providers.anthropic import (
+    ANTHROPIC_API_KEY_VARIABLE,
+    ANTHROPIC_PROVIDER,
+    AnthropicConfiguration,
+    AnthropicModelDirectory,
+    AnthropicModelRegistryLoader,
 )
 from azathoth.providers.bedrock import BedrockModelRegistryLoader
 from azathoth.providers.bedrock_client import (
@@ -54,6 +62,11 @@ from azathoth.providers.local_servers import (
     LocalModelRegistryLoader,
     local_key_variables,
     local_models_path,
+)
+from azathoth.providers.model_prices import (
+    MODEL_PRICES_VARIABLE,
+    PricedModelDirectory,
+    load_model_prices,
 )
 from azathoth.providers.ollama import (
     OLLAMA_ENABLED_VARIABLE,
@@ -472,6 +485,61 @@ class OllamaIntegration:
             raise ValueError(f"{OLLAMA_ENABLED_VARIABLE} is not set, so Ollama is off.")
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class AnthropicIntegration:
+    """Anthropic, reached directly, on when `ANTHROPIC_API_KEY` holds a key (ADR 0147)."""
+
+    name: str = ANTHROPIC_PROVIDER
+    variables: tuple[str, ...] = (ANTHROPIC_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an Anthropic key; an empty one is none."""
+
+        return bool(environment.get(ANTHROPIC_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Anthropic's models.
+
+        Raises:
+            ValueError: The environment holds no Anthropic key.
+        """
+
+        return AnthropicModelDirectory(self._configuration(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Anthropic model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Anthropic key.
+        """
+
+        return AnthropicModelRegistryLoader(self._configuration(environment)).load_registry(catalog)
+
+    def _configuration(
+        self,
+        environment: Mapping[str, str],
+    ) -> AnthropicConfiguration:
+        """Return Anthropic's configuration, or refuse when it is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{ANTHROPIC_API_KEY_VARIABLE} is not set, so Anthropic is off.")
+
+        return AnthropicConfiguration(api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]))
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -488,6 +556,7 @@ def provider_integrations(
         AIGatewayIntegration(),
         LocalIntegration(),
         OllamaIntegration(),
+        AnthropicIntegration(),
     )
 
 
@@ -513,6 +582,36 @@ def provider_environment(
     return environment
 
 
+def provider_directories(
+    environment: Mapping[str, str],
+    integrations: Sequence[ProviderIntegration],
+) -> tuple[ProviderModelDirectory, ...]:
+    """Return the directory of each integration the environment turns on, in order.
+
+    When `AZATHOTH_MODEL_PRICES` names a prices document, each directory
+    fills in the document's price for a model its provider gives none
+    (ADR 0146). The document is read only when some provider is on.
+
+    Raises:
+        ProviderSetupError: A provider is on in a way that cannot be used,
+            or the prices document cannot be used.
+    """
+
+    directories = tuple(
+        integration.directory(environment)
+        for integration in integrations
+        if integration.enabled(environment)
+    )
+    named = environment.get(MODEL_PRICES_VARIABLE, "").strip()
+
+    if not directories or not named:
+        return directories
+
+    prices = load_model_prices(Path(named).expanduser())
+
+    return tuple(PricedModelDirectory(directory, prices) for directory in directories)
+
+
 def provider_secrets(
     environment: Mapping[str, str],
 ) -> tuple[tuple[str, SecretStr], ...]:
@@ -529,6 +628,7 @@ def provider_secrets(
         if integration.name not in PROVIDERS_WITH_FIELDS
         for name in integration.variables
     ]
+    names.append(MODEL_PRICES_VARIABLE)
     names.extend(local_key_variables(environment))
 
     return tuple(
@@ -544,11 +644,13 @@ __all__ = [
     "OPENROUTER_PROVIDER",
     "PROVIDERS_WITH_FIELDS",
     "AIGatewayIntegration",
+    "AnthropicIntegration",
     "BedrockIntegration",
     "LocalIntegration",
     "OllamaIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
+    "provider_directories",
     "provider_environment",
     "provider_integrations",
     "provider_secrets",
