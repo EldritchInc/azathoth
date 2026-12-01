@@ -57,6 +57,14 @@ from azathoth_mcp.web import (
 )
 from tests.mcp.test_service import instance_serving
 
+CLIENT_TIMEOUT_SECONDS = 120.0
+"""How long the test's client waits for each answer.
+
+httpx waits 5 seconds by default. A tool call runs a workflow on the
+server, and on a loaded Windows runner that can take longer, so the test
+would fail on the client's patience rather than on anything the server did.
+"""
+
 SUMMARIZE_ID = UUID("7d1f3c2a-0b8e-4c55-9a61-2f0d6c1e9b44")
 
 TRIAGE_ID = UUID("0c9e6a52-5d1b-4f7e-8a3c-91b2d4e6f708")
@@ -224,7 +232,7 @@ def session(
 
     async def run() -> Any:
         async with (
-            httpx2.AsyncClient(headers=headers) as http,
+            httpx2.AsyncClient(headers=headers, timeout=CLIENT_TIMEOUT_SECONDS) as http,
             Client(streamable_http_client(url, http_client=http)) as client,
         ):
             return await work(client)
