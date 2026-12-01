@@ -20,7 +20,9 @@ class ModelModality(StrEnum):
     """An input or output modality supported by a model.
 
     `decision` is the output of a decision model, which answers typed
-    questions rather than completing a prompt (ADR 0150).
+    questions rather than completing a prompt (ADR 0150), and `embeddings`
+    the output of an embedding model, which turns texts into vectors (ADR
+    0151). Each is a kind of model of its own: see `model_kind`.
     """
 
     TEXT = "text"
@@ -30,6 +32,26 @@ class ModelModality(StrEnum):
     FILE = "file"
     EMBEDDINGS = "embeddings"
     DECISION = "decision"
+
+
+KIND_MODALITIES: frozenset[ModelModality] = frozenset(
+    {ModelModality.DECISION, ModelModality.EMBEDDINGS}
+)
+"""The output modalities that make a model a kind of its own, not a language model."""
+
+
+def model_kind(
+    output_modalities: frozenset[ModelModality],
+) -> ModelModality | None:
+    """Return the kind a model's outputs make it, or None for a language model (ADR 0151).
+
+    A model that answers decisions is a decision model, and one that gives
+    embeddings an embedding model; any other model is a language model.
+    """
+
+    kinds = sorted(output_modalities & KIND_MODALITIES)
+
+    return kinds[0] if kinds else None
 
 
 class ModelCapability(StrEnum):

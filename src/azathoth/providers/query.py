@@ -6,6 +6,7 @@ from azathoth.providers.models import (
     ModelCapability,
     ModelMetadata,
     ModelModality,
+    model_kind,
 )
 from azathoth.providers.requirements import ModelRequirements
 
@@ -46,14 +47,15 @@ class ModelQuery(BaseModel):
     ) -> bool:
         """Return whether a model satisfies every configured requirement.
 
-        A query finds decision models only when it asks for decisions, and
-        then nothing else (ADR 0150).
+        A query finds models of one kind: decision models only when it asks
+        for decisions (ADR 0150), embedding models only when it asks for
+        embeddings (ADR 0151), and otherwise language models alone.
         """
 
         if self.providers and model.provider not in self.providers:
             return False
 
-        if self.asks_for_decisions != (ModelModality.DECISION in model.output_modalities):
+        if model_kind(self.required_output_modalities) != model_kind(model.output_modalities):
             return False
 
         if not self.required_capabilities.issubset(model.capabilities):
@@ -111,6 +113,14 @@ class ModelQuery(BaseModel):
         """Return whether the query is for a decision model."""
 
         return ModelModality.DECISION in self.required_output_modalities
+
+    @property
+    def asks_for_embeddings(
+        self,
+    ) -> bool:
+        """Return whether the query is for an embedding model."""
+
+        return ModelModality.EMBEDDINGS in self.required_output_modalities
 
     @classmethod
     def from_requirements(

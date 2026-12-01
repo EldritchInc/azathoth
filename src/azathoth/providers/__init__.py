@@ -86,7 +86,18 @@ from azathoth.providers.decisions import (
     ScoreQuestion,
     choice_key,
 )
-from azathoth.providers.deterministic import DeterministicDecisionModel, DeterministicLanguageModel
+from azathoth.providers.deterministic import (
+    DETERMINISTIC_EMBEDDING_DIMENSIONS,
+    DeterministicDecisionModel,
+    DeterministicEmbeddingModel,
+    DeterministicLanguageModel,
+)
+from azathoth.providers.embeddings import (
+    EmbeddingModel,
+    EmbeddingRequest,
+    EmbeddingResponse,
+    cosine_similarity,
+)
 from azathoth.providers.exceptions import (
     ModelDiscoveryError,
     ModelExecutionError,
@@ -171,6 +182,7 @@ from azathoth.providers.model_prices import (
     load_model_prices,
 )
 from azathoth.providers.models import (
+    KIND_MODALITIES,
     ContentPart,
     ModelCapability,
     ModelMetadata,
@@ -182,6 +194,7 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+    model_kind,
 )
 from azathoth.providers.nanogpt import (
     NANOGPT_API_KEY_VARIABLE,
@@ -454,7 +467,15 @@ __all__ = [
     "SqlModelRepository",
     "SqlProviderModelObservationRepository",
     "ContentPart",
+    "DETERMINISTIC_EMBEDDING_DIMENSIONS",
     "DeterministicDecisionModel",
+    "DeterministicEmbeddingModel",
+    "EmbeddingModel",
+    "EmbeddingRequest",
+    "EmbeddingResponse",
+    "KIND_MODALITIES",
+    "cosine_similarity",
+    "model_kind",
     "DeterministicLanguageModel",
     "InMemoryModelRepository",
     "InMemoryModelPortfolioRepository",

@@ -180,6 +180,16 @@ such as Jev, typed questions answered with probabilities.
   is the guide
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
+### Embedding Models
+
+- An embedding model turns texts into vectors, one per text, all of one
+  dimension, priced by the tokens it read. Its output modality is
+  `embeddings`, and a model's outputs say its kind: a query finds language,
+  decision or embedding models, never two kinds at once. A registry holds
+  embedding models beside the others, and `cosine_similarity` says how
+  alike two vectors point
+  ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+
 ### Stopping a Command
 
 - SIGTERM cancels a command's own tasks and no longer cancels asyncio's. A

@@ -375,3 +375,44 @@ def test_a_query_for_decisions_finds_decision_models_and_nothing_else() -> None:
     assert query.matches(create_decision_model()) is True
     assert query.matches(create_model()) is False
     assert ModelQuery().asks_for_decisions is False
+
+
+#
+# Embedding models (ADR 0151)
+#
+
+
+def create_embedding_model() -> ModelMetadata:
+    """Create an embedding model: text in, embeddings out."""
+
+    return create_model(
+        provider="ai-gateway",
+        model="openai/text-embedding-3-small",
+        output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+    )
+
+
+def test_a_query_that_does_not_ask_for_embeddings_never_finds_an_embedding_model() -> None:
+    assert ModelQuery().matches(create_embedding_model()) is False
+    assert ModelQuery.from_requirements(ModelRequirements()).matches(create_embedding_model()) is (
+        False
+    )
+    assert (
+        ModelQuery(
+            required_output_modalities=frozenset({ModelModality.DECISION}),
+        ).matches(create_embedding_model())
+        is False
+    )
+
+
+def test_a_query_for_embeddings_finds_embedding_models_and_nothing_else() -> None:
+    query = ModelQuery.from_requirements(
+        ModelRequirements(required_output_modalities=frozenset({ModelModality.EMBEDDINGS}))
+    )
+
+    assert query.asks_for_embeddings is True
+    assert query.asks_for_decisions is False
+    assert query.matches(create_embedding_model()) is True
+    assert query.matches(create_model()) is False
+    assert query.matches(create_decision_model()) is False
+    assert ModelQuery().asks_for_embeddings is False

@@ -1,4 +1,7 @@
-"""Deterministic language and decision model implementations."""
+"""Deterministic language, decision and embedding model implementations."""
+
+import hashlib
+import math
 
 from azathoth.providers.content import prompt_content_bytes
 from azathoth.providers.decisions import (
@@ -13,6 +16,7 @@ from azathoth.providers.decisions import (
     ScoreAnswer,
     ScoreQuestion,
 )
+from azathoth.providers.embeddings import EmbeddingRequest, EmbeddingResponse
 from azathoth.providers.models import ModelResponse, Prompt
 
 
@@ -131,3 +135,62 @@ def _certain(
             for index, level in enumerate(question.levels)
         ),
     )
+
+
+DETERMINISTIC_EMBEDDING_DIMENSIONS = 8
+"""How many dimensions a deterministic embedding has, unless a request asks for fewer or more."""
+
+
+class DeterministicEmbeddingModel:
+    """Embed each text by its digest, for testing and local execution (ADR 0151).
+
+    The same text always gets the same unit vector, and different texts
+    almost always different ones; nothing is charged.
+    """
+
+    def __init__(
+        self,
+        *,
+        provider: str = "deterministic",
+        model: str = "deterministic-embeddings",
+    ) -> None:
+        self._provider = provider
+        self._model = model
+
+    async def embed(
+        self,
+        request: EmbeddingRequest,
+    ) -> EmbeddingResponse:
+        """Return a deterministic vector per text, of the dimension asked or the default."""
+
+        dimensions = request.dimensions or DETERMINISTIC_EMBEDDING_DIMENSIONS
+
+        return EmbeddingResponse(
+            vectors=tuple(_digest_vector(text, dimensions) for text in request.texts),
+            provider=self._provider,
+            model=self._model,
+            prompt_tokens=sum(len(text.split()) for text in request.texts),
+            latency_ms=0,
+            estimated_cost_usd=0.0,
+            cost_basis="billed",
+        )
+
+
+def _digest_vector(
+    text: str,
+    dimensions: int,
+) -> tuple[float, ...]:
+    """Return a unit vector drawn from a text's digest."""
+
+    values: list[float] = []
+    counter = 0
+
+    while len(values) < dimensions:
+        block = hashlib.sha256(f"{counter}:{text}".encode()).digest()
+        values.extend((byte - 127.5) / 127.5 for byte in block)
+        counter += 1
+
+    vector = values[:dimensions]
+    norm = math.sqrt(math.fsum(value * value for value in vector)) or 1.0
+
+    return tuple(value / norm for value in vector)
