@@ -21,6 +21,12 @@ plugs into Azathoth the same way, and nothing a provider does changes yet.
   is on and cannot be used raises `ProviderSetupError`; Bedrock's errors
   derive from it and keep their classes
   ([ADR 0143](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0143-providers-plug-in-through-one-seam.md)).
+- A model's price may say what a prompt token costs when the provider
+  reads it from its own prompt cache, and a model's reply says how many of
+  its prompt tokens were read that way. A cost Azathoth estimates charges
+  those tokens at the cached rate, or at the full input rate when the price
+  has none. OpenRouter's replies now say how many tokens it read from
+  cache. A price or a reply without them is recorded as before.
 
 ## 1.6.0
 

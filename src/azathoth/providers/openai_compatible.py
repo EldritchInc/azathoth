@@ -14,7 +14,8 @@ provider that does not is refused before any content is read, so a model
 is never sent a document it would ignore.
 
 A reply's cost is the provider's own when it reports one, and otherwise the
-model's catalog price; with neither, it is unknown, never free.
+model's catalog price, with the prompt tokens the provider read from its
+cache at the cached rate; with neither, it is unknown, never free.
 """
 
 import base64
@@ -67,12 +68,21 @@ class _Choice(BaseModel):
     message: _Message
 
 
+class _PromptTokenDetails(BaseModel):
+    """What a chat completion says of its prompt's tokens."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cached_tokens: int | None = Field(default=None, ge=0)
+
+
 class _Usage(BaseModel):
     """What a chat completion used, and what it cost when the provider says."""
 
     model_config = ConfigDict(frozen=True)
 
     prompt_tokens: int = Field(ge=0)
+    prompt_tokens_details: _PromptTokenDetails | None = None
     completion_tokens: int = Field(ge=0)
     total_tokens: int | None = Field(default=None, ge=0)
     cost: float | None = Field(default=None, ge=0.0)
@@ -177,6 +187,9 @@ class OpenAICompatibleLanguageModel:
             raise ModelExecutionError(f"Model {self.identifier!r} returned no text.")
 
         usage = completion.usage
+        details = usage.prompt_tokens_details
+        cached = details.cached_tokens if details is not None else None
+        cached_prompt_tokens = cached or 0
         cost = usage.cost
         basis: CostBasis | None = "billed"
 
@@ -185,6 +198,7 @@ class OpenAICompatibleLanguageModel:
                 self._pricing,
                 prompt_tokens=usage.prompt_tokens,
                 completion_tokens=usage.completion_tokens,
+                cached_prompt_tokens=cached_prompt_tokens,
             )
             basis = None if cost is None else "estimated"
 
@@ -195,6 +209,7 @@ class OpenAICompatibleLanguageModel:
             resolved_model=completion.model,
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
+            cached_prompt_tokens=cached_prompt_tokens,
             total_tokens=(
                 usage.total_tokens
                 if usage.total_tokens is not None

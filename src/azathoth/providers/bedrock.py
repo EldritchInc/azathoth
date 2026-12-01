@@ -26,12 +26,12 @@ from azathoth.providers.models import (
     Prompt,
     TextPart,
 )
+from azathoth.providers.pricing import estimated_cost
 from azathoth.providers.registry import LanguageModelRegistry
 
 BLOCKED_STOP_REASONS: Final = frozenset({"guardrail_intervened", "content_filtered"})
 """The stop reasons of a reply that is not an answer."""
 
-TOKENS_PER_MILLION: Final = 1_000_000
 
 BEDROCK_MAX_IMAGES: Final = 20
 """The most images Converse takes in one message."""
@@ -269,7 +269,11 @@ class BedrockLanguageModel:
 
         input_tokens = reply.usage.input_tokens
         output_tokens = reply.usage.output_tokens
-        cost = self._cost(input_tokens, output_tokens)
+        cost = estimated_cost(
+            self._pricing,
+            prompt_tokens=input_tokens,
+            completion_tokens=output_tokens,
+        )
 
         return ModelResponse(
             text="".join(block.answer() for block in reply.output.message.content),
@@ -287,21 +291,6 @@ class BedrockLanguageModel:
             estimated_cost_usd=cost,
             cost_basis=None if cost is None else "estimated",
         )
-
-    def _cost(
-        self,
-        input_tokens: int,
-        output_tokens: int,
-    ) -> float | None:
-        """Return a call's cost at the model's price, or None when it is not priced."""
-
-        if self._pricing is None:
-            return None
-
-        return (
-            input_tokens * self._pricing.input_usd_per_million_tokens
-            + output_tokens * self._pricing.output_usd_per_million_tokens
-        ) / TOKENS_PER_MILLION
 
 
 class BedrockModelRegistryLoader:
