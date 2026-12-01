@@ -189,6 +189,13 @@ such as Jev, typed questions answered with probabilities.
   embedding models beside the others, and `cosine_similarity` says how
   alike two vectors point
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+- Embedding models reached through an OpenAI-shaped embeddings API share
+  one client, `OpenAICompatibleEmbeddingModel`: texts are sent in batches,
+  the vectors put back in the order of the texts, and a dimension sent
+  only when asked for. A reply without one vector per text, or of another
+  dimension than asked, is refused. A call costs the provider's bill when
+  every batch has one, and the model's input price otherwise
+  ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
 
 ### Stopping a Command
 

@@ -230,6 +230,10 @@ from azathoth.providers.openai_compatible import (
     OpenAICompatibleLanguageModel,
     openai_compatible_request,
 )
+from azathoth.providers.openai_compatible_embeddings import (
+    DEFAULT_EMBEDDING_BATCH_SIZE,
+    OpenAICompatibleEmbeddingModel,
+)
 from azathoth.providers.openrouter import (
     OPENROUTER_PDF_ENGINE,
     OpenRouterLanguageModel,
@@ -467,7 +471,9 @@ __all__ = [
     "SqlModelRepository",
     "SqlProviderModelObservationRepository",
     "ContentPart",
+    "DEFAULT_EMBEDDING_BATCH_SIZE",
     "DETERMINISTIC_EMBEDDING_DIMENSIONS",
+    "OpenAICompatibleEmbeddingModel",
     "DeterministicDecisionModel",
     "DeterministicEmbeddingModel",
     "EmbeddingModel",
