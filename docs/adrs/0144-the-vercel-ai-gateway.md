@@ -1,6 +1,6 @@
 # ADR 0144: The Vercel AI Gateway
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0146
 - Date: 2026-11-30
 
 ## Context

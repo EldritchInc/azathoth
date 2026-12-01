@@ -58,6 +58,25 @@ seen by the next command.
 The variable is kept with the settings as every provider's added since
 OpenRouter and Bedrock is (ADR 0144).
 
+### Tokens written to a cache have a rate of their own
+
+This amends ADR 0144, which priced tokens read from a provider's prompt
+cache and left the tokens it writes there at the full input rate. Some
+providers charge more to write a cache than to read a prompt plainly:
+Anthropic does, and the AI Gateway's catalog gives that rate as
+`input_cache_write`.
+
+- A price may carry `cache_write_input_usd_per_million_tokens`, in a
+  provider's catalog, the Gateway's, or any document that prices models.
+- A reply's `cache_write_prompt_tokens` counts the prompt tokens the
+  provider wrote to its cache. `prompt_tokens` includes them, as it
+  includes the tokens read from the cache; together they are never more
+  than the prompt's tokens.
+- An estimated cost charges tokens written at the write rate, or at the
+  full input rate when the price has none.
+- A price or a reply without them serializes as before, so no model's
+  fingerprint changes and no recorded reply reads differently.
+
 ## Consequences
 
 - A team can price Anthropic's, OpenAI's and Mistral's models once, and

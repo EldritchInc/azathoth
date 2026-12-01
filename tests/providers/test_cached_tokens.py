@@ -168,7 +168,7 @@ def test_cached_tokens_without_a_cached_rate_are_priced_in_full() -> None:
 
 
 def test_more_cached_tokens_than_prompt_tokens_cannot_be_priced() -> None:
-    with pytest.raises(ValueError, match="cached"):
+    with pytest.raises(ValueError, match="cached or written"):
         estimated_cost(CACHED_PRICE, prompt_tokens=10, completion_tokens=0, cached_prompt_tokens=11)
 
 

@@ -80,6 +80,12 @@ margin unless you price them.
   provider's own. The command line and the service API both discover
   models through `provider_directories`, which fills the prices in
   ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
+- A model's price may say what a prompt token costs when the provider
+  writes it to its own cache, and a reply says how many it wrote. An
+  estimated cost charges those at the write rate, or at the full input rate
+  when there is none. The AI Gateway's catalog gives the write rate. A
+  price or a reply without them is recorded as before
+  ([ADR 0146](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0146-prices-for-models-their-provider-does-not-price.md)).
 
 ## 1.6.0
 
