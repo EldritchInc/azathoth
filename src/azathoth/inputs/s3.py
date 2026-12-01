@@ -13,7 +13,7 @@ import importlib
 import re
 from collections.abc import Callable, Sequence
 from typing import Any, Final
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import BaseModel, ConfigDict
 
@@ -30,6 +30,12 @@ MISSING_OBJECT_CODES: Final = frozenset({"NoSuchKey", "NoSuchBucket"})
 
 EMPTY_RANGE_CODE: Final = "InvalidRange"
 """What S3 answers a ranged GET of an empty object with."""
+
+NO_SUCH_VERSION_CODE: Final = "NoSuchVersion"
+"""What S3 answers a GET of a version the object does not have with."""
+
+VERSION_QUERY: Final = "versionId"
+"""The one query an `s3://` reference may carry: the object version it names (ADR 0145)."""
 
 MISSING_S3_EXTRA_MESSAGE: Final = (
     "s3:// inputs need boto3, which is not installed; install azathoth-ai[worker]."
@@ -98,14 +104,17 @@ class S3InputLocation(BaseModel):
 
 def s3_object(
     uri: str,
-) -> tuple[str, str]:
-    """Return the bucket and key one `s3://` URI names.
+) -> tuple[str, str, str | None]:
+    """Return the bucket, key and version ID one `s3://` URI names.
 
-    The key is the rest of the URI after the bucket, exactly as written.
+    The key is the rest of the URI after the bucket, exactly as written. The
+    version ID is the value of a `versionId` query, or None when the URI
+    names no version.
 
     Raises:
         InputResolutionError: The URI is not an `s3://` URI, names no bucket
-            or no key, or has a query or a fragment.
+            or no key, has a fragment, or has a query other than one
+            non-empty `versionId`.
     """
 
     parts = urlsplit(uri)
@@ -113,9 +122,13 @@ def s3_object(
     if parts.scheme.lower() != S3_SCHEME:
         raise InputResolutionError(f"Input {uri} is not an s3:// URI.")
 
-    if parts.query or parts.fragment or "?" in uri or "#" in uri:
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    names_version = len(query) == 1 and query[0][0] == VERSION_QUERY and query[0][1] != ""
+
+    if parts.fragment or "#" in uri or ("?" in uri and not names_version):
         raise InputResolutionError(
-            f"Input {uri} must name an object only, with no query or fragment."
+            f"Input {uri} must name an object, with at most a {VERSION_QUERY} query "
+            "and no fragment."
         )
 
     key = parts.path.removeprefix("/")
@@ -123,7 +136,7 @@ def s3_object(
     if not parts.netloc or not key:
         raise InputResolutionError(f"Input {uri} must name a bucket and an object key.")
 
-    return parts.netloc, key
+    return parts.netloc, key, query[0][1] if names_version else None
 
 
 class S3InputResolver:
@@ -199,7 +212,7 @@ class S3InputResolver:
     ) -> VersionedContent:
         """Read an allowed object within the cap, plainly again for an empty one's version."""
 
-        bucket, key = s3_object(uri)
+        bucket, key, version_id = s3_object(uri)
 
         if not any(location.allows(bucket, key) for location in self.allowed):
             allowed = ", ".join(str(location) for location in self.allowed) or "none"
@@ -208,13 +221,13 @@ class S3InputResolver:
                 f"Input {uri} is not in an allowed location; allowed: {allowed}."
             )
 
-        response = self._get(uri, bucket, key, ranged_to=max_bytes)
+        response = self._get(uri, bucket, key, ranged_to=max_bytes, version_id=version_id)
 
         if response is None:
             if not versioned:
                 return VersionedContent(content=b"")
 
-            response = self._get(uri, bucket, key, ranged_to=None)
+            response = self._get(uri, bucket, key, ranged_to=None, version_id=version_id)
 
         stream = response["Body"]
 
@@ -242,15 +255,22 @@ class S3InputResolver:
         key: str,
         *,
         ranged_to: int | None,
+        version_id: str | None,
     ) -> Any:
-        """Get the object, up to one byte past `ranged_to` when given.
+        """Get the object, up to one byte past `ranged_to` when given, of `version_id` when named.
 
         Returns None when a ranged get finds the object empty.
         """
 
         botocore_exceptions = _import("botocore.exceptions")
         client = self._reader()
-        parameters = {} if ranged_to is None else {"Range": f"bytes=0-{ranged_to}"}
+        parameters: dict[str, str] = {}
+
+        if ranged_to is not None:
+            parameters["Range"] = f"bytes=0-{ranged_to}"
+
+        if version_id is not None:
+            parameters["VersionId"] = version_id
 
         try:
             return client.get_object(Bucket=bucket, Key=key, **parameters)
@@ -260,6 +280,11 @@ class S3InputResolver:
 
             if code == EMPTY_RANGE_CODE and ranged_to is not None:
                 return None
+
+            if code == NO_SUCH_VERSION_CODE:
+                raise InputResolutionError(
+                    f"Input {uri} names a version that does not exist."
+                ) from exc
 
             if code in MISSING_OBJECT_CODES:
                 raise InputResolutionError(f"Input {uri} does not exist.") from exc

@@ -168,3 +168,4 @@ requests that made it:
 - [ADR 0143: Providers Plug In Through One Seam](0143-providers-plug-in-through-one-seam.md)
 - [ADR 0144: The Vercel AI Gateway](0144-the-vercel-ai-gateway.md)
 - [ADR 0145: Models on Your Own Hardware](0145-models-on-your-own-hardware.md)
+- [ADR 0145: Accept Versions of S3 References](0145-accept-versions-of-s3-references.md)
