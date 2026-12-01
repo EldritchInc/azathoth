@@ -151,6 +151,13 @@ directly.
   decision models, such as `ai-gateway/typesafe-ai/jev`, as text in and
   decisions out, priced by their input
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision model the AI Gateway serves answers at `POST /v1/decisions`:
+  the input as text, or text and a JSON object, and every question in one
+  request. Answers that do not answer the questions asked, in order, are
+  refused, and a refused question is kept as a refusal. A decision's cost
+  is the Gateway's bill, or the model's catalog price without one; a
+  refused request names its status and the Gateway's error
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
 ### Stopping a Command
 

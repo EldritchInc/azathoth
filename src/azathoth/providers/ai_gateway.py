@@ -19,6 +19,7 @@ from typing import Final
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
 from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
@@ -198,7 +199,8 @@ class AIGatewayModelRegistryLoader:
         """Build one model for every Gateway language model in the catalog, at its catalog price.
 
         A model the catalog says reads files is sent PDFs; any other is not.
-        A decision model completes no prompts, so it is not built here.
+        A decision model completes no prompts, and is built to answer
+        questions at `POST /v1/decisions` instead (ADR 0150).
         """
 
         models = {
@@ -213,8 +215,18 @@ class AIGatewayModelRegistryLoader:
             for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
             if ModelModality.DECISION not in metadata.output_modalities
         }
+        decision_models = {
+            metadata.identifier: AIGatewayDecisionModel(
+                self._configuration,
+                model=metadata.model,
+                pricing=metadata.pricing,
+                transport=self._transport,
+            )
+            for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
+            if ModelModality.DECISION in metadata.output_modalities
+        }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(models=models, decision_models=decision_models)
 
 
 def ai_gateway_configuration(

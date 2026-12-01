@@ -8,6 +8,7 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
 )
+from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel, decisions_request
 from azathoth.providers.anthropic import (
     ANTHROPIC_API_KEY_VARIABLE,
     ANTHROPIC_BASE_URL,
@@ -296,6 +297,8 @@ from azathoth.providers.xai import (
 )
 
 __all__ = [
+    "AIGatewayDecisionModel",
+    "decisions_request",
     "MAXIMUM_CHOICES",
     "MAXIMUM_LEVELS",
     "MINIMUM_LEVELS",

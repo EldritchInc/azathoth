@@ -312,11 +312,12 @@ def catalog_of(
     )
 
 
-def test_the_registry_builds_no_language_model_for_a_decision_model() -> None:
+def test_the_registry_builds_a_decision_model_not_a_language_model_for_jev() -> None:
     registry = AIGatewayModelRegistryLoader(CONFIGURATION).load_registry(catalog_of(SONNET, JEV))
 
     assert registry.identifiers == ("ai-gateway/anthropic/claude-sonnet-5",)
     assert registry.get("ai-gateway/typesafe-ai/jev") is None
+    assert registry.decision_identifiers == ("ai-gateway/typesafe-ai/jev",)
 
 
 def test_the_registry_runs_only_the_gateways_models() -> None:
