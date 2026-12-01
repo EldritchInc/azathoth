@@ -90,6 +90,7 @@ from azathoth.providers.integration import (
     BedrockIntegration,
     GoogleIntegration,
     LocalIntegration,
+    MistralIntegration,
     OllamaIntegration,
     OpenAIIntegration,
     OpenRouterIntegration,
@@ -128,6 +129,13 @@ from azathoth.providers.memory_provider_observation_repository import (
 from azathoth.providers.memory_repository import (
     InMemoryModelRepository,
     require_model_repository,
+)
+from azathoth.providers.mistral import (
+    MISTRAL_API_KEY_VARIABLE,
+    MISTRAL_BASE_URL,
+    MISTRAL_PROVIDER,
+    MistralModelDirectory,
+    MistralModelRegistryLoader,
 )
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
@@ -248,6 +256,12 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "MISTRAL_API_KEY_VARIABLE",
+    "MISTRAL_BASE_URL",
+    "MISTRAL_PROVIDER",
+    "MistralIntegration",
+    "MistralModelDirectory",
+    "MistralModelRegistryLoader",
     "GEMINI_API_KEY_VARIABLE",
     "GOOGLE_BASE_URL",
     "GOOGLE_OPENAI_BASE_URL",

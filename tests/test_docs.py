@@ -28,6 +28,7 @@ USER_GUIDES = (
     "docs/anthropic.md",
     "docs/openai.md",
     "docs/google.md",
+    "docs/mistral.md",
     "docs/model-prices.md",
     "docs/examples.md",
     "docs/getting-started.md",

@@ -69,6 +69,12 @@ from azathoth.providers.local_servers import (
     local_key_variables,
     local_models_path,
 )
+from azathoth.providers.mistral import (
+    MISTRAL_API_KEY_VARIABLE,
+    MISTRAL_PROVIDER,
+    MistralModelDirectory,
+    MistralModelRegistryLoader,
+)
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
     PricedModelDirectory,
@@ -663,6 +669,61 @@ class GoogleIntegration:
         return SecretStr(environment[GEMINI_API_KEY_VARIABLE])
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class MistralIntegration:
+    """Mistral, reached directly, on when `MISTRAL_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = MISTRAL_PROVIDER
+    variables: tuple[str, ...] = (MISTRAL_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a Mistral key; an empty one is none."""
+
+        return bool(environment.get(MISTRAL_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Mistral's models that chat.
+
+        Raises:
+            ValueError: The environment holds no Mistral key.
+        """
+
+        return MistralModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Mistral model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Mistral key.
+        """
+
+        return MistralModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the Mistral key, or refuse when Mistral is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{MISTRAL_API_KEY_VARIABLE} is not set, so Mistral is off.")
+
+        return SecretStr(environment[MISTRAL_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -682,6 +743,7 @@ def provider_integrations(
         AnthropicIntegration(),
         OpenAIIntegration(),
         GoogleIntegration(),
+        MistralIntegration(),
     )
 
 
@@ -773,6 +835,7 @@ __all__ = [
     "BedrockIntegration",
     "GoogleIntegration",
     "LocalIntegration",
+    "MistralIntegration",
     "OllamaIntegration",
     "OpenAIIntegration",
     "OpenRouterIntegration",

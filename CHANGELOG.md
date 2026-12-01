@@ -118,6 +118,12 @@ directly.
   OpenAI-compatible chat completions, priced by the prices document.
   [Connecting Google](https://github.com/EldritchInc/azathoth/blob/main/docs/google.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- Mistral is a provider, on when `MISTRAL_API_KEY` holds a key. Each model
+  its listing says chats is listed as `mistral/<id>`, with vision and tool
+  use as the listing says and its context length. They run through
+  Mistral's chat completions, priced by the prices document.
+  [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
 ## 1.6.0
 
