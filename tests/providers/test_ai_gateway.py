@@ -23,6 +23,7 @@ from azathoth.providers import (
     AIGatewayModelDirectory,
     AIGatewayModelRegistryLoader,
     ContentPart,
+    EmbeddingRequest,
     ModelCapability,
     ModelCatalog,
     ModelDiscoveryError,
@@ -187,13 +188,26 @@ def test_the_catalog_is_read_with_the_key() -> None:
     assert request.headers["Authorization"] == "Bearer test-gateway-key"
 
 
-def test_language_and_decision_models_are_listed_and_embedding_models_are_not() -> None:
+def test_language_decision_and_embedding_models_are_listed() -> None:
     assert sorted(listed()) == [
         "anthropic/claude-sonnet-5",
         "example/router",
         "google/gemini-3.1-pro-preview",
+        "openai/text-embedding-3-small",
         "typesafe-ai/jev",
     ]
+
+
+def test_an_embedding_model_takes_text_gives_embeddings_and_is_priced_by_its_input() -> None:
+    embedding = listed()["openai/text-embedding-3-small"]
+
+    assert embedding.identifier == "ai-gateway/openai/text-embedding-3-small"
+    assert embedding.display_name == "Text Embedding 3 Small"
+    assert embedding.input_modalities == {ModelModality.TEXT}
+    assert embedding.output_modalities == {ModelModality.EMBEDDINGS}
+    assert embedding.pricing is not None
+    assert embedding.pricing.input_usd_per_million_tokens == pytest.approx(0.02)
+    assert embedding.pricing.output_usd_per_million_tokens == 0.0
 
 
 def test_a_decision_model_takes_text_gives_decisions_and_is_priced_by_its_input() -> None:
@@ -318,6 +332,53 @@ def test_the_registry_builds_a_decision_model_not_a_language_model_for_jev() -> 
     assert registry.identifiers == ("ai-gateway/anthropic/claude-sonnet-5",)
     assert registry.get("ai-gateway/typesafe-ai/jev") is None
     assert registry.decision_identifiers == ("ai-gateway/typesafe-ai/jev",)
+
+
+def test_the_registry_builds_an_embedding_model_for_an_embedding_model() -> None:
+    registry = AIGatewayModelRegistryLoader(CONFIGURATION).load_registry(
+        catalog_of(SONNET, JEV, EMBEDDING)
+    )
+
+    assert registry.identifiers == ("ai-gateway/anthropic/claude-sonnet-5",)
+    assert registry.decision_identifiers == ("ai-gateway/typesafe-ai/jev",)
+    assert registry.embedding_identifiers == ("ai-gateway/openai/text-embedding-3-small",)
+
+
+def test_a_gateway_embedding_model_embeds_at_the_gateways_bill() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+
+        if request.url.path.endswith("/models"):
+            return httpx.Response(200, json=CATALOG)
+
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [{"object": "embedding", "index": 0, "embedding": [-0.0038, 0.021]}],
+                "model": "openai/text-embedding-3-small",
+                "usage": {"prompt_tokens": 6, "total_tokens": 6},
+                "providerMetadata": {"gateway": {"routing": {}, "cost": "0.00000012"}},
+            },
+        )
+
+    registry = AIGatewayModelRegistryLoader(
+        CONFIGURATION, transport=httpx.MockTransport(handler)
+    ).load_registry(catalog_of(EMBEDDING))
+    embedder = registry.get_embedding("ai-gateway/openai/text-embedding-3-small")
+
+    assert embedder is not None
+
+    embedded = asyncio.run(embedder.embed(EmbeddingRequest(texts=("Sunny day at the beach",))))
+
+    (request,) = seen
+
+    assert str(request.url) == f"{AI_GATEWAY_BASE_URL}/embeddings"
+    assert embedded.vectors == ((-0.0038, 0.021),)
+    assert embedded.estimated_cost_usd == pytest.approx(0.00000012)
+    assert embedded.cost_basis == "billed"
 
 
 def test_the_registry_runs_only_the_gateways_models() -> None:

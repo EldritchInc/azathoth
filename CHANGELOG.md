@@ -196,6 +196,12 @@ such as Jev, typed questions answered with probabilities.
   dimension than asked, is refused. A call costs the provider's bill when
   every batch has one, and the model's input price otherwise
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+- The AI Gateway lists its catalog's embedding models, and OpenRouter
+  those of its own embeddings listing, each as text in and embeddings out,
+  priced by its input; a model in both of OpenRouter's listings is listed
+  once. Both embed through the shared client at their bills: OpenRouter's
+  `usage.cost`, and the Gateway's `providerMetadata.gateway.cost`
+  ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
 
 ### Stopping a Command
 

@@ -312,3 +312,21 @@ def test_a_refused_request_names_its_status_and_the_providers_error() -> None:
 def test_a_refused_request_without_an_error_body_names_its_status() -> None:
     with pytest.raises(ModelExecutionError, match=r"failed with status 503\.$"):
         embed(model(server([], reply=httpx.Response(503, text="unavailable"))), *CLAIMS)
+
+
+def test_the_ai_gateways_bill_in_its_provider_metadata_is_the_cost() -> None:
+    gateway = httpx.Response(
+        200,
+        json={
+            "object": "list",
+            "data": [{"object": "embedding", "index": 0, "embedding": [-0.0038, 0.021]}],
+            "model": "openai/text-embedding-3-small",
+            "usage": {"prompt_tokens": 6, "total_tokens": 6},
+            "providerMetadata": {"gateway": {"routing": {}, "cost": "0.00000012"}},
+        },
+    )
+
+    embedded = embed(model(server([], reply=gateway)), "Sunny day at the beach")
+
+    assert embedded.estimated_cost_usd == pytest.approx(0.00000012)
+    assert embedded.cost_basis == "billed"

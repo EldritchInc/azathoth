@@ -7,10 +7,11 @@ models run through the shared OpenAI-shaped client.
 
 A Gateway model is named `ai-gateway/<creator>/<model>`, apart from the
 same model reached through OpenRouter or directly, because each route has
-its own price, limits and terms. Language models and decision models are
-listed (ADR 0150); the catalog's embedding models wait for the steps that
-use them. A decision model takes text and gives decisions; one priced for
-its input alone costs nothing for its output.
+its own price, limits and terms. Language, decision (ADR 0150) and
+embedding (ADR 0151) models are listed. A decision model takes text and
+gives decisions, and an embedding model takes text and gives embeddings,
+at `POST /v1/embeddings`; either, priced for its input alone, costs nothing
+for its output.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -22,11 +23,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
+from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import OpenAICompatibleEmbeddingModel
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -44,6 +46,9 @@ LANGUAGE_MODEL_TYPE: Final = "language"
 
 DECISION_MODEL_TYPE: Final = "decision"
 """The catalog's type of a model that answers typed questions (ADR 0150)."""
+
+EMBEDDING_MODEL_TYPE: Final = "embedding"
+"""The catalog's type of a model that turns texts into vectors (ADR 0151)."""
 
 _MODALITIES: Final = {
     "text": ModelModality.TEXT,
@@ -102,7 +107,7 @@ class _Catalog(BaseModel):
 
 
 class AIGatewayModelDirectory:
-    """Discover the language and decision models the AI Gateway serves."""
+    """Discover the language, decision and embedding models the AI Gateway serves."""
 
     def __init__(
         self,
@@ -124,16 +129,20 @@ class AIGatewayModelDirectory:
     async def models(
         self,
     ) -> tuple[ProviderModel, ...]:
-        """Return every language and decision model the Gateway's catalog lists.
+        """Return every language, decision and embedding model the Gateway's catalog lists.
 
         Raises:
             ModelDiscoveryError: The catalog could not be read.
         """
 
         return tuple(
-            _decision_model(model) if model.type == DECISION_MODEL_TYPE else _normalize(model)
+            _decision_model(model)
+            if model.type == DECISION_MODEL_TYPE
+            else _embedding_model(model)
+            if model.type == EMBEDDING_MODEL_TYPE
+            else _normalize(model)
             for model in await self._catalog()
-            if model.type in (LANGUAGE_MODEL_TYPE, DECISION_MODEL_TYPE)
+            if model.type in (LANGUAGE_MODEL_TYPE, DECISION_MODEL_TYPE, EMBEDDING_MODEL_TYPE)
         )
 
     async def model(
@@ -200,7 +209,8 @@ class AIGatewayModelRegistryLoader:
 
         A model the catalog says reads files is sent PDFs; any other is not.
         A decision model completes no prompts, and is built to answer
-        questions at `POST /v1/decisions` instead (ADR 0150).
+        questions at `POST /v1/decisions` instead (ADR 0150), and an
+        embedding model to embed texts at `POST /v1/embeddings` (ADR 0151).
         """
 
         models = {
@@ -213,7 +223,7 @@ class AIGatewayModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
-            if ModelModality.DECISION not in metadata.output_modalities
+            if model_kind(metadata.output_modalities) is None
         }
         decision_models = {
             metadata.identifier: AIGatewayDecisionModel(
@@ -226,7 +236,23 @@ class AIGatewayModelRegistryLoader:
             if ModelModality.DECISION in metadata.output_modalities
         }
 
-        return LanguageModelRegistry(models=models, decision_models=decision_models)
+        embedding_models = {
+            metadata.identifier: OpenAICompatibleEmbeddingModel(
+                self._configuration,
+                provider=AI_GATEWAY_PROVIDER,
+                model=metadata.model,
+                pricing=metadata.pricing,
+                transport=self._transport,
+            )
+            for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
+            if ModelModality.EMBEDDINGS in metadata.output_modalities
+        }
+
+        return LanguageModelRegistry(
+            models=models,
+            decision_models=decision_models,
+            embedding_models=embedding_models,
+        )
 
 
 def ai_gateway_configuration(
@@ -278,6 +304,22 @@ def _decision_model(
         display_name=model.name or model.id,
         input_modalities=frozenset({ModelModality.TEXT}),
         output_modalities=frozenset({ModelModality.DECISION}),
+        context_window_tokens=_positive_or_none(model.context_window),
+        pricing=_pricing(model.pricing, output_optional=True),
+    )
+
+
+def _embedding_model(
+    model: _Model,
+) -> ProviderModel:
+    """Translate a catalog embedding model: text in, embeddings out, priced by its input."""
+
+    return ProviderModel(
+        provider=AI_GATEWAY_PROVIDER,
+        model=model.id,
+        display_name=model.name or model.id,
+        input_modalities=frozenset({ModelModality.TEXT}),
+        output_modalities=frozenset({ModelModality.EMBEDDINGS}),
         context_window_tokens=_positive_or_none(model.context_window),
         pricing=_pricing(model.pricing, output_optional=True),
     )

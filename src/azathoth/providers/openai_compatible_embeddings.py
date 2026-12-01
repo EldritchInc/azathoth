@@ -8,15 +8,17 @@ they share, as `openai_compatible` is for chat completions.
 Texts are sent in batches of at most `batch_size`, and the vectors put back
 in the order the texts were given. A dimension is sent only when asked
 for. A call's cost is the provider's own bill when every batch reports one,
+as `usage.cost` (OpenRouter) or the AI Gateway's `providerMetadata.gateway.cost`,
 and otherwise the model's catalog price; with neither, it is unknown.
 """
 
 import math
+from decimal import Decimal, InvalidOperation
 from time import perf_counter
 from typing import Final
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from azathoth.costs import CostBasis
 from azathoth.providers.embeddings import EmbeddingRequest, EmbeddingResponse
@@ -47,6 +49,22 @@ class _Usage(BaseModel):
     cost: float | None = Field(default=None, ge=0.0)
 
 
+class _Gateway(BaseModel):
+    """What the AI Gateway says about a call it routed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    cost: str | None = None
+
+
+class _Metadata(BaseModel):
+    """A reply's provider metadata."""
+
+    model_config = ConfigDict(frozen=True)
+
+    gateway: _Gateway | None = None
+
+
 class _Reply(BaseModel):
     """An OpenAI-shaped embeddings reply."""
 
@@ -54,6 +72,31 @@ class _Reply(BaseModel):
 
     data: tuple[_Embedding, ...]
     usage: _Usage
+    provider_metadata: _Metadata | None = Field(
+        default=None,
+        validation_alias=AliasChoices("providerMetadata", "provider_metadata"),
+    )
+
+    @property
+    def billed(
+        self,
+    ) -> float | None:
+        """Return what the provider says it charged, or None when it does not say."""
+
+        if self.usage.cost is not None:
+            return self.usage.cost
+
+        gateway = self.provider_metadata.gateway if self.provider_metadata else None
+
+        if gateway is None or gateway.cost is None:
+            return None
+
+        try:
+            cost = Decimal(gateway.cost)
+        except InvalidOperation:
+            return None
+
+        return float(cost) if cost.is_finite() and cost >= 0 else None
 
 
 class _Error(BaseModel):
@@ -129,7 +172,7 @@ class OpenAICompatibleEmbeddingModel:
 
             vectors.extend(self._in_order(reply, len(batch)))
             prompt_tokens += reply.usage.prompt_tokens
-            billed.append(reply.usage.cost)
+            billed.append(reply.billed)
 
         if request.dimensions is not None and any(
             len(vector) != request.dimensions for vector in vectors
