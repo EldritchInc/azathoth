@@ -178,6 +178,14 @@ lists nothing, and says so, as a local server does:
 Ollama at http://localhost:11434 could not be reached; its models are not available.
 ```
 
+## Embedding Models
+
+A model your server loads that embeds, rather than chats, is declared with
+`"output_modalities": ["embeddings"]`, and embeds at the server's
+`POST /embeddings`. Ollama's models with the `embedding` capability, such
+as `ollama/nomic-embed-text:latest`, are listed as embedding models on their
+own, free at the margin. See [Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **A server is listed as not reached while it is running**: check its

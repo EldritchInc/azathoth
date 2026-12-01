@@ -5,7 +5,9 @@ has loaded, with `GET /models`. A model it lists and the document declares
 is listed as declared; one it lists and the document does not declare is
 listed unpriced; one the document declares and the server does not list is
 not available. Every model is named `local/<server>/<model>`, and is asked
-for by the name its server knows it by.
+for by the name its server knows it by. A model the document declares with
+`"output_modalities": ["embeddings"]` is an embedding model, and embeds at
+its server's `POST /embeddings` (ADR 0151).
 
 A local server that cannot be reached, or does not answer as a model server,
 lists no models, and a warning names it. Its being off is ordinary, so it
@@ -21,6 +23,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.embeddings import EmbeddingModel
 from azathoth.providers.local_models import (
     LOCAL_MODELS_VARIABLE,
     LOCAL_PROVIDER,
@@ -29,11 +32,12 @@ from azathoth.providers.local_models import (
     LocalModelsConfigurationError,
     load_local_models,
 )
-from azathoth.providers.models import ModelModality
+from azathoth.providers.models import ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import OpenAICompatibleEmbeddingModel
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -251,12 +255,27 @@ class LocalModelRegistryLoader:
         """
 
         models: dict[str, OpenAICompatibleLanguageModel] = {}
+        embedding_models: dict[str, EmbeddingModel] = {}
 
         for metadata in catalog.models_for_provider(LOCAL_PROVIDER):
             server, _, served = metadata.model.partition("/")
             configuration = self._configurations.get(server)
 
             if configuration is None or not served:
+                continue
+
+            if ModelModality.EMBEDDINGS in metadata.output_modalities:
+                embedding_models[metadata.identifier] = OpenAICompatibleEmbeddingModel(
+                    configuration,
+                    provider=LOCAL_PROVIDER,
+                    model=metadata.model,
+                    request_model=served,
+                    pricing=metadata.pricing,
+                    transport=self._transport,
+                )
+                continue
+
+            if model_kind(metadata.output_modalities) is not None:
                 continue
 
             models[metadata.identifier] = OpenAICompatibleLanguageModel(
@@ -269,7 +288,7 @@ class LocalModelRegistryLoader:
                 transport=self._transport,
             )
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(models=models, embedding_models=embedding_models)
 
 
 def _provider_model(

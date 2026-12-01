@@ -47,6 +47,7 @@ from azathoth.cli.dispatching import (
     dispatch_worker_command,
     dispatch_workflow_command,
 )
+from azathoth.cli.embeddings import embed_texts
 from azathoth.cli.experiments import (
     compare_experiment_command,
     list_workflow_experiments,
@@ -424,6 +425,7 @@ def _dispatch(
             arguments,
             authorize_model=authorize_model,
             deauthorize_model=deauthorize_model,
+            embed_texts=embed_texts,
             list_models=list_models,
             list_portfolio_models=list_portfolio_models,
             model_policy=model_policy,

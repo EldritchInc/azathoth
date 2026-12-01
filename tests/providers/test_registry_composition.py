@@ -4,6 +4,7 @@ import pytest
 
 from azathoth.providers import (
     DeterministicDecisionModel,
+    DeterministicEmbeddingModel,
     DeterministicLanguageModel,
     LanguageModelRegistry,
 )
@@ -239,5 +240,67 @@ def test_composing_registries_keeps_decision_models_and_refuses_one_identifier_t
                     }
                 ),
                 LanguageModelRegistry(decision_models={FIRST_IDENTIFIER: decisions}),
+            ]
+        )
+
+
+#
+# Embedding models (ADR 0151)
+#
+
+
+THIRD = "third-provider/embeddings"
+
+
+def test_a_registry_holds_embedding_models_beside_the_other_kinds() -> None:
+    language = create_model(provider="first-provider", model="first-model")
+    decisions = DeterministicDecisionModel()
+    embeddings = DeterministicEmbeddingModel()
+    registry = LanguageModelRegistry(
+        models={FIRST_IDENTIFIER: language},
+        decision_models={SECOND_IDENTIFIER: decisions},
+        embedding_models={THIRD: embeddings},
+    )
+
+    assert registry.embedding_identifiers == (THIRD,)
+    assert registry.get_embedding(THIRD) is embeddings
+    assert registry.get_embedding(FIRST_IDENTIFIER) is None
+    assert registry.get(THIRD) is None
+    assert registry.get_decision(THIRD) is None
+
+
+def test_an_identifier_names_an_embedding_model_or_another_kind_never_both() -> None:
+    language = create_model(provider="first-provider", model="first-model")
+    embeddings = DeterministicEmbeddingModel()
+
+    with pytest.raises(ValueError, match="a language model and an embedding model"):
+        LanguageModelRegistry(models={THIRD: language}, embedding_models={THIRD: embeddings})
+
+    with pytest.raises(ValueError, match="a decision model and an embedding model"):
+        LanguageModelRegistry(
+            decision_models={THIRD: DeterministicDecisionModel()},
+            embedding_models={THIRD: embeddings},
+        )
+
+
+def test_composing_registries_keeps_embedding_models_and_refuses_one_identifier_twice() -> None:
+    embeddings = DeterministicEmbeddingModel()
+    composed = LanguageModelRegistry.compose(
+        [
+            LanguageModelRegistry(
+                decision_models={SECOND_IDENTIFIER: DeterministicDecisionModel()}
+            ),
+            LanguageModelRegistry(embedding_models={THIRD: embeddings}),
+        ]
+    )
+
+    assert composed.embedding_identifiers == (THIRD,)
+    assert composed.get_embedding(THIRD) is embeddings
+
+    with pytest.raises(ValueError, match="Embedding model identifier .* more than once"):
+        LanguageModelRegistry.compose(
+            [
+                LanguageModelRegistry(decision_models={THIRD: DeterministicDecisionModel()}),
+                LanguageModelRegistry(embedding_models={THIRD: embeddings}),
             ]
         )

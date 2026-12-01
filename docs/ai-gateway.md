@@ -154,6 +154,13 @@ estimate, and a provider that charges to write its cache costs a little
 more on the first call. The Gateway's dashboard shows exactly what was
 spent.
 
+## Embedding Models
+
+The Gateway's embedding models, such as `ai-gateway/openai/text-embedding-3-small`,
+are listed beside its language models, text in and embeddings out, at their
+catalog price, and are billed as the Gateway says. See
+[Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **No `ai-gateway/` models are listed**: `AI_GATEWAY_API_KEY` isn't set in

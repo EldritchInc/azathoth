@@ -275,6 +275,13 @@ You pay OpenRouter for every model call your workflows and judges make.
 The credit limit on your key is the simplest safeguard. OpenRouter's activity
 page shows exactly what was spent.
 
+## Embedding Models
+
+OpenRouter's embedding models come from its own embeddings listing, such
+as `openrouter/openai/text-embedding-3-small`, text in and embeddings out, at
+their catalog price, and are billed as OpenRouter says. See
+[Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **`azathoth model list` prints nothing**: `OPENROUTER_API_KEY` isn't set in

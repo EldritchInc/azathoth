@@ -859,6 +859,38 @@ the catalog prices only their input. `AIGatewayDecisionModel` asks them at
   estimated; a refused request names its status and the Gateway's error
   type and parameter.
 
+## Embedding Models
+
+An embedding model turns texts into vectors (ADR 0151). Its output
+modality is `embeddings`, and `model_kind` says a model's kind from its
+outputs: a `ModelQuery` finds language, decision or embedding models, never
+two kinds at once.
+
+An `EmbeddingRequest` embeds at least one text, none blank, and may ask for
+a dimension. An `EmbeddingModel` answers with an `EmbeddingResponse`: one
+vector per text, in their order, all of one dimension, with the tokens read
+and the cost, billed or estimated. `cosine_similarity` says how alike two
+vectors point. A registry holds `embedding_models`, read with
+`get_embedding`; `DeterministicEmbeddingModel` embeds by digest, for tests.
+
+`OpenAICompatibleEmbeddingModel` is the shared client: texts in batches of
+at most its `batch_size`, `POST <base URL>/embeddings`, vectors put back in
+order by `index`, a dimension sent only when asked for. A call costs the
+provider's bill, OpenRouter's `usage.cost` or the AI Gateway's
+`providerMetadata.gateway.cost`, when every batch has one, and the input
+price otherwise. `catalog_embedding_models` builds a provider's embedding
+models from a catalog.
+
+| Provider | Embedding models |
+| --- | --- |
+| AI Gateway | Catalog entries of type `embedding` |
+| OpenRouter | Its `GET /embeddings/models` listing |
+| OpenAI | `openai_embeds`: `text-embedding-` models |
+| Google | `google_embeds`: `embedContent` without chat, `GOOGLE_EMBEDDING_BATCH_SIZE` a request |
+| Mistral | `mistral_embeds`: no chat, named for embedding |
+| Ollama | The `embedding` capability |
+| Local servers | Declared with `"output_modalities": ["embeddings"]` |
+
 ## Providers Reached Directly
 
 Azathoth 1.7 reaches five more providers on their own keys (ADR 0148). Each

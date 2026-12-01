@@ -1,4 +1,11 @@
-"""Discover normalized language model state from OpenRouter."""
+"""Discover normalized model state from OpenRouter.
+
+Its models come from `GET /models`, and its embedding models from its own
+listing, `GET /embeddings/models`, as text in and embeddings out (ADR 0151):
+each entry there whose architecture outputs embeddings. A model listed in
+both is listed once, as an embedding model. An OpenRouter that does not
+serve the embeddings listing has no embedding models.
+"""
 
 from decimal import Decimal, InvalidOperation
 
@@ -98,6 +105,26 @@ class _OpenRouterModelListResponse(BaseModel):
     ]
 
 
+class _OpenRouterEmbeddingModel(BaseModel):
+    """An embedding model of OpenRouter's embeddings listing."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str = Field(min_length=1)
+    name: str | None = None
+    context_length: int | None = None
+    architecture: _OpenRouterArchitecture = _OpenRouterArchitecture()
+    pricing: _OpenRouterPricing | None = None
+
+
+class _OpenRouterEmbeddingModelListResponse(BaseModel):
+    """OpenRouter's embeddings listing."""
+
+    model_config = ConfigDict(frozen=True)
+
+    data: tuple[_OpenRouterEmbeddingModel, ...]
+
+
 class _OpenRouterModelResponse(BaseModel):
     """OpenRouter response containing one model."""
 
@@ -132,7 +159,7 @@ class OpenRouterModelDirectory:
         ProviderModel,
         ...,
     ]:
-        """Return all models currently exposed by OpenRouter."""
+        """Return all models currently exposed by OpenRouter, its embedding models included."""
 
         response = await self._get(
             "models",
@@ -151,7 +178,39 @@ class OpenRouterModelDirectory:
         ) as exc:
             raise ModelDiscoveryError("OpenRouter returned invalid model directory data.") from exc
 
-        return tuple(_normalize_model(model) for model in payload.data)
+        embedding_models = await self._embedding_models()
+        embedded = {model.model for model in embedding_models}
+
+        return (
+            *(_normalize_model(model) for model in payload.data if model.id not in embedded),
+            *embedding_models,
+        )
+
+    async def _embedding_models(
+        self,
+    ) -> tuple[ProviderModel, ...]:
+        """Return the embedding models of OpenRouter's embeddings listing."""
+
+        response = await self._get("embeddings/models", allow_not_found=True)
+
+        if response is None:
+            return ()
+
+        try:
+            payload = _OpenRouterEmbeddingModelListResponse.model_validate(response.json())
+        except (
+            ValueError,
+            ValidationError,
+        ) as exc:
+            raise ModelDiscoveryError(
+                "OpenRouter returned invalid embedding model listing data."
+            ) from exc
+
+        return tuple(
+            _normalize_embedding_model(model)
+            for model in payload.data
+            if "embeddings" in model.architecture.output_modalities
+        )
 
     async def model(
         self,
@@ -168,7 +227,10 @@ class OpenRouterModelDirectory:
         )
 
         if response is None:
-            return None
+            return next(
+                (model for model in await self._embedding_models() if model.model == identifier),
+                None,
+            )
 
         try:
             payload = _OpenRouterModelResponse.model_validate(response.json())
@@ -251,6 +313,27 @@ def _normalize_model(
         context_window_tokens=_positive_or_none(model.context_length),
         maximum_output_tokens=maximum_output_tokens,
         pricing=_normalize_pricing(model.pricing),
+    )
+
+
+def _normalize_embedding_model(
+    model: _OpenRouterEmbeddingModel,
+) -> ProviderModel:
+    """Translate an embedding model: text in, embeddings out, priced by its input."""
+
+    pricing = model.pricing
+
+    if pricing is not None and pricing.completion is None:
+        pricing = pricing.model_copy(update={"completion": "0"})
+
+    return ProviderModel(
+        provider=OPENROUTER_PROVIDER,
+        model=model.id,
+        display_name=model.name or model.id,
+        input_modalities=frozenset({ModelModality.TEXT}),
+        output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+        context_window_tokens=_positive_or_none(model.context_length),
+        pricing=_normalize_pricing(pricing),
     )
 
 

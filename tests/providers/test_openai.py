@@ -156,8 +156,11 @@ def test_the_listing_is_read_with_the_key() -> None:
     assert request.headers["Authorization"] == "Bearer test-openai-key"
 
 
-def test_only_models_that_chat_are_listed() -> None:
-    assert sorted(listed()) == CHATS
+def test_models_that_chat_and_models_that_embed_are_listed() -> None:
+    models = listed()
+
+    assert sorted(models) == sorted([*CHATS, "text-embedding-3-small"])
+    assert models["text-embedding-3-small"].output_modalities == {ModelModality.EMBEDDINGS}
 
 
 def test_a_model_is_named_and_described_only_as_far_as_the_listing_says() -> None:

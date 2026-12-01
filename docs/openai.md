@@ -82,6 +82,13 @@ requires images, files or a minimum context window is never filled by an
 OpenAI model reached directly; reach the same model through OpenRouter or
 the AI Gateway, whose catalogs say what it takes.
 
+## Embedding Models
+
+OpenAI's `text-embedding-` models are listed as embedding models, such as
+`openai/text-embedding-3-small`. Price them in the prices document as any
+OpenAI model, with an output price of 0. See
+[Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **No `openai/` models are listed**: `OPENAI_API_KEY` isn't set in this

@@ -186,8 +186,16 @@ def test_every_page_of_the_listing_is_read_with_the_key() -> None:
     assert all(request.headers["x-goog-api-key"] == "test-gemini-key" for request in seen)
 
 
-def test_only_models_that_chat_are_listed() -> None:
-    assert sorted(listed()) == ["gemini-3-flash", "gemini-3.1-pro", "gemma-4-27b-it"]
+def test_models_that_chat_and_models_that_embed_are_listed() -> None:
+    models = listed()
+
+    assert sorted(models) == [
+        "gemini-3-flash",
+        "gemini-3.1-pro",
+        "gemini-embedding-002",
+        "gemma-4-27b-it",
+    ]
+    assert models["gemini-embedding-002"].output_modalities == {ModelModality.EMBEDDINGS}
 
 
 def test_a_model_is_described_as_the_listing_describes_it() -> None:
@@ -209,7 +217,10 @@ def test_one_model_is_found_by_its_identifier() -> None:
 
     assert found is not None
     assert found.identifier == "google/gemma-4-27b-it"
-    assert asyncio.run(directory().model("gemini-embedding-002")) is None
+    embedding = asyncio.run(directory().model("gemini-embedding-002"))
+
+    assert embedding is not None
+    assert embedding.output_modalities == {ModelModality.EMBEDDINGS}
 
 
 @pytest.mark.parametrize(

@@ -1,13 +1,19 @@
 """Tests for OpenRouter model registry assembly."""
 
+import asyncio
+import json
+
 import httpx
 from pydantic import SecretStr
 
 from azathoth.providers import (
     DeterministicLanguageModel,
+    EmbeddingRequest,
     LanguageModelRegistry,
     ModelCatalog,
     ModelMetadata,
+    ModelModality,
+    ModelPricing,
     OpenRouterConfiguration,
     OpenRouterModelRegistryLoader,
 )
@@ -195,3 +201,62 @@ def test_openrouter_registry_composes_with_existing_provider_registry() -> None:
     assert combined.get(SECOND_IDENTIFIER) is not None
 
     assert combined.get(THIRD_IDENTIFIER) is not None
+
+
+#
+# Embedding models (ADR 0151)
+#
+
+
+def test_an_openrouter_embedding_model_embeds_at_openrouters_bill() -> None:
+    seen: list[httpx.Request] = []
+
+    async def handle_request(
+        request: httpx.Request,
+    ) -> httpx.Response:
+        seen.append(request)
+
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [{"object": "embedding", "index": 0, "embedding": [0.6, 0.8]}],
+                "model": json.loads(request.content)["model"],
+                "usage": {"prompt_tokens": 3, "total_tokens": 3, "cost": 0.00000006},
+            },
+        )
+
+    catalog = ModelCatalog(
+        models=(
+            ModelMetadata(provider="openrouter", model=FIRST_MODEL, display_name="First Model"),
+            ModelMetadata(
+                provider="openrouter",
+                model="openai/text-embedding-3-small",
+                display_name="Text Embedding 3 Small",
+                output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+                pricing=ModelPricing(
+                    input_usd_per_million_tokens=0.02, output_usd_per_million_tokens=0.0
+                ),
+            ),
+        )
+    )
+
+    registry = OpenRouterModelRegistryLoader(
+        create_configuration(), transport=httpx.MockTransport(handle_request)
+    ).load_registry(catalog)
+
+    assert registry.identifiers == (FIRST_IDENTIFIER,)
+    assert registry.embedding_identifiers == ("openrouter/openai/text-embedding-3-small",)
+
+    embedder = registry.get_embedding("openrouter/openai/text-embedding-3-small")
+
+    assert embedder is not None
+
+    embedded = asyncio.run(embedder.embed(EmbeddingRequest(texts=("Earth is round.",))))
+
+    (request,) = seen
+
+    assert str(request.url) == "https://openrouter.ai/api/v1/embeddings"
+    assert request.headers["Authorization"] == "Bearer test-key"
+    assert embedded.vectors == ((0.6, 0.8),)
+    assert (embedded.estimated_cost_usd, embedded.cost_basis) == (0.00000006, "billed")

@@ -148,7 +148,10 @@ def test_openrouter_directory_lists_normalized_models() -> None:
 
     assert model.pricing.output_usd_per_million_tokens == 4.0
 
-    assert len(requests) == 1
+    assert [request.url.path for request in requests] == [
+        "/api/v1/models",
+        "/api/v1/embeddings/models",
+    ]
 
     request = requests[0]
 
@@ -230,6 +233,9 @@ def test_openrouter_directory_supports_non_text_modalities() -> None:
     async def handle_request(
         request: httpx.Request,
     ) -> httpx.Response:
+        if request.url.path.endswith("/embeddings/models"):
+            return httpx.Response(404)
+
         payload = create_model_payload()
 
         architecture = payload["architecture"]
@@ -455,3 +461,126 @@ def test_openrouter_directory_normalizes_zero_maximum_output_tokens_to_unknown()
     models = asyncio.run(directory.models())
 
     assert models[0].maximum_output_tokens is None
+
+
+#
+# Embedding models (ADR 0151)
+#
+
+
+EMBEDDING_PAYLOAD = {
+    "id": "openai/text-embedding-3-small",
+    "canonical_slug": "openai/text-embedding-3-small",
+    "name": "OpenAI: Text Embedding 3 Small",
+    "created": 1705953180,
+    "context_length": 8192,
+    "architecture": {
+        "modality": "text->embeddings",
+        "input_modalities": ["text"],
+        "output_modalities": ["embeddings"],
+        "tokenizer": "GPT",
+    },
+    "pricing": {"prompt": "0.00000002", "completion": "0"},
+}
+
+
+def embedding_listing(
+    *,
+    language: list[dict[str, object]] | None = None,
+    embeddings: httpx.Response | None = None,
+) -> httpx.MockTransport:
+    """Return a stand-in OpenRouter serving its models and its embeddings listing."""
+
+    async def handle_request(
+        request: httpx.Request,
+    ) -> httpx.Response:
+        if request.url.path == "/api/v1/embeddings/models":
+            return (
+                embeddings
+                if embeddings is not None
+                else httpx.Response(200, json={"data": [EMBEDDING_PAYLOAD], "total_count": 1})
+            )
+
+        if request.url.path.startswith("/api/v1/model/"):
+            return httpx.Response(404)
+
+        return httpx.Response(200, json={"data": language or [create_model_payload()]})
+
+    return httpx.MockTransport(handle_request)
+
+
+def test_embedding_models_are_listed_from_openrouters_embeddings_listing() -> None:
+    directory = OpenRouterModelDirectory(create_configuration(), transport=embedding_listing())
+
+    models = {model.model: model for model in asyncio.run(directory.models())}
+
+    assert sorted(models) == ["example/frontier", "openai/text-embedding-3-small"]
+
+    embedding = models["openai/text-embedding-3-small"]
+
+    assert embedding.display_name == "OpenAI: Text Embedding 3 Small"
+    assert embedding.input_modalities == {ModelModality.TEXT}
+    assert embedding.output_modalities == {ModelModality.EMBEDDINGS}
+    assert embedding.context_window_tokens == 8192
+    assert embedding.pricing is not None
+    assert embedding.pricing.input_usd_per_million_tokens == pytest.approx(0.02)
+    assert embedding.pricing.output_usd_per_million_tokens == 0.0
+
+
+def test_a_model_in_both_listings_is_listed_once_as_an_embedding_model() -> None:
+    also_in_models = {
+        **create_model_payload(),
+        "id": "openai/text-embedding-3-small",
+        "name": "Text Embedding 3 Small",
+    }
+    directory = OpenRouterModelDirectory(
+        create_configuration(),
+        transport=embedding_listing(language=[create_model_payload(), also_in_models]),
+    )
+
+    models = [model for model in asyncio.run(directory.models())]
+
+    assert [model.model for model in models].count("openai/text-embedding-3-small") == 1
+    assert next(
+        model for model in models if model.model == "openai/text-embedding-3-small"
+    ).output_modalities == {ModelModality.EMBEDDINGS}
+
+
+def test_an_entry_that_does_not_output_embeddings_is_not_an_embedding_model() -> None:
+    chat_in_the_listing = httpx.Response(200, json={"data": [create_model_payload()]})
+    directory = OpenRouterModelDirectory(
+        create_configuration(),
+        transport=embedding_listing(embeddings=chat_in_the_listing),
+    )
+
+    models = asyncio.run(directory.models())
+
+    assert [model.output_modalities for model in models] == [frozenset({ModelModality.TEXT})]
+
+
+def test_an_openrouter_without_the_embeddings_listing_has_no_embedding_models() -> None:
+    directory = OpenRouterModelDirectory(
+        create_configuration(),
+        transport=embedding_listing(embeddings=httpx.Response(404)),
+    )
+
+    assert [model.model for model in asyncio.run(directory.models())] == ["example/frontier"]
+
+
+def test_an_embeddings_listing_that_cannot_be_read_is_a_discovery_error() -> None:
+    directory = OpenRouterModelDirectory(
+        create_configuration(),
+        transport=embedding_listing(embeddings=httpx.Response(200, text="<html>no</html>")),
+    )
+
+    with pytest.raises(ModelDiscoveryError, match="embedding model listing"):
+        asyncio.run(directory.models())
+
+
+def test_one_embedding_model_is_found_by_its_identifier() -> None:
+    directory = OpenRouterModelDirectory(create_configuration(), transport=embedding_listing())
+
+    found = asyncio.run(directory.model("openai/text-embedding-3-small"))
+
+    assert found is not None
+    assert found.output_modalities == {ModelModality.EMBEDDINGS}

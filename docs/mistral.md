@@ -65,6 +65,13 @@ lists a model under each of its names, such as a dated version and its
 `-latest` alias; authorize the dated one to keep a workflow on a model that
 does not change under it.
 
+## Embedding Models
+
+Mistral's embedding models, such as `mistral/mistral-embed`, are listed
+as embedding models with their context length. Price them in the prices
+document, with an output price of 0. See
+[Embedding Texts](embeddings.md).
+
 ## Troubleshooting
 
 **No `mistral/` models are listed**: `MISTRAL_API_KEY` isn't set in this

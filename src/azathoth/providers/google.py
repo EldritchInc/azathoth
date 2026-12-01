@@ -5,8 +5,12 @@ every page of it, says what each model supports and its input and output
 limits. A model that supports `generateContent`, and is not of a family
 that speaks, draws, streams audio or runs live, is listed as
 `google/<id>`: a text model, since the listing says nothing of what else a
-model takes. Embedding models, which support only `embedContent`, are left
-out.
+model takes.
+
+A model that supports `embedContent` and does not chat is listed as an
+embedding model, `google/<id>`, text in and embeddings out, with its input
+limit; it embeds through Google's OpenAI-compatible embeddings, at most
+`GOOGLE_EMBEDDING_BATCH_SIZE` texts a request (ADR 0151).
 
 Its models run through Google's OpenAI-compatible chat completions, priced
 by the prices document (ADR 0146).
@@ -20,11 +24,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelModality
+from azathoth.providers.models import ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -51,6 +56,12 @@ PAGE_SIZE: Final = 1000
 
 GENERATE_CONTENT: Final = "generateContent"
 """The method of a model that completes prompts."""
+
+EMBED_CONTENT: Final = "embedContent"
+"""The method a Gemini API model supports when it embeds."""
+
+GOOGLE_EMBEDDING_BATCH_SIZE: Final = 100
+"""The most texts the Gemini API embeds in one request."""
 
 NOT_CHAT_MARKERS: Final = ("-tts", "-image", "-native-audio", "-live")
 """Parts of the names of Google's models that do not chat in text."""
@@ -97,8 +108,17 @@ def google_chats(
     return GENERATE_CONTENT in methods and not any(marker in model for marker in NOT_CHAT_MARKERS)
 
 
+def google_embeds(
+    model: str,
+    methods: Sequence[str],
+) -> bool:
+    """Return whether a Gemini API model embeds and does not chat."""
+
+    return EMBED_CONTENT in methods and not google_chats(model, methods)
+
+
 class GoogleModelDirectory:
-    """Discover the Gemini API models that chat."""
+    """Discover the Gemini API models that chat, and those that embed."""
 
     def __init__(
         self,
@@ -145,6 +165,11 @@ class GoogleModelDirectory:
                     _normalize(listed)
                     for listed in page.models
                     if google_chats(listed.id, listed.supported_generation_methods)
+                )
+                models.extend(
+                    _embedding(listed)
+                    for listed in page.models
+                    if google_embeds(listed.id, listed.supported_generation_methods)
                 )
 
                 if not page.next_page_token:
@@ -196,7 +221,7 @@ class GoogleModelRegistryLoader:
     ) -> LanguageModelRegistry:
         """Build one model for every Google model in the catalog, at its catalog price."""
 
-        models = {
+        language_models = {
             metadata.identifier: OpenAICompatibleLanguageModel(
                 self._configuration,
                 provider=GOOGLE_PROVIDER,
@@ -206,9 +231,19 @@ class GoogleModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(GOOGLE_PROVIDER)
+            if model_kind(metadata.output_modalities) is None
         }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(
+            models=language_models,
+            embedding_models=catalog_embedding_models(
+                catalog,
+                provider=GOOGLE_PROVIDER,
+                configuration=self._configuration,
+                batch_size=GOOGLE_EMBEDDING_BATCH_SIZE,
+                transport=self._transport,
+            ),
+        )
 
 
 async def _page(
@@ -248,6 +283,20 @@ def _normalize(
     )
 
 
+def _embedding(
+    listed: _Listed,
+) -> ProviderModel:
+    """Translate one listed embedding model: text in, embeddings out, with its input limit."""
+
+    return ProviderModel(
+        provider=GOOGLE_PROVIDER,
+        model=listed.id,
+        display_name=listed.display_name or listed.id,
+        output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+        context_window_tokens=_positive_or_none(listed.input_token_limit),
+    )
+
+
 def _positive_or_none(
     value: int | None,
 ) -> int | None:
@@ -267,4 +316,6 @@ __all__ = [
     "GoogleModelDirectory",
     "GoogleModelRegistryLoader",
     "google_chats",
+    "google_embeds",
+    "GOOGLE_EMBEDDING_BATCH_SIZE",
 ]

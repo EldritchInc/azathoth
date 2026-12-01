@@ -12,13 +12,17 @@ MODEL_ACTION_ATTRIBUTE = "model_action"
 
 MODEL_AUTHORIZE_ACTION = "authorize"
 MODEL_DEAUTHORIZE_ACTION = "deauthorize"
+MODEL_EMBED_ACTION = "embed"
 MODEL_LIST_ACTION = "list"
 MODEL_POLICY_ACTION = "policy"
 MODEL_PORTFOLIO_ACTION = "portfolio"
 MODEL_SHOW_ACTION = "show"
 MODEL_USAGE_ACTION = "usage"
 
+MODEL_DIMENSIONS_ATTRIBUTE = "model_dimensions"
 MODEL_FORCE_ATTRIBUTE = "model_force"
+MODEL_OUTPUT_ATTRIBUTE = "model_output"
+MODEL_TEXTS_ATTRIBUTE = "model_texts"
 MODEL_IDENTIFIER_ATTRIBUTE = "model_identifier"
 MODEL_RETAINS_DATA_ATTRIBUTE = "model_retains_data"
 MODEL_TRAINS_ON_DATA_ATTRIBUTE = "model_trains_on_data"
@@ -146,6 +150,42 @@ def add_model_parser(
         MODEL_IDENTIFIER_ATTRIBUTE,
         metavar="MODEL_IDENTIFIER",
         help="Provider-qualified model identifier to inspect.",
+    )
+
+    model_embed_parser = model_actions.add_parser(
+        MODEL_EMBED_ACTION,
+        help="Embed texts with one embedding model, and print the vectors' dimension and cost.",
+    )
+
+    model_embed_parser.add_argument(
+        MODEL_IDENTIFIER_ATTRIBUTE,
+        metavar="MODEL_IDENTIFIER",
+        help="Provider-qualified identifier of an embedding model.",
+    )
+
+    model_embed_parser.add_argument(
+        "--text",
+        dest=MODEL_TEXTS_ATTRIBUTE,
+        action="append",
+        required=True,
+        metavar="TEXT",
+        help="A text to embed; give it once for each text.",
+    )
+
+    model_embed_parser.add_argument(
+        "--dimensions",
+        dest=MODEL_DIMENSIONS_ATTRIBUTE,
+        type=int,
+        metavar="N",
+        help="Ask a model that can shorten its vectors for N dimensions.",
+    )
+
+    model_embed_parser.add_argument(
+        "--output",
+        dest=MODEL_OUTPUT_ATTRIBUTE,
+        choices=("text", "json"),
+        default="text",
+        help="Print a summary (text), or the vectors themselves as JSON (json).",
     )
 
     model_usage_parser = model_actions.add_parser(

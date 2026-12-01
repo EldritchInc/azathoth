@@ -4,7 +4,9 @@
 which models chat, which see, which call functions, and each one's context
 length. A model that chats is listed as `mistral/<id>`: `vision` is vision
 and image input, and `function_calling` is tool use. Embedding and other
-models that do not chat are left out.
+models that do not chat are left out, except those named for embedding,
+such as `mistral-embed`, which are listed as embedding models and embed at
+`POST /v1/embeddings` (ADR 0151).
 
 Its models run through Mistral's OpenAI-shaped chat completions, priced by
 the prices document (ADR 0146).
@@ -17,11 +19,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelCapability, ModelModality
+from azathoth.providers.models import ModelCapability, ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -119,8 +122,9 @@ class MistralModelDirectory:
         except (ValueError, ValidationError) as exc:
             raise ModelDiscoveryError("Mistral returned invalid model listing data.") from exc
 
-        return tuple(
-            _normalize(listed) for listed in listing.data if listed.capabilities.completion_chat
+        return (
+            *(_normalize(listed) for listed in listing.data if listed.capabilities.completion_chat),
+            *(_embedding(listed) for listed in listing.data if mistral_embeds(listed)),
         )
 
     async def model(
@@ -162,7 +166,7 @@ class MistralModelRegistryLoader:
     ) -> LanguageModelRegistry:
         """Build one model for every Mistral model in the catalog, at its catalog price."""
 
-        models = {
+        language_models = {
             metadata.identifier: OpenAICompatibleLanguageModel(
                 self._configuration,
                 provider=MISTRAL_PROVIDER,
@@ -172,9 +176,42 @@ class MistralModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(MISTRAL_PROVIDER)
+            if model_kind(metadata.output_modalities) is None
         }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(
+            models=language_models,
+            embedding_models=catalog_embedding_models(
+                catalog,
+                provider=MISTRAL_PROVIDER,
+                configuration=self._configuration,
+                transport=self._transport,
+            ),
+        )
+
+
+def mistral_embeds(
+    listed: "_Listed",
+) -> bool:
+    """Return whether a listed Mistral model embeds: it does not chat, and is named for it."""
+
+    return not listed.capabilities.completion_chat and "embed" in listed.id
+
+
+def _embedding(
+    listed: _Listed,
+) -> ProviderModel:
+    """Translate one listed embedding model: text in, embeddings out."""
+
+    context = listed.max_context_length
+
+    return ProviderModel(
+        provider=MISTRAL_PROVIDER,
+        model=listed.id,
+        display_name=listed.name or listed.id,
+        output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+        context_window_tokens=context if context is not None and context > 0 else None,
+    )
 
 
 def _normalize(
@@ -210,4 +247,5 @@ __all__ = [
     "MISTRAL_PROVIDER",
     "MistralModelDirectory",
     "MistralModelRegistryLoader",
+    "mistral_embeds",
 ]
