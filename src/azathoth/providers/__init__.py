@@ -86,6 +86,11 @@ from azathoth.providers.models import (
     PromptPart,
     TextPart,
 )
+from azathoth.providers.openai_compatible import (
+    OpenAICompatibleConfiguration,
+    OpenAICompatibleLanguageModel,
+    openai_compatible_request,
+)
 from azathoth.providers.openrouter import (
     OPENROUTER_PDF_ENGINE,
     OpenRouterLanguageModel,
@@ -112,6 +117,7 @@ from azathoth.providers.portfolio_provenance import PolicyDeclaration, Portfolio
 from azathoth.providers.portfolio_repository import (
     ModelPortfolioRepository,
 )
+from azathoth.providers.pricing import TOKENS_PER_MILLION, estimated_cost
 from azathoth.providers.protocol import LanguageModel
 from azathoth.providers.provider_catalog_synchronizer import (
     ProviderModelCatalogSynchronizer,
@@ -227,6 +233,8 @@ __all__ = [
     "ModelRepository",
     "ModelRequirements",
     "ModelResponse",
+    "OpenAICompatibleConfiguration",
+    "OpenAICompatibleLanguageModel",
     "OpenRouterConfiguration",
     "OpenRouterIntegration",
     "OpenRouterLanguageModel",
@@ -248,11 +256,14 @@ __all__ = [
     "SQLiteModelRepository",
     "SQLiteModelPortfolioRepository",
     "SQLiteProviderModelObservationRepository",
+    "TOKENS_PER_MILLION",
     "TextPart",
     "UnsupportedModelRequestError",
+    "estimated_cost",
     "giving_prompt_content",
     "model_catalog_for_portfolio",
     "model_metadata_from_provider_model",
+    "openai_compatible_request",
     "openrouter_request",
     "provider_environment",
     "provider_integrations",
