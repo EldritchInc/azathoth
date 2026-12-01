@@ -101,6 +101,17 @@ directly.
   [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md)
   is the guide ([ADR 0147](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0147-anthropic-reached-directly.md)).
 
+### Providers Reached Directly
+
+- OpenAI is a provider, on when `OPENAI_API_KEY` holds a key. Every model of
+  a family that chats in text is listed as `openai/<id>`, a text model of
+  unknown limits; models that embed, speak, transcribe, draw, moderate or
+  stream audio are not. They run through OpenAI's chat completions, priced
+  by the prices document, with the tokens OpenAI read from its cache at the
+  cached rate.
+  [Connecting OpenAI](https://github.com/EldritchInc/azathoth/blob/main/docs/openai.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+
 ## 1.6.0
 
 Azathoth 1.6 makes a remote an Azathoth people work on, not only one they

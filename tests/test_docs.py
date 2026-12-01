@@ -26,6 +26,7 @@ USER_GUIDES = (
     "docs/ai-gateway.md",
     "docs/local-models.md",
     "docs/anthropic.md",
+    "docs/openai.md",
     "docs/model-prices.md",
     "docs/examples.md",
     "docs/getting-started.md",

@@ -84,6 +84,7 @@ def test_the_integrations_are_listed_in_the_order_they_were_added() -> None:
         "local",
         "ollama",
         "anthropic",
+        "openai",
     )
 
 

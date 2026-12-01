@@ -19,6 +19,7 @@ GUIDES = {
     "local": "docs/local-models.md",
     "ollama": "docs/local-models.md",
     "anthropic": "docs/anthropic.md",
+    "openai": "docs/openai.md",
 }
 """The guide that connects each provider, by the provider's name."""
 

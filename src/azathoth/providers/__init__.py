@@ -81,6 +81,7 @@ from azathoth.providers.integration import (
     BedrockIntegration,
     LocalIntegration,
     OllamaIntegration,
+    OpenAIIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
     provider_directories,
@@ -148,6 +149,17 @@ from azathoth.providers.ollama import (
     OllamaModelRegistryLoader,
     ollama_base_url,
     ollama_enabled,
+)
+from azathoth.providers.openai import (
+    NOT_CHAT_MARKERS,
+    NOT_CHAT_PREFIXES,
+    OPENAI_API_KEY_VARIABLE,
+    OPENAI_BASE_URL,
+    OPENAI_PROVIDER,
+    OpenAIModelDirectory,
+    OpenAIModelRegistryLoader,
+    openai_chats,
+    openai_configuration,
 )
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -226,6 +238,16 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "NOT_CHAT_MARKERS",
+    "NOT_CHAT_PREFIXES",
+    "OPENAI_API_KEY_VARIABLE",
+    "OPENAI_BASE_URL",
+    "OPENAI_PROVIDER",
+    "OpenAIIntegration",
+    "OpenAIModelDirectory",
+    "OpenAIModelRegistryLoader",
+    "openai_chats",
+    "openai_configuration",
     "ANTHROPIC_API_KEY_VARIABLE",
     "ANTHROPIC_BASE_URL",
     "ANTHROPIC_PROVIDER",

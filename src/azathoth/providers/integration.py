@@ -77,6 +77,13 @@ from azathoth.providers.ollama import (
     ollama_base_url,
     ollama_enabled,
 )
+from azathoth.providers.openai import (
+    OPENAI_API_KEY_VARIABLE,
+    OPENAI_PROVIDER,
+    OpenAIModelDirectory,
+    OpenAIModelRegistryLoader,
+    openai_configuration,
+)
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.openrouter_directory import OpenRouterModelDirectory
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
@@ -540,6 +547,61 @@ class AnthropicIntegration:
         return AnthropicConfiguration(api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]))
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class OpenAIIntegration:
+    """OpenAI, reached directly, on when `OPENAI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = OPENAI_PROVIDER
+    variables: tuple[str, ...] = (OPENAI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an OpenAI key; an empty one is none."""
+
+        return bool(environment.get(OPENAI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists OpenAI's models that chat.
+
+        Raises:
+            ValueError: The environment holds no OpenAI key.
+        """
+
+        return OpenAIModelDirectory(self._configuration(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each OpenAI model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no OpenAI key.
+        """
+
+        return OpenAIModelRegistryLoader(self._configuration(environment)).load_registry(catalog)
+
+    def _configuration(
+        self,
+        environment: Mapping[str, str],
+    ) -> OpenAICompatibleConfiguration:
+        """Return OpenAI's configuration, or refuse when it is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{OPENAI_API_KEY_VARIABLE} is not set, so OpenAI is off.")
+
+        return openai_configuration(environment[OPENAI_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -557,6 +619,7 @@ def provider_integrations(
         LocalIntegration(),
         OllamaIntegration(),
         AnthropicIntegration(),
+        OpenAIIntegration(),
     )
 
 
@@ -648,6 +711,7 @@ __all__ = [
     "BedrockIntegration",
     "LocalIntegration",
     "OllamaIntegration",
+    "OpenAIIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
     "provider_directories",
