@@ -357,3 +357,11 @@ def test_the_deterministic_model_answers_every_question_with_certainty() -> None
     }
     assert (answered.estimated_cost_usd, answered.cost_basis) == (0.0, "billed")
     assert answered.prompt_tokens == len(TICKET.split())
+
+
+def test_a_choice_or_level_without_a_description_is_written_without_one() -> None:
+    assert QUEUE.model_dump(mode="json")["choices"][0] == {
+        "value": "billing",
+        "description": "Refunds and payments",
+    }
+    assert URGENCY.model_dump(mode="json")["levels"][0] == {"label": "low"}

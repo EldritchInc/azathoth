@@ -158,6 +158,14 @@ directly.
   is the Gateway's bill, or the model's catalog price without one; a
   refused request names its status and the Gateway's error
   ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision step asks a decision model typed questions about its input,
+  rendered from context by a template as a prompt step's is. Its output is
+  one JSON object keyed by question name, so later steps bind
+  `["queue", "choice"]` or `["damaged", "probability"]`, and a refused
+  question is `{"refused": true}`. Its model selection must require
+  decision output, and a prompt step's may not; a decision step whose input
+  shows content is refused before anything is sent
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
 ### Stopping a Command
 

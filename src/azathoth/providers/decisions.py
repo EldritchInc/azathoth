@@ -13,14 +13,16 @@ so a prompt step is never given a decision model, nor a decision step a
 language model.
 """
 
-from typing import Annotated, Final, Literal, Protocol, Self
+from typing import Annotated, Any, Final, Literal, Protocol, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
     JsonValue,
+    SerializerFunctionWrapHandler,
     StrictBool,
+    model_serializer,
     model_validator,
 )
 
@@ -65,6 +67,15 @@ class DecisionChoice(BaseModel):
     value: ChoiceValue
     description: str | None = Field(default=None, min_length=1)
 
+    @model_serializer(mode="wrap")
+    def serialize_without_no_description(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the choice, leaving out a description it does not have."""
+
+        return _without_no_description(handler(self))
+
 
 class ChoiceQuestion(_Question):
     """Ask which of several values fits."""
@@ -103,6 +114,15 @@ class DecisionLevel(BaseModel):
 
     label: str = Field(min_length=1)
     description: str | None = Field(default=None, min_length=1)
+
+    @model_serializer(mode="wrap")
+    def serialize_without_no_description(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the level, leaving out a description it does not have."""
+
+        return _without_no_description(handler(self))
 
 
 class ScoreQuestion(_Question):
@@ -287,6 +307,17 @@ class DecisionModel(Protocol):
         """Answer every question of a request."""
 
         ...
+
+
+def _without_no_description(
+    serialized: dict[str, Any],
+) -> dict[str, Any]:
+    """Drop a description that is not there."""
+
+    if serialized.get("description") is None:
+        serialized.pop("description", None)
+
+    return serialized
 
 
 def choice_key(

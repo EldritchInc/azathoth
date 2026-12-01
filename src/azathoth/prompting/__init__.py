@@ -25,6 +25,8 @@ from azathoth.prompting.context_candidates import (
 from azathoth.prompting.context_strategy import (
     ContextPromptStrategy,
 )
+from azathoth.prompting.decision_candidates import generate_context_decision_candidates
+from azathoth.prompting.decision_strategy import ContextDecisionStrategy
 from azathoth.prompting.exceptions import (
     ModelBindingMismatchError,
     PromptBindingError,
@@ -54,6 +56,8 @@ from azathoth.prompting.output_format import (
 )
 from azathoth.prompting.specifications import (
     PROMPT_SPECIFICATIONS,
+    TEMPLATED_SPECIFICATIONS,
+    ContextDecisionStrategySpec,
     ContextPromptStrategySpec,
     PromptSpecification,
     PromptStrategySpec,
@@ -61,7 +65,11 @@ from azathoth.prompting.specifications import (
 from azathoth.prompting.strategy import PromptStrategy
 
 __all__ = [
+    "ContextDecisionStrategy",
+    "ContextDecisionStrategySpec",
+    "generate_context_decision_candidates",
     "PROMPT_SPECIFICATIONS",
+    "TEMPLATED_SPECIFICATIONS",
     "WORKFLOW_INPUT_BOUND_EVENT_TYPE",
     "ContextPromptStrategy",
     "ContextPromptStrategySpec",

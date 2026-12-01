@@ -13,7 +13,7 @@ from pydantic import (
 )
 
 from azathoth.prompting import (
-    ContextPromptStrategySpec,
+    TEMPLATED_SPECIFICATIONS,
     PromptInputBinding,
     PromptSpecification,
 )
@@ -130,7 +130,7 @@ class WorkflowStepSpecification(BaseModel):
                 declare.
         """
 
-        if not isinstance(self.specification, ContextPromptStrategySpec):
+        if not isinstance(self.specification, TEMPLATED_SPECIFICATIONS):
             return self
 
         declared = {binding.name for binding in self.inputs}
