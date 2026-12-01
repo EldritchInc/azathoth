@@ -8,6 +8,14 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
 )
+from azathoth.providers.anthropic import (
+    ANTHROPIC_API_KEY_VARIABLE,
+    ANTHROPIC_BASE_URL,
+    ANTHROPIC_PROVIDER,
+    ANTHROPIC_VERSION,
+    AnthropicConfiguration,
+    AnthropicModelDirectory,
+)
 from azathoth.providers.bedrock import (
     BEDROCK_IMAGE_FORMATS,
     BEDROCK_MAX_DOCUMENT_BYTES,
@@ -213,6 +221,12 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "ANTHROPIC_API_KEY_VARIABLE",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_PROVIDER",
+    "ANTHROPIC_VERSION",
+    "AnthropicConfiguration",
+    "AnthropicModelDirectory",
     "MODEL_PRICES_VARIABLE",
     "ModelPrices",
     "ModelPricesConfigurationError",
