@@ -188,8 +188,10 @@ with no locations allows nothing.
 
 The key is the rest of the URI after the bucket, exactly as written. A URI
 may name one version of its object with a single `?versionId=<ID>` query,
-percent-encoded as S3 needs it (ADR 0145); its GET names that version. Any
-other query, an empty or repeated `versionId`, and a fragment are refused.
+percent-encoded as S3 needs it (ADR 0146); its GET names that version. Any
+other query, an empty or repeated `versionId`, a version ID containing
+whitespace, and a fragment are refused. A literal plus in a version ID must
+be encoded as `%2B`.
 The provenance's digest pins exactly which bytes ran, and its origin the
 version they came from. The media type is the reference's own; S3's
 `Content-Type` is ignored.

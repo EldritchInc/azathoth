@@ -3365,9 +3365,11 @@ Cannot tell the AWS region of queue <URL>; set AWS_REGION.
 
 The worker needs `sqs:ReceiveMessage`, `sqs:DeleteMessage` and
 `sqs:ChangeMessageVisibility` on its queue, `sqs:SendMessage` on the result
-queue, and `s3:GetObject` on the objects under each allowed location. Without
-`s3:ListBucket` on a bucket, S3 answers `AccessDenied` for a missing object
-there rather than saying it does not exist.
+queue, and `s3:GetObject` on the objects under each allowed location. For an
+input reference that names a specific object version, it also needs
+`s3:GetObjectVersion` on those objects. Without `s3:ListBucket` on a bucket,
+S3 answers `AccessDenied` for a missing object there rather than saying it
+does not exist.
 
 ## Worker Output
 

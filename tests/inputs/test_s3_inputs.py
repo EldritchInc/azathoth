@@ -184,6 +184,16 @@ def test_an_s3_uri_may_name_a_version_of_its_object() -> None:
             "Input s3://azathoth-inputs/x.md?versionId=3#part must name an object, "
             "with at most a versionId query and no fragment.",
         ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=abc+def",
+            "Input s3://azathoth-inputs/x.md?versionId=abc+def has whitespace in its versionId; "
+            "percent-encode a literal plus sign as %2B.",
+        ),
+        (
+            "s3://azathoth-inputs/x.md?versionId=abc%20def",
+            "Input s3://azathoth-inputs/x.md?versionId=abc%20def has whitespace in its versionId; "
+            "percent-encode a literal plus sign as %2B.",
+        ),
     ],
 )
 def test_an_s3_uri_that_names_no_object_is_refused(
@@ -305,6 +315,29 @@ def test_a_version_the_object_does_not_have_is_refused_in_one_line(
         resolver(client).read(VERSIONED_URI, max_bytes=1024)
 
     assert str(raised.value) == f"Input {VERSIONED_URI} names a version that does not exist."
+
+
+def test_a_version_s3_rejects_as_invalid_is_refused_in_one_line(
+    client: Any,
+    stubber: Any,
+) -> None:
+    stubber.add_client_error(
+        "get_object",
+        service_error_code="InvalidArgument",
+        service_message="Invalid version id",
+        http_status_code=400,
+        expected_params={
+            "Bucket": BUCKET,
+            "Key": "requests/chapter-12.md",
+            "Range": "bytes=0-1024",
+            "VersionId": VERSION_ID,
+        },
+    )
+
+    with pytest.raises(InputResolutionError) as raised:
+        resolver(client).read(VERSIONED_URI, max_bytes=1024)
+
+    assert str(raised.value) == f"Input {VERSIONED_URI} names a version S3 rejected as invalid."
 
 
 def test_an_empty_versioned_object_is_read_plainly_for_its_version(

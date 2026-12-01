@@ -193,7 +193,7 @@ def test_the_worker_allows_exactly_the_inputs_its_role_may_read() -> None:
     granted = statements(parameters)["ReadInputs"]
 
     assert (allowed.bucket, allowed.prefix) == ("azathoth-inputs", "requests/")
-    assert granted["Action"] == ["s3:GetObject"]
+    assert granted["Action"] == ["s3:GetObject", "s3:GetObjectVersion"]
     assert granted["Resource"] == f"arn:aws:s3:::{allowed.bucket}/{allowed.prefix}*"
 
 

@@ -35,7 +35,7 @@ NO_SUCH_VERSION_CODE: Final = "NoSuchVersion"
 """What S3 answers a GET of a version the object does not have with."""
 
 VERSION_QUERY: Final = "versionId"
-"""The one query an `s3://` reference may carry: the object version it names (ADR 0145)."""
+"""The one query an `s3://` reference may carry: the object version it names (ADR 0146)."""
 
 MISSING_S3_EXTRA_MESSAGE: Final = (
     "s3:// inputs need boto3, which is not installed; install azathoth-ai[worker]."
@@ -124,6 +124,12 @@ def s3_object(
 
     query = parse_qsl(parts.query, keep_blank_values=True)
     names_version = len(query) == 1 and query[0][0] == VERSION_QUERY and query[0][1] != ""
+
+    if names_version and any(character.isspace() for character in query[0][1]):
+        raise InputResolutionError(
+            f"Input {uri} has whitespace in its versionId; "
+            "percent-encode a literal plus sign as %2B."
+        )
 
     if parts.fragment or "#" in uri or ("?" in uri and not names_version):
         raise InputResolutionError(
@@ -284,6 +290,11 @@ class S3InputResolver:
             if code == NO_SUCH_VERSION_CODE:
                 raise InputResolutionError(
                     f"Input {uri} names a version that does not exist."
+                ) from exc
+
+            if code == "InvalidArgument" and version_id is not None:
+                raise InputResolutionError(
+                    f"Input {uri} names a version S3 rejected as invalid."
                 ) from exc
 
             if code in MISSING_OBJECT_CODES:
