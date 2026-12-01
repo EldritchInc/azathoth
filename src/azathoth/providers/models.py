@@ -17,7 +17,11 @@ from azathoth.inputs import ContentRef
 
 
 class ModelModality(StrEnum):
-    """An input or output modality supported by a model."""
+    """An input or output modality supported by a model.
+
+    `decision` is the output of a decision model, which answers typed
+    questions rather than completing a prompt (ADR 0150).
+    """
 
     TEXT = "text"
     IMAGE = "image"
@@ -25,6 +29,7 @@ class ModelModality(StrEnum):
     VIDEO = "video"
     FILE = "file"
     EMBEDDINGS = "embeddings"
+    DECISION = "decision"
 
 
 class ModelCapability(StrEnum):

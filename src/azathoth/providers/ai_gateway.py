@@ -7,8 +7,10 @@ models run through the shared OpenAI-shaped client.
 
 A Gateway model is named `ai-gateway/<creator>/<model>`, apart from the
 same model reached through OpenRouter or directly, because each route has
-its own price, limits and terms. Only language models are listed: the
-catalog's embedding and decision models wait for the steps that use them.
+its own price, limits and terms. Language models and decision models are
+listed (ADR 0150); the catalog's embedding models wait for the steps that
+use them. A decision model takes text and gives decisions; one priced for
+its input alone costs nothing for its output.
 """
 
 from decimal import Decimal, InvalidOperation
@@ -17,6 +19,7 @@ from typing import Final
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
 from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
@@ -38,6 +41,9 @@ AI_GATEWAY_BASE_URL: Final = "https://ai-gateway.vercel.sh/v1"
 
 LANGUAGE_MODEL_TYPE: Final = "language"
 """The catalog's type of a model that completes prompts."""
+
+DECISION_MODEL_TYPE: Final = "decision"
+"""The catalog's type of a model that answers typed questions (ADR 0150)."""
 
 _MODALITIES: Final = {
     "text": ModelModality.TEXT,
@@ -96,7 +102,7 @@ class _Catalog(BaseModel):
 
 
 class AIGatewayModelDirectory:
-    """Discover the language models the AI Gateway serves."""
+    """Discover the language and decision models the AI Gateway serves."""
 
     def __init__(
         self,
@@ -118,23 +124,23 @@ class AIGatewayModelDirectory:
     async def models(
         self,
     ) -> tuple[ProviderModel, ...]:
-        """Return every language model the Gateway's catalog lists.
+        """Return every language and decision model the Gateway's catalog lists.
 
         Raises:
             ModelDiscoveryError: The catalog could not be read.
         """
 
         return tuple(
-            _normalize(model)
+            _decision_model(model) if model.type == DECISION_MODEL_TYPE else _normalize(model)
             for model in await self._catalog()
-            if model.type == LANGUAGE_MODEL_TYPE
+            if model.type in (LANGUAGE_MODEL_TYPE, DECISION_MODEL_TYPE)
         )
 
     async def model(
         self,
         identifier: str,
     ) -> ProviderModel | None:
-        """Return one language model the Gateway lists, or None when it lists none by that name.
+        """Return one model the Gateway lists, or None when it lists none by that name.
 
         Raises:
             ModelDiscoveryError: The catalog could not be read.
@@ -190,9 +196,11 @@ class AIGatewayModelRegistryLoader:
         self,
         catalog: ModelCatalog,
     ) -> LanguageModelRegistry:
-        """Build one model for every Gateway model in the catalog, at its catalog price.
+        """Build one model for every Gateway language model in the catalog, at its catalog price.
 
         A model the catalog says reads files is sent PDFs; any other is not.
+        A decision model completes no prompts, and is built to answer
+        questions at `POST /v1/decisions` instead (ADR 0150).
         """
 
         models = {
@@ -205,9 +213,20 @@ class AIGatewayModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
+            if ModelModality.DECISION not in metadata.output_modalities
+        }
+        decision_models = {
+            metadata.identifier: AIGatewayDecisionModel(
+                self._configuration,
+                model=metadata.model,
+                pricing=metadata.pricing,
+                transport=self._transport,
+            )
+            for metadata in catalog.models_for_provider(AI_GATEWAY_PROVIDER)
+            if ModelModality.DECISION in metadata.output_modalities
         }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(models=models, decision_models=decision_models)
 
 
 def ai_gateway_configuration(
@@ -248,6 +267,22 @@ def _normalize(
     )
 
 
+def _decision_model(
+    model: _Model,
+) -> ProviderModel:
+    """Translate a catalog decision model: text in, decisions out, priced by its input."""
+
+    return ProviderModel(
+        provider=AI_GATEWAY_PROVIDER,
+        model=model.id,
+        display_name=model.name or model.id,
+        input_modalities=frozenset({ModelModality.TEXT}),
+        output_modalities=frozenset({ModelModality.DECISION}),
+        context_window_tokens=_positive_or_none(model.context_window),
+        pricing=_pricing(model.pricing, output_optional=True),
+    )
+
+
 def _modalities(
     names: tuple[str, ...],
 ) -> frozenset[ModelModality]:
@@ -258,18 +293,22 @@ def _modalities(
 
 def _pricing(
     pricing: _Pricing | None,
+    *,
+    output_optional: bool = False,
 ) -> ModelPricing | None:
     """Translate a per-token price to a per-million one; a missing or negative price is none.
 
     A model priced in tiers by context size takes its base price; the
-    cached rate is kept when the catalog gives a usable one.
+    cached rate is kept when the catalog gives a usable one. A decision
+    model priced for its input alone, `output_optional`, costs nothing for
+    its output.
     """
 
     if pricing is None:
         return None
 
     prompt = _per_million(pricing.input)
-    completion = _per_million(pricing.output)
+    completion = 0.0 if output_optional and pricing.output is None else _per_million(pricing.output)
 
     if prompt is None or completion is None:
         return None

@@ -16,7 +16,14 @@ from azathoth.prompting.exceptions import (
     PromptBindingFieldNotFoundError,
     PromptBindingInputNotFoundError,
 )
-from azathoth.providers import ContentPart, ModelResponse, Prompt, PromptPart, TextPart
+from azathoth.providers import (
+    ContentPart,
+    DecisionResponse,
+    ModelResponse,
+    Prompt,
+    PromptPart,
+    TextPart,
+)
 
 
 class ModelBinding(BaseModel):
@@ -28,9 +35,9 @@ class ModelBinding(BaseModel):
 
     def validate_response(
         self,
-        response: ModelResponse,
+        response: ModelResponse | DecisionResponse,
     ) -> None:
-        """Ensure a model response came from the configured model."""
+        """Ensure a model's response, or a decision model's, came from the configured model."""
 
         reported_identifier = f"{response.provider}/{response.model}"
 

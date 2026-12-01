@@ -8,6 +8,7 @@ from azathoth.providers.ai_gateway import (
     AIGatewayModelRegistryLoader,
     ai_gateway_configuration,
 )
+from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel, decisions_request
 from azathoth.providers.anthropic import (
     ANTHROPIC_API_KEY_VARIABLE,
     ANTHROPIC_BASE_URL,
@@ -62,7 +63,30 @@ from azathoth.providers.content import (
     giving_prompt_content,
     prompt_content_bytes,
 )
-from azathoth.providers.deterministic import DeterministicLanguageModel
+from azathoth.providers.decisions import (
+    MAXIMUM_CHOICES,
+    MAXIMUM_LEVELS,
+    MINIMUM_LEVELS,
+    ChoiceAnswer,
+    ChoiceProbability,
+    ChoiceQuestion,
+    ChoiceValue,
+    DecisionAnswer,
+    DecisionChoice,
+    DecisionLevel,
+    DecisionModel,
+    DecisionQuestion,
+    DecisionRequest,
+    DecisionResponse,
+    LevelProbability,
+    PredicateAnswer,
+    PredicateQuestion,
+    RefusedAnswer,
+    ScoreAnswer,
+    ScoreQuestion,
+    choice_key,
+)
+from azathoth.providers.deterministic import DeterministicDecisionModel, DeterministicLanguageModel
 from azathoth.providers.exceptions import (
     ModelDiscoveryError,
     ModelExecutionError,
@@ -273,6 +297,29 @@ from azathoth.providers.xai import (
 )
 
 __all__ = [
+    "AIGatewayDecisionModel",
+    "decisions_request",
+    "MAXIMUM_CHOICES",
+    "MAXIMUM_LEVELS",
+    "MINIMUM_LEVELS",
+    "ChoiceAnswer",
+    "ChoiceProbability",
+    "ChoiceQuestion",
+    "ChoiceValue",
+    "DecisionAnswer",
+    "DecisionChoice",
+    "DecisionLevel",
+    "DecisionModel",
+    "DecisionQuestion",
+    "DecisionRequest",
+    "DecisionResponse",
+    "LevelProbability",
+    "PredicateAnswer",
+    "PredicateQuestion",
+    "RefusedAnswer",
+    "ScoreAnswer",
+    "ScoreQuestion",
+    "choice_key",
     "NANOGPT_API_KEY_VARIABLE",
     "NANOGPT_BASE_URL",
     "NANOGPT_PROVIDER",
@@ -407,6 +454,7 @@ __all__ = [
     "SqlModelRepository",
     "SqlProviderModelObservationRepository",
     "ContentPart",
+    "DeterministicDecisionModel",
     "DeterministicLanguageModel",
     "InMemoryModelRepository",
     "InMemoryModelPortfolioRepository",

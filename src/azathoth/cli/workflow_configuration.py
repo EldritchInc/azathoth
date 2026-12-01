@@ -18,6 +18,7 @@ from azathoth.cli.service import (
 )
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
+    ContextDecisionStrategySpec,
     PromptSpecification,
 )
 from azathoth.workflows import (
@@ -270,6 +271,9 @@ def _step_type(
     specification: PromptSpecification | ToolStepSpecification,
 ) -> str:
     """Return the stable CLI name for one workflow step type."""
+
+    if isinstance(specification, ContextDecisionStrategySpec):
+        return "decision"
 
     if isinstance(
         specification,

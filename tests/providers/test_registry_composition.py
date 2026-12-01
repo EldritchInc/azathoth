@@ -3,6 +3,7 @@
 import pytest
 
 from azathoth.providers import (
+    DeterministicDecisionModel,
     DeterministicLanguageModel,
     LanguageModelRegistry,
 )
@@ -174,3 +175,69 @@ def test_registry_compose_does_not_modify_source_registries() -> None:
         FIRST_IDENTIFIER,
         SECOND_IDENTIFIER,
     )
+
+
+#
+# Decision models (ADR 0150)
+#
+
+
+def test_a_registry_holds_decision_models_beside_language_models() -> None:
+    language = create_model(provider="first-provider", model="first-model")
+    decisions = DeterministicDecisionModel()
+    registry = LanguageModelRegistry(
+        models={FIRST_IDENTIFIER: language},
+        decision_models={SECOND_IDENTIFIER: decisions},
+    )
+
+    assert registry.identifiers == (FIRST_IDENTIFIER,)
+    assert registry.decision_identifiers == (SECOND_IDENTIFIER,)
+    assert registry.get(FIRST_IDENTIFIER) is language
+    assert registry.get(SECOND_IDENTIFIER) is None
+    assert registry.get_decision(SECOND_IDENTIFIER) is decisions
+    assert registry.get_decision(FIRST_IDENTIFIER) is None
+
+
+def test_an_identifier_names_one_model_of_one_kind() -> None:
+    language = create_model(provider="first-provider", model="first-model")
+
+    with pytest.raises(ValueError, match="language model and a decision model"):
+        LanguageModelRegistry(
+            models={FIRST_IDENTIFIER: language},
+            decision_models={FIRST_IDENTIFIER: DeterministicDecisionModel()},
+        )
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        LanguageModelRegistry(decision_models={"": DeterministicDecisionModel()})
+
+
+def test_composing_registries_keeps_decision_models_and_refuses_one_identifier_twice() -> None:
+    decisions = DeterministicDecisionModel()
+    composed = LanguageModelRegistry.compose(
+        [
+            LanguageModelRegistry(
+                models={
+                    FIRST_IDENTIFIER: create_model(provider="first-provider", model="first-model")
+                }
+            ),
+            LanguageModelRegistry(decision_models={SECOND_IDENTIFIER: decisions}),
+        ]
+    )
+
+    assert composed.identifiers == (FIRST_IDENTIFIER,)
+    assert composed.decision_identifiers == (SECOND_IDENTIFIER,)
+    assert composed.get_decision(SECOND_IDENTIFIER) is decisions
+
+    with pytest.raises(ValueError, match="registered more than once"):
+        LanguageModelRegistry.compose(
+            [
+                LanguageModelRegistry(
+                    models={
+                        FIRST_IDENTIFIER: create_model(
+                            provider="first-provider", model="first-model"
+                        )
+                    }
+                ),
+                LanguageModelRegistry(decision_models={FIRST_IDENTIFIER: decisions}),
+            ]
+        )

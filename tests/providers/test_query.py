@@ -336,3 +336,42 @@ def test_query_from_default_requirements_preserves_text_modalities() -> None:
             ModelModality.TEXT,
         }
     )
+
+
+#
+# Decision models (ADR 0150)
+#
+
+
+def create_decision_model() -> ModelMetadata:
+    """Create a decision model: text in, decisions out."""
+
+    return create_model(
+        provider="ai-gateway",
+        model="typesafe-ai/jev",
+        output_modalities=frozenset({ModelModality.DECISION}),
+    )
+
+
+def test_a_query_that_does_not_ask_for_decisions_never_finds_a_decision_model() -> None:
+    assert ModelQuery().matches(create_decision_model()) is False
+    assert ModelQuery.from_requirements(ModelRequirements()).matches(create_decision_model()) is (
+        False
+    )
+    assert (
+        ModelQuery(required_input_modalities=frozenset({ModelModality.TEXT})).matches(
+            create_decision_model()
+        )
+        is False
+    )
+
+
+def test_a_query_for_decisions_finds_decision_models_and_nothing_else() -> None:
+    query = ModelQuery.from_requirements(
+        ModelRequirements(required_output_modalities=frozenset({ModelModality.DECISION}))
+    )
+
+    assert query.asks_for_decisions is True
+    assert query.matches(create_decision_model()) is True
+    assert query.matches(create_model()) is False
+    assert ModelQuery().asks_for_decisions is False

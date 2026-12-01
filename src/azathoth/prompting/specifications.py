@@ -5,17 +5,46 @@ from typing import Any, Final, Self, TypeAlias
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Field,
     SerializerFunctionWrapHandler,
     model_serializer,
     model_validator,
 )
 
 from azathoth.prompting.citations import CitationPolicy
-from azathoth.prompting.model_selection import ModelSelection
+from azathoth.prompting.model_selection import ModelSelection, PortfolioModelSelection
 from azathoth.prompting.models import PromptTemplate
 from azathoth.prompting.output_format import PromptOutputFormat
-from azathoth.providers import Prompt
+from azathoth.providers import DecisionQuestion, ModelModality, Prompt
 from azathoth.strategies import StrategyMetadata
+
+
+def _asks_for_decisions(
+    selection: ModelSelection,
+) -> bool:
+    """Return whether a portfolio selection requires a decision model (ADR 0150)."""
+
+    return (
+        isinstance(selection, PortfolioModelSelection)
+        and ModelModality.DECISION in selection.requirements.required_output_modalities
+    )
+
+
+def _refuse_decision_models(
+    name: str,
+    selection: ModelSelection,
+) -> None:
+    """Refuse a prompt strategy that asks for a decision model, which completes no prompts.
+
+    Raises:
+        ValueError: The selection requires decision output.
+    """
+
+    if _asks_for_decisions(selection):
+        raise ValueError(
+            f"Prompt strategy {name!r} requires decision output, which only a decision step "
+            "takes; a decision model completes no prompts."
+        )
 
 
 def _without_text_output_format(
@@ -63,6 +92,20 @@ class PromptStrategySpec(BaseModel):
                 "content reaches a prompt only through a template variable bound to a "
                 "content handle."
             )
+
+        return self
+
+    @model_validator(mode="after")
+    def refuse_decision_models(
+        self,
+    ) -> Self:
+        """Refuse a requirement of decision output (ADR 0150).
+
+        Raises:
+            ValueError: The model selection requires decision output.
+        """
+
+        _refuse_decision_models(self.metadata.name, self.model_selection)
 
         return self
 
@@ -123,6 +166,20 @@ class ContextPromptStrategySpec(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def refuse_decision_models(
+        self,
+    ) -> Self:
+        """Refuse a requirement of decision output (ADR 0150).
+
+        Raises:
+            ValueError: The model selection requires decision output.
+        """
+
+        _refuse_decision_models(self.metadata.name, self.model_selection)
+
+        return self
+
     @model_serializer(mode="wrap")
     def serialize_without_text_output_format(
         self,
@@ -138,7 +195,67 @@ class ContextPromptStrategySpec(BaseModel):
         return serialized
 
 
-PromptSpecification: TypeAlias = PromptStrategySpec | ContextPromptStrategySpec
+class ContextDecisionStrategySpec(BaseModel):
+    """Describe a decision step without binding it to a decision model (ADR 0150).
+
+    Its template renders the input, from context, as a prompt step's does,
+    and its questions are asked of that input. Its output is the answers, one
+    JSON object keyed by question name. A selection from the portfolio must
+    require decision output, so the step is only ever given a decision model.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    metadata: StrategyMetadata
+    template: PromptTemplate
+    questions: tuple[DecisionQuestion, ...] = Field(min_length=1)
+    model_selection: ModelSelection
+
+    @model_validator(mode="after")
+    def validate_questions(
+        self,
+    ) -> Self:
+        """Require a name of its own for each question, since answers are keyed by name.
+
+        Raises:
+            ValueError: A name is used twice.
+        """
+
+        names = [question.name for question in self.questions]
+
+        if len(set(names)) != len(names):
+            raise ValueError(
+                f"Decision strategy {self.metadata.name!r} must give each question a name "
+                "of its own."
+            )
+
+        return self
+
+    @model_validator(mode="after")
+    def require_decision_models(
+        self,
+    ) -> Self:
+        """Require decision output of a selection from the portfolio.
+
+        Raises:
+            ValueError: The step selects from the portfolio without requiring
+                decision output.
+        """
+
+        if isinstance(self.model_selection, PortfolioModelSelection) and not _asks_for_decisions(
+            self.model_selection
+        ):
+            raise ValueError(
+                f"Decision strategy {self.metadata.name!r} must require decision output of "
+                "the model it selects."
+            )
+
+        return self
+
+
+PromptSpecification: TypeAlias = (
+    PromptStrategySpec | ContextPromptStrategySpec | ContextDecisionStrategySpec
+)
 """Any prompt-backed step specification, for annotations.
 
 Keep it in step with `PROMPT_SPECIFICATIONS`; a test holds them equal.
@@ -147,6 +264,7 @@ Keep it in step with `PROMPT_SPECIFICATIONS`; a test holds them equal.
 PROMPT_SPECIFICATIONS: Final = (
     PromptStrategySpec,
     ContextPromptStrategySpec,
+    ContextDecisionStrategySpec,
 )
 """Every prompt-backed step specification kind, for `isinstance` checks.
 
@@ -154,4 +272,15 @@ Ask "is this step prompt-backed?" with
 `isinstance(specification, PROMPT_SPECIFICATIONS)`, never with a hand-written
 tuple, so a new prompt kind cannot be missed. mypy narrows both branches of
 the check.
+"""
+
+TEMPLATED_SPECIFICATIONS: Final = (
+    ContextPromptStrategySpec,
+    ContextDecisionStrategySpec,
+)
+"""The prompt-backed kinds whose input is rendered from context by a template.
+
+Ask "does this step render a template?" with
+`isinstance(specification, TEMPLATED_SPECIFICATIONS)`; a test holds it to
+the kinds that have one.
 """

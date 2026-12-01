@@ -187,12 +187,37 @@ def test_the_catalog_is_read_with_the_key() -> None:
     assert request.headers["Authorization"] == "Bearer test-gateway-key"
 
 
-def test_only_language_models_are_listed() -> None:
+def test_language_and_decision_models_are_listed_and_embedding_models_are_not() -> None:
     assert sorted(listed()) == [
         "anthropic/claude-sonnet-5",
         "example/router",
         "google/gemini-3.1-pro-preview",
+        "typesafe-ai/jev",
     ]
+
+
+def test_a_decision_model_takes_text_gives_decisions_and_is_priced_by_its_input() -> None:
+    jev = listed()["typesafe-ai/jev"]
+
+    assert jev.identifier == "ai-gateway/typesafe-ai/jev"
+    assert jev.display_name == "Jev"
+    assert jev.input_modalities == {ModelModality.TEXT}
+    assert jev.output_modalities == {ModelModality.DECISION}
+    assert jev.capabilities == frozenset()
+    assert jev.context_window_tokens == 32000
+    assert jev.maximum_output_tokens is None
+    assert jev.pricing is not None
+    assert jev.pricing.input_usd_per_million_tokens == pytest.approx(0.04)
+    assert jev.pricing.output_usd_per_million_tokens == 0.0
+
+
+def test_a_language_model_priced_for_its_input_alone_is_unpriced() -> None:
+    half = {**SONNET, "id": "example/half-priced", "pricing": {"input": "0.000001"}}
+
+    assert (
+        listed(catalog=httpx.Response(200, json={"data": [half]}))["example/half-priced"].pricing
+        is None
+    )
 
 
 def test_a_model_is_described_as_the_gateway_describes_it() -> None:
@@ -242,7 +267,10 @@ def test_one_model_is_found_by_its_identifier() -> None:
 
     assert found is not None
     assert found.display_name == "Claude Sonnet 5"
-    assert asyncio.run(directory.model("typesafe-ai/jev")) is None
+    jev = asyncio.run(directory.model("typesafe-ai/jev"))
+
+    assert jev is not None
+    assert jev.output_modalities == {ModelModality.DECISION}
     assert asyncio.run(directory.model("nobody/nothing")) is None
 
 
@@ -282,6 +310,14 @@ def catalog_of(
             other,
         )
     )
+
+
+def test_the_registry_builds_a_decision_model_not_a_language_model_for_jev() -> None:
+    registry = AIGatewayModelRegistryLoader(CONFIGURATION).load_registry(catalog_of(SONNET, JEV))
+
+    assert registry.identifiers == ("ai-gateway/anthropic/claude-sonnet-5",)
+    assert registry.get("ai-gateway/typesafe-ai/jev") is None
+    assert registry.decision_identifiers == ("ai-gateway/typesafe-ai/jev",)
 
 
 def test_the_registry_runs_only_the_gateways_models() -> None:

@@ -1245,8 +1245,9 @@ The prompting package does not need its own execution orchestration framework.
 # Prompt Specification Kinds
 
 A workflow step is prompt-backed when its specification is a
-`PromptStrategySpec` (fixed prompt) or a `ContextPromptStrategySpec`
-(context-rendered prompt). Both kinds are defined once:
+`PromptStrategySpec` (fixed prompt), a `ContextPromptStrategySpec`
+(context-rendered prompt) or a `ContextDecisionStrategySpec` (a decision,
+ADR 0150). Every kind is defined once:
 
 ```python
 from azathoth.prompting import (
@@ -1263,8 +1264,46 @@ if isinstance(step.specification, PROMPT_SPECIFICATIONS):
 them equal, and holds every non-tool step kind in the tuple, so a new prompt
 kind cannot be added to workflow steps without being registered here.
 
-Code that must treat the two kinds differently checks one class and asserts
-the other in its `else` branch.
+`TEMPLATED_SPECIFICATIONS` names the kinds rendered from a template, the
+context prompt and the decision. Code that handles any prompt-backed step
+asks `azathoth.prompting.kinds` rather than telling the kinds apart itself:
+
+- `generate_specification_candidates` returns a step's candidates, one per
+  model it may run on;
+- `runs_model` says whether the registry runs a model of the kind the step
+  needs;
+- `shows_run_data` says whether the step shows a model its run's data, so
+  its run's sensitivity label decides its model (ADR 0123);
+- `bound_model` returns the model a step's strategy is bound to, refusing a
+  strategy of another kind;
+- `strategy_model` returns the model any prompt-backed strategy runs on.
+
+Code that must treat one kind differently checks that one class.
+
+## Decision Steps
+
+A `ContextDecisionStrategySpec` asks a decision model typed questions about
+its input (ADR 0150). Its template renders the input from context as a
+context prompt's does, its questions are `predicate`, `choice` and `score`
+questions, and its model selection, from the portfolio, must require
+`decision` output; a prompt step's may not.
+
+`generate_context_decision_candidates` returns one `ContextDecisionStrategy`
+per decision model the step may use, through the registry's
+`get_decision`, with the models that may receive a restricted run first.
+The strategy:
+
+- refuses a restricted run's input to a model that may not receive it,
+  before anything is sent;
+- refuses an input that shows content, since a decision step asks about
+  text alone;
+- asks every question in one request, and checks the answers came from
+  its bound model;
+- returns the answers as one JSON object keyed by question name, a refused
+  question answered `refused: true` with its type's other fields null.
+
+Its metrics are the decision's tokens, latency and cost, billed or
+estimated, as a prompt's are.
 
 # Prompting and Workflows
 

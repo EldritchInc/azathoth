@@ -5,8 +5,9 @@ This test keeps the source from listing the prompt kinds by hand, in an
 `isinstance` tuple or in a union annotation, so a new prompt kind only has to
 be added in `azathoth/prompting/specifications.py`.
 
-Checking a single prompt class stays allowed: that is how code tells the two
-kinds apart.
+Checking a single prompt class stays allowed: that is how code tells the
+kinds apart. So does checking `TEMPLATED_SPECIFICATIONS`, the kinds rendered
+from a template, also defined there.
 """
 
 import ast
@@ -22,6 +23,7 @@ PROMPT_KINDS = frozenset(
     {
         "PromptStrategySpec",
         "ContextPromptStrategySpec",
+        "ContextDecisionStrategySpec",
     }
 )
 
@@ -65,15 +67,15 @@ def _is_hand_written_isinstance(node: ast.Call) -> bool:
 
 
 def _is_hand_written_union(node: ast.expr) -> bool:
-    """Return whether a node spells out a union of both prompt kinds."""
+    """Return whether a node spells out a union of two or more prompt kinds."""
 
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
-        return PROMPT_KINDS.issubset(_names(_union_members(node)))
+        return len(_names(_union_members(node)) & PROMPT_KINDS) >= 2
 
     if isinstance(node, ast.Subscript) and _name(node.value) == "Union":
         members = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
 
-        return PROMPT_KINDS.issubset(_names(members))
+        return len(_names(members) & PROMPT_KINDS) >= 2
 
     return False
 
@@ -110,13 +112,31 @@ def test_source_has_no_hand_written_prompt_kind_checks() -> None:
     )
 
 
-def test_definition_lists_both_prompt_kinds() -> None:
-    source = DEFINITION.read_text(encoding="utf-8")
+def _assigned(
+    source: str,
+    name: str,
+) -> ast.expr:
+    """Return the value assigned to a name at the top of a module."""
 
-    assert "PROMPT_SPECIFICATIONS: Final = (" in source
-    assert "PromptSpecification: TypeAlias = PromptStrategySpec | ContextPromptStrategySpec" in (
-        source
-    )
+    for node in ast.parse(source).body:
+        if (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == name
+            and node.value is not None
+        ):
+            return node.value
+
+    raise AssertionError(f"{name} is not assigned in {DEFINITION.name}.")
+
+
+def test_definition_lists_every_prompt_kind() -> None:
+    source = DEFINITION.read_text(encoding="utf-8")
+    listed = _assigned(source, "PROMPT_SPECIFICATIONS")
+
+    assert isinstance(listed, ast.Tuple)
+    assert _names(listed.elts) == PROMPT_KINDS
+    assert _names(_union_members(_assigned(source, "PromptSpecification"))) == PROMPT_KINDS
 
 
 def test_flags_a_hand_written_isinstance_tuple() -> None:
@@ -160,6 +180,18 @@ def test_flags_a_union_annotation_of_both_prompt_kinds() -> None:
     )
 
     assert hand_written_prompt_checks(source) == [2, 3]
+
+
+def test_flags_a_union_naming_the_decision_kind_with_another() -> None:
+    source = "spec: ContextPromptStrategySpec | ContextDecisionStrategySpec\n"
+
+    assert hand_written_prompt_checks(source) == [1]
+
+
+def test_allows_the_templated_kinds_by_their_shared_name() -> None:
+    source = "isinstance(spec, TEMPLATED_SPECIFICATIONS)\n"
+
+    assert hand_written_prompt_checks(source) == []
 
 
 def test_flags_a_typing_union_of_both_prompt_kinds() -> None:

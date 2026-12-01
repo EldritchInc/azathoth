@@ -13,8 +13,9 @@ plugs into Azathoth the same way; prompt tokens read from or written to a
 provider's cache are priced at their own rates; the Vercel AI Gateway is a
 provider, and so are models on your own hardware, servers you declare in
 one document and Ollama, free at the margin unless you price them; a
-document prices the models a provider does not; and Anthropic is reached
-directly.
+document prices the models a provider does not; Anthropic and five more
+providers are reached directly; and a decision step asks a decision model,
+such as Jev, typed questions answered with probabilities.
 
 ### Providers
 
@@ -139,6 +140,45 @@ directly.
   per million. They run through NanoGPT's chat completions.
   [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+
+### Decision Steps
+
+- A decision model answers typed questions about one input rather than
+  completing a prompt: a predicate with the probability that it holds, a
+  choice with the value chosen and each value's probability, a score on an
+  ordered scale with each level's probability. Its output modality is
+  `decision`, so a step asking for a language model never gets one, and
+  one asking for decisions gets nothing else. The AI Gateway lists its
+  decision models, such as `ai-gateway/typesafe-ai/jev`, as text in and
+  decisions out, priced by their input
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision model the AI Gateway serves answers at `POST /v1/decisions`:
+  the input as text, or text and a JSON object, and every question in one
+  request. Answers that do not answer the questions asked, in order, are
+  refused, and a refused question is kept as a refusal. A decision's cost
+  is the Gateway's bill, or the model's catalog price without one; a
+  refused request names its status and the Gateway's error
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision step asks a decision model typed questions about its input,
+  rendered from context by a template as a prompt step's is. Its output is
+  one JSON object keyed by question name, so later steps bind
+  `["queue", "choice"]` or `["damaged", "probability"]`. A refused
+  question is answered `refused: true`, its other fields null, so its
+  bindings still resolve. Its model selection must require
+  decision output, and a prompt step's may not; a decision step whose input
+  shows content is refused before anything is sent
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- A decision step is generated, run, benchmarked, optimized and promoted
+  as a prompt step is, among decision models only: the optimizer
+  substitutes a cheaper decision model, a promoted step is pinned to the
+  decision model it ran on, and production falls back only to an approved
+  decision model. The service API's step readiness names its kind
+  `decision`, and `workflow show` its type
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
+- `examples/workflows/decision-triage.json` triages a support ticket with
+  three questions. [Deciding With Decision Models](https://github.com/EldritchInc/azathoth/blob/main/docs/decisions.md)
+  is the guide
+  ([ADR 0150](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0150-decision-steps.md)).
 
 ### Stopping a Command
 

@@ -6,11 +6,8 @@ from uuid import UUID
 
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
-    ContextPromptStrategySpec,
     PromptSpecification,
-    PromptStrategySpec,
-    generate_context_prompt_candidates,
-    generate_prompt_candidates,
+    generate_specification_candidates,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -168,21 +165,11 @@ def _generated_strategies(
     registry: LanguageModelRegistry,
     portfolio: ModelPortfolio,
 ) -> Sequence[Strategy]:
-    """Return every executable strategy the prompt step can currently use."""
+    """Return every executable strategy the prompt-backed step can currently use."""
 
-    if isinstance(specification, PromptStrategySpec):
-        return generate_prompt_candidates(
-            specification=specification,
-            catalog=catalog,
-            registry=registry,
-            portfolio=portfolio,
-        )
-
-    assert isinstance(specification, ContextPromptStrategySpec)
-
-    return generate_context_prompt_candidates(
-        specification=specification,
-        catalog=catalog,
-        registry=registry,
+    return generate_specification_candidates(
+        specification,
+        catalog,
+        registry,
         portfolio=portfolio,
     )

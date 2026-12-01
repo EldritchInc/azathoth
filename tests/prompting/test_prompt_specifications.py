@@ -6,6 +6,8 @@ from uuid import UUID
 import azathoth.prompting
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
+    TEMPLATED_SPECIFICATIONS,
+    ContextDecisionStrategySpec,
     ContextPromptStrategySpec,
     PortfolioModelSelection,
     PromptSpecification,
@@ -59,10 +61,11 @@ def create_context_prompt_specification() -> ContextPromptStrategySpec:
     )
 
 
-def test_prompt_specifications_lists_both_prompt_kinds() -> None:
+def test_prompt_specifications_lists_every_prompt_kind() -> None:
     assert (
         PromptStrategySpec,
         ContextPromptStrategySpec,
+        ContextDecisionStrategySpec,
     ) == PROMPT_SPECIFICATIONS
 
 
@@ -122,3 +125,9 @@ def test_prompt_specifications_narrow_for_shared_attributes() -> None:
 def test_prompting_package_exports_the_definitions() -> None:
     assert "PROMPT_SPECIFICATIONS" in azathoth.prompting.__all__
     assert "PromptSpecification" in azathoth.prompting.__all__
+
+
+def test_the_templated_kinds_are_the_prompt_kinds_with_a_template() -> None:
+    assert set(TEMPLATED_SPECIFICATIONS) == {
+        kind for kind in PROMPT_SPECIFICATIONS if "template" in kind.model_fields
+    }

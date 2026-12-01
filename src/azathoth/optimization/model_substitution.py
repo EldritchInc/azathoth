@@ -4,14 +4,12 @@ from dataclasses import replace
 
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
-    ContextPromptStrategy,
-    ContextPromptStrategySpec,
     PortfolioModelSelection,
     PromptSpecification,
-    PromptStrategy,
-    PromptStrategySpec,
-    generate_context_prompt_candidates,
-    generate_prompt_candidates,
+    bound_model,
+    generate_specification_candidates,
+    runs_model,
+    shows_run_data,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -41,11 +39,12 @@ def generate_model_substitutions(
 ) -> tuple[WorkflowCandidate, ...]:
     """Generate one-step substitutions using strictly cheaper eligible models.
 
-    Both fixed-prompt and context-prompt steps whose selection is a portfolio
-    selection are substituted, one step at a time, in workflow step order.
-    A substitute keeps its portfolio entry's declared data policy, and a
-    context prompt step of runs labelled `sensitivity` is substituted only
-    by models that may receive input so labelled (ADR 0123).
+    Every prompt-backed step whose selection is a portfolio selection is
+    substituted, one step at a time, in workflow step order; a decision step
+    only by decision models (ADR 0150). A substitute keeps its portfolio
+    entry's declared data policy, and a step rendered from context, of runs
+    labelled `sensitivity`, is substituted only by models that may receive
+    input so labelled (ADR 0123).
     """
 
     if specification.metadata.id != candidate.metadata.id:
@@ -74,23 +73,7 @@ def generate_model_substitutions(
 
         candidate_step = candidate_steps[workflow_step.id]
 
-        strategy = candidate_step.strategy
-
-        if isinstance(prompt_specification, PromptStrategySpec):
-            if not isinstance(strategy, PromptStrategy):
-                raise ValueError("Prompt-backed workflow steps must use PromptStrategy candidates.")
-        else:
-            assert isinstance(prompt_specification, ContextPromptStrategySpec)
-
-            if not isinstance(strategy, ContextPromptStrategy):
-                raise ValueError(
-                    "Context-prompt workflow steps must use ContextPromptStrategy candidates."
-                )
-
-        model_binding = strategy.model_binding
-
-        if model_binding is None:
-            raise ValueError("Prompt-backed workflow candidates must retain model bindings.")
+        model_binding = bound_model(prompt_specification, candidate_step.strategy)
 
         current_model = catalog.get(model_binding.identifier)
 
@@ -112,7 +95,7 @@ def generate_model_substitutions(
             if target_model.identifier == current_model.identifier:
                 continue
 
-            if registry.get(target_model.identifier) is None:
+            if not runs_model(prompt_specification, registry, target_model.identifier):
                 continue
 
             if not _is_strictly_cheaper(
@@ -125,7 +108,7 @@ def generate_model_substitutions(
 
             assert entry is not None
 
-            if isinstance(prompt_specification, ContextPromptStrategySpec) and not may_receive(
+            if shows_run_data(prompt_specification) and not may_receive(
                 entry.data_policy,
                 sensitivity,
             ):
@@ -163,24 +146,12 @@ def _replace_prompt_step_model(
     catalog = ModelCatalog(models=(target_model,))
     portfolio = ModelPortfolio(entries=(entry,))
 
-    generated: tuple[PromptStrategy, ...] | tuple[ContextPromptStrategy, ...]
-
-    if isinstance(specification, PromptStrategySpec):
-        generated = generate_prompt_candidates(
-            specification=specification,
-            catalog=catalog,
-            registry=registry,
-            portfolio=portfolio,
-        )
-    else:
-        assert isinstance(specification, ContextPromptStrategySpec)
-
-        generated = generate_context_prompt_candidates(
-            specification=specification,
-            catalog=catalog,
-            registry=registry,
-            portfolio=portfolio,
-        )
+    generated = generate_specification_candidates(
+        specification,
+        catalog,
+        registry,
+        portfolio=portfolio,
+    )
 
     if len(generated) != 1:
         raise RuntimeError(

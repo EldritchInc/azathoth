@@ -10,10 +10,7 @@ from azathoth.optimization import (
     WorkflowOptimizationSession,
     resolve_workflow_experiment_winner,
 )
-from azathoth.prompting import (
-    ContextPromptStrategy,
-    PromptStrategy,
-)
+from azathoth.prompting import strategy_model
 from azathoth.strategies import Strategy
 from azathoth.workflows import (
     WorkflowCandidate,
@@ -214,19 +211,7 @@ def _model_identifier(
 ) -> str | None:
     """Return an executable strategy's explicit model binding."""
 
-    if isinstance(
-        strategy,
-        (
-            PromptStrategy,
-            ContextPromptStrategy,
-        ),
-    ):
-        binding = strategy.model_binding
-
-        if binding is not None:
-            return binding.identifier
-
-    return None
+    return strategy_model(strategy)
 
 
 def _append_scorecard(
