@@ -67,6 +67,7 @@ from azathoth.providers.integration import (
     AIGatewayIntegration,
     BedrockIntegration,
     LocalIntegration,
+    OllamaIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
     provider_environment,
@@ -115,6 +116,17 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+)
+from azathoth.providers.ollama import (
+    DEFAULT_OLLAMA_URL,
+    FREE_AT_THE_MARGIN,
+    OLLAMA_ENABLED_VARIABLE,
+    OLLAMA_HOST_VARIABLE,
+    OLLAMA_PROVIDER,
+    OllamaModelDirectory,
+    OllamaModelRegistryLoader,
+    ollama_base_url,
+    ollama_enabled,
 )
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -193,6 +205,16 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "DEFAULT_OLLAMA_URL",
+    "FREE_AT_THE_MARGIN",
+    "OLLAMA_ENABLED_VARIABLE",
+    "OLLAMA_HOST_VARIABLE",
+    "OLLAMA_PROVIDER",
+    "OllamaIntegration",
+    "OllamaModelDirectory",
+    "OllamaModelRegistryLoader",
+    "ollama_base_url",
+    "ollama_enabled",
     "DISCOVERY_TIMEOUT_SECONDS",
     "LocalIntegration",
     "LocalModelDirectory",

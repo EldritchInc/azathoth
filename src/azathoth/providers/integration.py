@@ -55,6 +55,15 @@ from azathoth.providers.local_servers import (
     local_key_variables,
     local_models_path,
 )
+from azathoth.providers.ollama import (
+    OLLAMA_ENABLED_VARIABLE,
+    OLLAMA_HOST_VARIABLE,
+    OLLAMA_PROVIDER,
+    OllamaModelDirectory,
+    OllamaModelRegistryLoader,
+    ollama_base_url,
+    ollama_enabled,
+)
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.openrouter_directory import OpenRouterModelDirectory
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
@@ -396,6 +405,73 @@ class LocalIntegration:
         return load_local_models(path)
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class OllamaIntegration:
+    """Ollama, on when `AZATHOTH_OLLAMA` turns it on (ADR 0145).
+
+    Its models are free at the margin unless the local models document, when
+    `AZATHOTH_LOCAL_MODELS` names one, prices them.
+    """
+
+    name: str = OLLAMA_PROVIDER
+    variables: tuple[str, ...] = (OLLAMA_ENABLED_VARIABLE, OLLAMA_HOST_VARIABLE)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether `AZATHOTH_OLLAMA` turns Ollama on."""
+
+        return ollama_enabled(environment)
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists Ollama's models, priced.
+
+        Raises:
+            LocalModelsConfigurationError: A local models document is named
+                and cannot be used.
+            ValueError: The environment does not turn Ollama on.
+        """
+
+        self._require_on(environment)
+        path = local_models_path(environment)
+
+        return OllamaModelDirectory(
+            ollama_base_url(environment),
+            prices=load_local_models(path) if path is not None else None,
+        )
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Ollama model in the catalog.
+
+        Raises:
+            ValueError: The environment does not turn Ollama on.
+        """
+
+        self._require_on(environment)
+
+        return OllamaModelRegistryLoader(ollama_base_url(environment)).load_registry(catalog)
+
+    def _require_on(
+        self,
+        environment: Mapping[str, str],
+    ) -> None:
+        """Refuse when Ollama is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{OLLAMA_ENABLED_VARIABLE} is not set, so Ollama is off.")
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -411,6 +487,7 @@ def provider_integrations(
         BedrockIntegration(driver=bedrock_driver),
         AIGatewayIntegration(),
         LocalIntegration(),
+        OllamaIntegration(),
     )
 
 
@@ -469,6 +546,7 @@ __all__ = [
     "AIGatewayIntegration",
     "BedrockIntegration",
     "LocalIntegration",
+    "OllamaIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
     "provider_environment",

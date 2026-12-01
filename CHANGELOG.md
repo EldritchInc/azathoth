@@ -56,6 +56,13 @@ own rate, and the Vercel AI Gateway is a provider.
   command.
   [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md)
   is the guide ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
+- Ollama is a provider, on when `AZATHOTH_OLLAMA` turns it on, and found
+  where `OLLAMA_HOST` says. Its models that complete prompts are listed as
+  `ollama/<model:tag>`, with the context length and capabilities Ollama
+  shows, and run through its OpenAI-shaped completions. They are free at
+  the margin unless the local models document's `ollama` section prices
+  them. Ollama that cannot be reached lists nothing and says so
+  ([ADR 0145](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0145-models-on-your-own-hardware.md)).
 
 ## 1.6.0
 

@@ -1,9 +1,10 @@
 # Running Models on Your Own Hardware
 
 Azathoth can run models on servers you run yourself: vLLM or llama.cpp's
-server on a GPU machine, LM Studio on a laptop, or anything else that serves
-an OpenAI-shaped API. You declare each server, and what each of its models
-costs, in a local models document. A model you declare as free costs
+server on a GPU machine, LM Studio on a laptop, Ollama, or anything else
+that serves an OpenAI-shaped API. You declare each server, and what each of
+its models costs, in a local models document; Ollama needs only to be
+turned on. A model you declare as free costs
 nothing more per call, so the optimizer chooses it whenever it passes your
 benchmark.
 
@@ -134,6 +135,47 @@ says so on its error output, then carries on with every other provider:
 
 ```text
 Local server 'studio' at http://localhost:1234/v1 could not be reached; its models are not available.
+```
+
+## Ollama
+
+Ollama says which models it has and what each can do, so it needs no
+document. Turn it on with `AZATHOTH_OLLAMA`:
+
+```bash
+export AZATHOTH_OLLAMA=1
+azathoth model list | grep '^ollama/'
+```
+
+```powershell
+$env:AZATHOTH_OLLAMA = "1"
+azathoth model list | Select-String -Pattern '^ollama/'
+```
+
+Azathoth finds Ollama where Ollama's own `OLLAMA_HOST` says, and at
+`http://localhost:11434` otherwise. Its models are named
+`ollama/<model:tag>`, such as `ollama/llama3.3:70b`. Only models that
+complete prompts are listed; embedding models are not. A model Ollama says
+has vision takes images, and one with tools has tool use.
+
+Ollama's models are free at the margin. To count something per token, price
+them by name and tag in the `ollama` section of the local models document,
+and name the document with `AZATHOTH_LOCAL_MODELS`:
+
+```json
+{
+  "version": 1,
+  "ollama": {
+    "llama3.3:70b": {"input_usd_per_million_tokens": 0.02, "output_usd_per_million_tokens": 0.02}
+  }
+}
+```
+
+A model the section does not name stays free. Ollama that is not running
+lists nothing, and says so, as a local server does:
+
+```text
+Ollama at http://localhost:11434 could not be reached; its models are not available.
 ```
 
 ## Troubleshooting
