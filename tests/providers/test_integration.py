@@ -23,6 +23,7 @@ from azathoth.providers import (
     ProviderSetupError,
     provider_environment,
     provider_integrations,
+    provider_secrets,
 )
 from tests.providers.fake_bedrock import FakeBedrockClient
 
@@ -75,10 +76,11 @@ def no_boto3() -> NoReturn:
 #
 
 
-def test_the_integrations_are_openrouter_then_bedrock() -> None:
+def test_the_integrations_are_openrouter_then_bedrock_then_the_ai_gateway() -> None:
     assert tuple(integration.name for integration in provider_integrations()) == (
         "openrouter",
         "bedrock",
+        "ai-gateway",
     )
 
 
@@ -229,6 +231,35 @@ def test_the_environment_holds_the_key_and_the_variables_given() -> None:
         "AWS_REGION": "us-east-1",
         OPENROUTER_API_KEY_VARIABLE: "sk-or-example",
     }
+
+
+def test_the_environment_holds_the_secrets_given() -> None:
+    environment = provider_environment(
+        None,
+        secrets=(("AI_GATEWAY_API_KEY", SecretStr("gw-key")),),
+    )
+
+    assert environment == {"AI_GATEWAY_API_KEY": "gw-key"}
+
+
+def test_the_secrets_kept_are_the_set_variables_of_providers_without_fields_of_their_own() -> None:
+    secrets = provider_secrets(
+        {
+            "AI_GATEWAY_API_KEY": "gw-key",
+            OPENROUTER_API_KEY_VARIABLE: "sk-or-example",
+            "AZATHOTH_BEDROCK": "1",
+            "UNRELATED": "ignored",
+        }
+    )
+
+    assert [(name, value.get_secret_value()) for name, value in secrets] == [
+        ("AI_GATEWAY_API_KEY", "gw-key")
+    ]
+    assert "gw-key" not in repr(secrets)
+
+
+def test_an_empty_secret_is_not_kept() -> None:
+    assert provider_secrets({"AI_GATEWAY_API_KEY": ""}) == ()
 
 
 def test_the_environment_without_a_key_leaves_openrouter_off() -> None:

@@ -25,6 +25,7 @@ from azathoth.providers import (
     boto3_driver,
     provider_environment,
     provider_integrations,
+    provider_secrets,
 )
 
 
@@ -32,8 +33,10 @@ class ProviderSettings(BaseModel):
     """The providers an instance may ask for models, and how to reach them.
 
     OpenRouter is on when it has a key. Bedrock is on when its environment
-    turns it on, as `AZATHOTH_BEDROCK` does for the command line. With
-    neither, an instance serves no models.
+    turns it on, as `AZATHOTH_BEDROCK` does for the command line. Every
+    other provider's variables, such as the AI Gateway's key, are kept in
+    `provider_secrets`, never printed (ADR 0144). With none on, an instance
+    serves no models.
     """
 
     model_config = ConfigDict(
@@ -44,6 +47,8 @@ class ProviderSettings(BaseModel):
     openrouter_api_key: SecretStr | None = None
 
     bedrock_environment: tuple[tuple[str, str], ...] = ()
+
+    provider_secrets: tuple[tuple[str, SecretStr], ...] = ()
 
     @classmethod
     def from_environment(
@@ -67,6 +72,7 @@ class ProviderSettings(BaseModel):
                 if bedrock_enabled(values)
                 else ()
             ),
+            provider_secrets=provider_secrets(values),
         )
 
     def provider_environment(
@@ -74,7 +80,11 @@ class ProviderSettings(BaseModel):
     ) -> dict[str, str]:
         """Return the variables the settings hold, as the integrations read them (ADR 0143)."""
 
-        return provider_environment(self.openrouter_api_key, self.bedrock_environment)
+        return provider_environment(
+            self.openrouter_api_key,
+            self.bedrock_environment,
+            secrets=self.provider_secrets,
+        )
 
 
 def model_directories(

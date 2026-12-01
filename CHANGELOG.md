@@ -9,7 +9,8 @@ release dates are on the
 ## Unreleased
 
 Azathoth 1.7 widens the models a workflow can use. So far, every provider
-plugs into Azathoth the same way, and nothing a provider does changes yet.
+plugs into Azathoth the same way, cached prompt tokens are priced at their
+own rate, and the Vercel AI Gateway is a provider.
 
 ### Providers
 
@@ -26,7 +27,15 @@ plugs into Azathoth the same way, and nothing a provider does changes yet.
   its prompt tokens were read that way. A cost Azathoth estimates charges
   those tokens at the cached rate, or at the full input rate when the price
   has none. OpenRouter's replies now say how many tokens it read from
-  cache. A price or a reply without them is recorded as before.
+  cache. A price or a reply without them is recorded as before
+  ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
+- The Vercel AI Gateway is a provider, on when `AI_GATEWAY_API_KEY` holds
+  a key. Its language models are discovered from its catalog as
+  `ai-gateway/<creator>/<model>`, priced per million tokens with their
+  cached rate, and run through its OpenAI-shaped completions; a model that
+  reads PDFs is sent them. The key, like every provider's added since, is
+  kept as a secret beside the settings OpenRouter and Bedrock have
+  ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
 
 ## 1.6.0
 

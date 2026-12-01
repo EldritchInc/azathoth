@@ -116,6 +116,22 @@ def test_the_settings_give_the_integrations_their_variables() -> None:
     }
 
 
+def test_the_gateways_key_is_kept_as_a_secret_and_given_to_its_integration() -> None:
+    settings = api.ProviderSettings.from_environment(
+        {"AI_GATEWAY_API_KEY": "gw-key", "UNRELATED": "ignored"}
+    )
+
+    assert "gw-key" not in repr(settings)
+    assert settings.provider_environment() == {"AI_GATEWAY_API_KEY": "gw-key"}
+    assert tuple(directory.provider for directory in model_directories(settings)) == ("ai-gateway",)
+
+
+def test_settings_without_the_gateways_key_are_the_empty_settings() -> None:
+    assert api.ProviderSettings.from_environment({"AI_GATEWAY_API_KEY": ""}) == (
+        api.ProviderSettings()
+    )
+
+
 def test_any_integrations_setup_error_is_a_configuration_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

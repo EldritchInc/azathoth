@@ -4,7 +4,8 @@ Every provider Azathoth reaches is one `ProviderIntegration`: the variables
 it reads, whether they turn it on, the directory that discovers its models,
 and the registry that runs them. The command line and the service API both
 walk `provider_integrations()`, in its order, so a provider is added in one
-place and every way of reaching models finds it.
+place and every way of reaching models finds it. A provider added since
+OpenRouter and Bedrock keeps its variables as secrets beside them.
 
 An integration reads nothing but the environment it is given, and reaches
 its provider only when its directory or registry is asked for, so listing
@@ -17,6 +18,13 @@ from typing import Final, Protocol
 
 from pydantic import SecretStr
 
+from azathoth.providers.ai_gateway import (
+    AI_GATEWAY_API_KEY_VARIABLE,
+    AI_GATEWAY_PROVIDER,
+    AIGatewayModelDirectory,
+    AIGatewayModelRegistryLoader,
+    ai_gateway_configuration,
+)
 from azathoth.providers.bedrock import BedrockModelRegistryLoader
 from azathoth.providers.bedrock_client import (
     AWS_DEFAULT_REGION_VARIABLE,
@@ -35,6 +43,7 @@ from azathoth.providers.bedrock_configuration import (
 )
 from azathoth.providers.bedrock_directory import BedrockModelDirectory
 from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.openrouter_directory import OpenRouterModelDirectory
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
 from azathoth.providers.openrouter_registry import OpenRouterModelRegistryLoader
@@ -54,6 +63,13 @@ BEDROCK_VARIABLES: Final = (
     AWS_DEFAULT_REGION_VARIABLE,
 )
 """The variables that configure Bedrock (ADR 0103); boto3 finds AWS's credentials itself."""
+
+PROVIDERS_WITH_FIELDS: Final = frozenset({OPENROUTER_PROVIDER, BEDROCK_PROVIDER})
+"""The providers whose variables the settings keep in fields of their own.
+
+Every other provider's variables are kept together, each as a secret, so
+none is ever printed; `provider_secrets` collects them.
+"""
 
 
 class ProviderIntegration(Protocol):
@@ -246,6 +262,61 @@ class BedrockIntegration:
         return configuration, driver.client(configuration)
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class AIGatewayIntegration:
+    """The Vercel AI Gateway, on when `AI_GATEWAY_API_KEY` holds a key (ADR 0144)."""
+
+    name: str = AI_GATEWAY_PROVIDER
+    variables: tuple[str, ...] = (AI_GATEWAY_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a Gateway key; an empty one is none."""
+
+        return bool(environment.get(AI_GATEWAY_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists the Gateway's language models.
+
+        Raises:
+            ValueError: The environment holds no Gateway key.
+        """
+
+        return AIGatewayModelDirectory(self._configuration(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each Gateway model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no Gateway key.
+        """
+
+        return AIGatewayModelRegistryLoader(self._configuration(environment)).load_registry(catalog)
+
+    def _configuration(
+        self,
+        environment: Mapping[str, str],
+    ) -> OpenAICompatibleConfiguration:
+        """Return the Gateway's configuration, or refuse when it is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{AI_GATEWAY_API_KEY_VARIABLE} is not set, so the AI Gateway is off.")
+
+        return ai_gateway_configuration(environment[AI_GATEWAY_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -259,16 +330,25 @@ def provider_integrations(
     return (
         OpenRouterIntegration(),
         BedrockIntegration(driver=bedrock_driver),
+        AIGatewayIntegration(),
     )
 
 
 def provider_environment(
     openrouter_api_key: SecretStr | None,
     variables: Iterable[tuple[str, str]] = (),
+    *,
+    secrets: Iterable[tuple[str, SecretStr]] = (),
 ) -> dict[str, str]:
-    """Return the environment the integrations read: the variables given, and OpenRouter's key."""
+    """Return the environment the integrations read.
+
+    It holds the variables given, the secrets given, and OpenRouter's key.
+    """
 
     environment = dict(variables)
+
+    for name, value in secrets:
+        environment[name] = value.get_secret_value()
 
     if openrouter_api_key is not None:
         environment[OPENROUTER_API_KEY_VARIABLE] = openrouter_api_key.get_secret_value()
@@ -276,13 +356,33 @@ def provider_environment(
     return environment
 
 
+def provider_secrets(
+    environment: Mapping[str, str],
+) -> tuple[tuple[str, SecretStr], ...]:
+    """Return the set variables of every provider without fields of its own, as secrets.
+
+    An empty variable is not kept, as an empty key turns no provider on.
+    """
+
+    return tuple(
+        (name, SecretStr(environment[name]))
+        for integration in provider_integrations()
+        if integration.name not in PROVIDERS_WITH_FIELDS
+        for name in integration.variables
+        if environment.get(name)
+    )
+
+
 __all__ = [
     "BEDROCK_VARIABLES",
     "OPENROUTER_API_KEY_VARIABLE",
     "OPENROUTER_PROVIDER",
+    "PROVIDERS_WITH_FIELDS",
+    "AIGatewayIntegration",
     "BedrockIntegration",
     "OpenRouterIntegration",
     "ProviderIntegration",
     "provider_environment",
     "provider_integrations",
+    "provider_secrets",
 ]

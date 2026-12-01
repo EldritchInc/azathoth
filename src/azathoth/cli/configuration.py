@@ -21,6 +21,7 @@ from azathoth.providers import (
     OPENROUTER_API_KEY_VARIABLE,
     bedrock_enabled,
     provider_environment,
+    provider_secrets,
 )
 
 DATABASE_ENVIRONMENT_VARIABLE = DATABASE_VARIABLE
@@ -52,12 +53,17 @@ class CliRuntimeConfiguration:
 
     `content_store` is the S3 location `AZATHOTH_CONTENT_STORE` names, or
     `None` to keep resolved content in the database (ADR 0108).
+
+    `provider_secrets` holds the variables of every provider added since
+    OpenRouter and Bedrock, such as the AI Gateway's key, each a secret
+    that is never printed (ADR 0144).
     """
 
     database: Path | PostgresLocation = DEFAULT_DATABASE
     openrouter_api_key: SecretStr | None = None
     bedrock_environment: tuple[tuple[str, str], ...] = ()
     content_store: S3ContentLocation | None = None
+    provider_secrets: tuple[tuple[str, SecretStr], ...] = ()
 
     @property
     def bedrock_enabled(
@@ -75,7 +81,11 @@ class CliRuntimeConfiguration:
         Every provider is reached through its integration (ADR 0143).
         """
 
-        return provider_environment(self.openrouter_api_key, self.bedrock_environment)
+        return provider_environment(
+            self.openrouter_api_key,
+            self.bedrock_environment,
+            secrets=self.provider_secrets,
+        )
 
     @property
     def location(
@@ -123,4 +133,5 @@ class CliRuntimeConfiguration:
             openrouter_api_key=api_key,
             bedrock_environment=bedrock,
             content_store=content_store_location(values),
+            provider_secrets=provider_secrets(values),
         )

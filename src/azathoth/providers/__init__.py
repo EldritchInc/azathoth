@@ -1,5 +1,13 @@
 """Language model provider abstractions."""
 
+from azathoth.providers.ai_gateway import (
+    AI_GATEWAY_API_KEY_VARIABLE,
+    AI_GATEWAY_BASE_URL,
+    AI_GATEWAY_PROVIDER,
+    AIGatewayModelDirectory,
+    AIGatewayModelRegistryLoader,
+    ai_gateway_configuration,
+)
 from azathoth.providers.bedrock import (
     BEDROCK_IMAGE_FORMATS,
     BEDROCK_MAX_DOCUMENT_BYTES,
@@ -55,11 +63,14 @@ from azathoth.providers.integration import (
     BEDROCK_VARIABLES,
     OPENROUTER_API_KEY_VARIABLE,
     OPENROUTER_PROVIDER,
+    PROVIDERS_WITH_FIELDS,
+    AIGatewayIntegration,
     BedrockIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
     provider_environment,
     provider_integrations,
+    provider_secrets,
 )
 from azathoth.providers.memory_portfolio_repository import (
     InMemoryModelPortfolioRepository,
@@ -163,6 +174,15 @@ from azathoth.providers.sqlite_provider_observation_repository import (
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
 
 __all__ = [
+    "AI_GATEWAY_API_KEY_VARIABLE",
+    "AI_GATEWAY_BASE_URL",
+    "AI_GATEWAY_PROVIDER",
+    "AIGatewayIntegration",
+    "AIGatewayModelDirectory",
+    "AIGatewayModelRegistryLoader",
+    "PROVIDERS_WITH_FIELDS",
+    "ai_gateway_configuration",
+    "provider_secrets",
     "AWS_DEFAULT_REGION_VARIABLE",
     "AWS_REGION_VARIABLE",
     "BEDROCK_IMAGE_FORMATS",
