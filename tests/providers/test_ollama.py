@@ -227,8 +227,16 @@ def test_ollama_is_asked_what_it_has_and_what_each_model_can_do() -> None:
     assert json.loads(seen[1].content) == {"model": "llama3.3:70b"}
 
 
-def test_only_models_that_complete_are_listed() -> None:
-    assert sorted(listed()) == ["gemma4:latest", "llama3.3:70b", "old-model:latest"]
+def test_models_that_complete_and_models_that_embed_are_listed() -> None:
+    models = listed()
+
+    assert sorted(models) == [
+        "gemma4:latest",
+        "llama3.3:70b",
+        "nomic-embed-text:latest",
+        "old-model:latest",
+    ]
+    assert models["nomic-embed-text:latest"].output_modalities == {ModelModality.EMBEDDINGS}
 
 
 def test_a_model_is_described_as_ollama_shows_it() -> None:
@@ -315,7 +323,10 @@ def test_one_model_is_found_by_name_and_tag() -> None:
 
     assert found is not None
     assert found.identifier == "ollama/llama3.3:70b"
-    assert asyncio.run(directory.model("nomic-embed-text:latest")) is None
+    embedding = asyncio.run(directory.model("nomic-embed-text:latest"))
+
+    assert embedding is not None
+    assert embedding.output_modalities == {ModelModality.EMBEDDINGS}
 
 
 def test_the_integration_takes_prices_from_the_local_models_document(

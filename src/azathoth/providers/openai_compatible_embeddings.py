@@ -21,9 +21,10 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 from azathoth.costs import CostBasis
-from azathoth.providers.embeddings import EmbeddingRequest, EmbeddingResponse
+from azathoth.providers.catalog import ModelCatalog
+from azathoth.providers.embeddings import EmbeddingModel, EmbeddingRequest, EmbeddingResponse
 from azathoth.providers.exceptions import ModelExecutionError
-from azathoth.providers.models import ModelPricing
+from azathoth.providers.models import ModelModality, ModelPricing
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.pricing import estimated_cost
 
@@ -280,6 +281,30 @@ class OpenAICompatibleEmbeddingModel:
         return [by_index[index] for index in range(count)]
 
 
+def catalog_embedding_models(
+    catalog: ModelCatalog,
+    *,
+    provider: str,
+    configuration: OpenAICompatibleConfiguration,
+    batch_size: int = DEFAULT_EMBEDDING_BATCH_SIZE,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> dict[str, EmbeddingModel]:
+    """Return an embedding model for every one of a provider's in the catalog, at its price."""
+
+    return {
+        metadata.identifier: OpenAICompatibleEmbeddingModel(
+            configuration,
+            provider=provider,
+            model=metadata.model,
+            pricing=metadata.pricing,
+            batch_size=batch_size,
+            transport=transport,
+        )
+        for metadata in catalog.models_for_provider(provider)
+        if ModelModality.EMBEDDINGS in metadata.output_modalities
+    }
+
+
 def _what_went_wrong(
     response: httpx.Response,
 ) -> str:
@@ -302,4 +327,5 @@ def _what_went_wrong(
 __all__ = [
     "DEFAULT_EMBEDDING_BATCH_SIZE",
     "OpenAICompatibleEmbeddingModel",
+    "catalog_embedding_models",
 ]

@@ -109,11 +109,13 @@ from azathoth.providers.execution import ModelExecutor
 from azathoth.providers.google import (
     GEMINI_API_KEY_VARIABLE,
     GOOGLE_BASE_URL,
+    GOOGLE_EMBEDDING_BATCH_SIZE,
     GOOGLE_OPENAI_BASE_URL,
     GOOGLE_PROVIDER,
     GoogleModelDirectory,
     GoogleModelRegistryLoader,
     google_chats,
+    google_embeds,
 )
 from azathoth.providers.integration import (
     BEDROCK_VARIABLES,
@@ -173,6 +175,7 @@ from azathoth.providers.mistral import (
     MISTRAL_PROVIDER,
     MistralModelDirectory,
     MistralModelRegistryLoader,
+    mistral_embeds,
 )
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
@@ -224,6 +227,7 @@ from azathoth.providers.openai import (
     OpenAIModelRegistryLoader,
     openai_chats,
     openai_configuration,
+    openai_embeds,
 )
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -233,6 +237,7 @@ from azathoth.providers.openai_compatible import (
 from azathoth.providers.openai_compatible_embeddings import (
     DEFAULT_EMBEDDING_BATCH_SIZE,
     OpenAICompatibleEmbeddingModel,
+    catalog_embedding_models,
 )
 from azathoth.providers.openrouter import (
     OPENROUTER_PDF_ENGINE,
@@ -364,6 +369,10 @@ __all__ = [
     "GoogleModelDirectory",
     "GoogleModelRegistryLoader",
     "google_chats",
+    "google_embeds",
+    "GOOGLE_EMBEDDING_BATCH_SIZE",
+    "mistral_embeds",
+    "openai_embeds",
     "NOT_CHAT_MARKERS",
     "NOT_CHAT_PREFIXES",
     "OPENAI_API_KEY_VARIABLE",
@@ -474,6 +483,7 @@ __all__ = [
     "DEFAULT_EMBEDDING_BATCH_SIZE",
     "DETERMINISTIC_EMBEDDING_DIMENSIONS",
     "OpenAICompatibleEmbeddingModel",
+    "catalog_embedding_models",
     "DeterministicDecisionModel",
     "DeterministicEmbeddingModel",
     "EmbeddingModel",

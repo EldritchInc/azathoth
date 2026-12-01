@@ -202,6 +202,15 @@ such as Jev, typed questions answered with probabilities.
   once. Both embed through the shared client at their bills: OpenRouter's
   `usage.cost`, and the Gateway's `providerMetadata.gateway.cost`
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+- OpenAI's `text-embedding-` models, Mistral's embedding models such as
+  `mistral-embed`, Google's models that support `embedContent` and do not
+  chat, and Ollama's models with the `embedding` capability are listed as
+  embedding models, and embed at each provider's OpenAI-shaped
+  `/embeddings`; Google's at most 100 texts a request. A local server's
+  model declared with `"output_modalities": ["embeddings"]` embeds on its
+  server. Ollama's are free at the margin; the others are priced by the
+  prices document
+  ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
 
 ### Stopping a Command
 

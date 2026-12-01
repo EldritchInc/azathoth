@@ -3,7 +3,9 @@
 With `AZATHOTH_OLLAMA` on, Azathoth asks Ollama which models it has, with
 `GET /api/tags`, and what each can do, with `POST /api/show`. Models that
 complete prompts are listed as `ollama/<model:tag>`, and run through
-Ollama's OpenAI-shaped completions at `/v1/chat/completions`. Ollama is
+Ollama's OpenAI-shaped completions at `/v1/chat/completions`. Models with
+the `embedding` capability are listed as embedding models, text in and
+embeddings out, and embed at `/v1/embeddings` (ADR 0151). Ollama is
 found where its own `OLLAMA_HOST` says, and at `http://localhost:11434`
 otherwise.
 
@@ -24,11 +26,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.local_models import DEFAULT_LOCAL_TIMEOUT_SECONDS, LocalModels
 from azathoth.providers.local_servers import DISCOVERY_TIMEOUT_SECONDS
-from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
+from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -56,6 +59,9 @@ FREE_AT_THE_MARGIN: Final = ModelPricing(
 
 COMPLETION: Final = "completion"
 """The capability Ollama gives a model that completes prompts."""
+
+EMBEDDING: Final = "embedding"
+"""The capability Ollama gives a model that embeds texts."""
 
 _ENABLED_VALUES: Final = frozenset({"1", "true", "yes", "on"})
 
@@ -163,7 +169,7 @@ class OllamaModelDirectory:
     async def models(
         self,
     ) -> tuple[ProviderModel, ...]:
-        """Return every model Ollama has that completes prompts."""
+        """Return every model Ollama has that completes prompts or embeds texts."""
 
         try:
             async with httpx.AsyncClient(
@@ -187,7 +193,7 @@ class OllamaModelDirectory:
         return tuple(
             self._provider_model(name, details)
             for name, details in shown
-            if COMPLETION in details.capabilities
+            if COMPLETION in details.capabilities or EMBEDDING in details.capabilities
         )
 
     async def model(
@@ -219,6 +225,16 @@ class OllamaModelDirectory:
             inputs.add(ModelModality.IMAGE)
 
         price = self._prices.ollama_price(name) if self._prices is not None else None
+
+        if COMPLETION not in details.capabilities:
+            return ProviderModel(
+                provider=OLLAMA_PROVIDER,
+                model=name,
+                display_name=name,
+                output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+                context_window_tokens=_context_length(details.model_info),
+                pricing=price if price is not None else FREE_AT_THE_MARGIN,
+            )
 
         return ProviderModel(
             provider=OLLAMA_PROVIDER,
@@ -252,7 +268,7 @@ class OllamaModelRegistryLoader:
     ) -> LanguageModelRegistry:
         """Build one model for every Ollama model in the catalog, at its catalog price."""
 
-        models = {
+        language_models = {
             metadata.identifier: OpenAICompatibleLanguageModel(
                 self._configuration,
                 provider=OLLAMA_PROVIDER,
@@ -261,9 +277,18 @@ class OllamaModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(OLLAMA_PROVIDER)
+            if model_kind(metadata.output_modalities) is None
         }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(
+            models=language_models,
+            embedding_models=catalog_embedding_models(
+                catalog,
+                provider=OLLAMA_PROVIDER,
+                configuration=self._configuration,
+                transport=self._transport,
+            ),
+        )
 
 
 async def _show(

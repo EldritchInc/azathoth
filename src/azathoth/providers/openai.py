@@ -4,8 +4,10 @@
 model the account can use and nothing else about them: no limits, no
 modalities, no price. Every model of a family that chats is listed as
 `openai/<id>`, a text model of unknown limits; models of the families that
-embed, speak, transcribe, draw, moderate or stream audio are left out. A
-model the rule misses is listed unpriced, so the optimizer never chooses it.
+speak, transcribe, draw, moderate or stream audio are left out. A model the
+rule misses is listed unpriced, so the optimizer never chooses it. Every
+`text-embedding-` model is listed as an embedding model, text in and
+embeddings out, and embeds at `POST /v1/embeddings` (ADR 0151).
 
 Its models run through the shared OpenAI-shaped client, priced by the prices
 document (ADR 0146), with the tokens OpenAI says it read from its cache at
@@ -19,11 +21,12 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelModality
+from azathoth.providers.models import ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
 )
+from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
 from azathoth.providers.registry import LanguageModelRegistry
 
@@ -59,6 +62,10 @@ NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts")
 """Parts of the names of OpenAI's models that do not chat in text."""
 
 
+EMBEDDING_PREFIX: Final = "text-embedding-"
+"""The beginning of the names of OpenAI's embedding models."""
+
+
 class _Listed(BaseModel):
     """One model of OpenAI's listing."""
 
@@ -83,6 +90,14 @@ def openai_chats(
     return not model.startswith(NOT_CHAT_PREFIXES) and not any(
         marker in model for marker in NOT_CHAT_MARKERS
     )
+
+
+def openai_embeds(
+    model: str,
+) -> bool:
+    """Return whether an OpenAI model is an embedding model."""
+
+    return model.startswith(EMBEDDING_PREFIX)
 
 
 def openai_configuration(
@@ -120,7 +135,7 @@ class OpenAIModelDirectory:
     async def models(
         self,
     ) -> tuple[ProviderModel, ...]:
-        """Return every model OpenAI lists of a family that chats.
+        """Return every model OpenAI lists of a family that chats, and its embedding models.
 
         Raises:
             ModelDiscoveryError: The listing could not be read.
@@ -149,17 +164,29 @@ class OpenAIModelDirectory:
         except (ValueError, ValidationError) as exc:
             raise ModelDiscoveryError("OpenAI returned invalid model listing data.") from exc
 
-        return tuple(
-            ProviderModel(provider=OPENAI_PROVIDER, model=listed.id, display_name=listed.id)
-            for listed in listing.data
-            if openai_chats(listed.id)
+        return (
+            *(
+                ProviderModel(provider=OPENAI_PROVIDER, model=listed.id, display_name=listed.id)
+                for listed in listing.data
+                if openai_chats(listed.id)
+            ),
+            *(
+                ProviderModel(
+                    provider=OPENAI_PROVIDER,
+                    model=listed.id,
+                    display_name=listed.id,
+                    output_modalities=frozenset({ModelModality.EMBEDDINGS}),
+                )
+                for listed in listing.data
+                if openai_embeds(listed.id)
+            ),
         )
 
     async def model(
         self,
         identifier: str,
     ) -> ProviderModel | None:
-        """Return one model OpenAI lists that chats, or None when it lists none by that name.
+        """Return one model OpenAI lists that chats or embeds, or None when it lists none so named.
 
         Raises:
             ModelDiscoveryError: The listing could not be read.
@@ -189,7 +216,7 @@ class OpenAIModelRegistryLoader:
     ) -> LanguageModelRegistry:
         """Build one model for every OpenAI model in the catalog, at its catalog price."""
 
-        models = {
+        language_models = {
             metadata.identifier: OpenAICompatibleLanguageModel(
                 self._configuration,
                 provider=OPENAI_PROVIDER,
@@ -199,9 +226,18 @@ class OpenAIModelRegistryLoader:
                 transport=self._transport,
             )
             for metadata in catalog.models_for_provider(OPENAI_PROVIDER)
+            if model_kind(metadata.output_modalities) is None
         }
 
-        return LanguageModelRegistry(models=models)
+        return LanguageModelRegistry(
+            models=language_models,
+            embedding_models=catalog_embedding_models(
+                catalog,
+                provider=OPENAI_PROVIDER,
+                configuration=self._configuration,
+                transport=self._transport,
+            ),
+        )
 
 
 __all__ = [
@@ -213,5 +249,6 @@ __all__ = [
     "OpenAIModelDirectory",
     "OpenAIModelRegistryLoader",
     "openai_chats",
+    "openai_embeds",
     "openai_configuration",
 ]
