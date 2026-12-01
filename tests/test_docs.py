@@ -29,6 +29,7 @@ USER_GUIDES = (
     "docs/openai.md",
     "docs/google.md",
     "docs/mistral.md",
+    "docs/xai.md",
     "docs/model-prices.md",
     "docs/examples.md",
     "docs/getting-started.md",

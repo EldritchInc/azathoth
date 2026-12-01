@@ -124,6 +124,13 @@ directly.
   Mistral's chat completions, priced by the prices document.
   [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- xAI is a provider, on when `XAI_API_KEY` holds a key. Every model its
+  listing names that chats is listed as `xai/<id>`, a text model of unknown
+  limits; those that make images or video are not. They run through xAI's
+  chat completions, priced by the prices document, with the tokens xAI read
+  from its cache at the cached rate.
+  [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
 ## 1.6.0
 

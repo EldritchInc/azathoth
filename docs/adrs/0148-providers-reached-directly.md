@@ -18,7 +18,8 @@ is what each one's model listing says:
   methods it supports.
 - Mistral's says which models chat, see and call functions, and their
   context length.
-- xAI's and NanoGPT's give their own prices, with cached rates.
+- xAI's says, in its OpenAI-shaped form, only which models it has.
+- NanoGPT's gives its own prices, with cached rates.
 
 ## Decision
 
@@ -49,9 +50,17 @@ chooses it; a new chat model is listed without any change to Azathoth.
 
 ### The others: what their listings say
 
-Google's, Mistral's, xAI's and NanoGPT's listings are read for what each
-says: which models chat, their limits and modalities, and, for xAI and
-NanoGPT, their prices.
+Google's, Mistral's and NanoGPT's listings are read for what each says:
+which models chat, their limits and modalities, and, for NanoGPT, their
+prices. xAI's OpenAI-shaped listing names its models, as OpenAI's does:
+every one is listed as a text model of unknown limits, except those whose
+names hold `-image`, `-imagine` or `-video`, which draw or film.
+
+xAI also has a listing of its own that gives prices. Its units could not be
+confirmed from xAI's documentation, and a price read in the wrong unit
+would mislead the optimizer by a factor of a hundred or more, so xAI's
+models are priced by the prices document until those units are confirmed
+against a real reply.
 
 ## Consequences
 
@@ -60,8 +69,8 @@ NanoGPT, their prices.
 - OpenAI's models are text models to Azathoth: a step that requires images
   or files is never filled by one, since the listing cannot say they take
   them.
-- OpenAI's, Google's and Mistral's models are unpriced until a prices
-  document prices them.
+- OpenAI's, Google's, Mistral's and xAI's models are unpriced until a
+  prices document prices them.
 - Each is tested against a stand-in built from its documented API, and has
   not been called with a real key in Azathoth's tests.
 

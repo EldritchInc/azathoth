@@ -22,6 +22,7 @@ GUIDES = {
     "openai": "docs/openai.md",
     "google": "docs/google.md",
     "mistral": "docs/mistral.md",
+    "xai": "docs/xai.md",
 }
 """The guide that connects each provider, by the provider's name."""
 

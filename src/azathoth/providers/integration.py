@@ -102,6 +102,12 @@ from azathoth.providers.openrouter_models import OpenRouterConfiguration
 from azathoth.providers.openrouter_registry import OpenRouterModelRegistryLoader
 from azathoth.providers.provider_directory import ProviderModelDirectory
 from azathoth.providers.registry import LanguageModelRegistry
+from azathoth.providers.xai import (
+    XAI_API_KEY_VARIABLE,
+    XAI_PROVIDER,
+    XAIModelDirectory,
+    XAIModelRegistryLoader,
+)
 
 OPENROUTER_PROVIDER: Final = "openrouter"
 """The provider of every OpenRouter model, as in `openrouter/<model>`."""
@@ -724,6 +730,61 @@ class MistralIntegration:
         return SecretStr(environment[MISTRAL_API_KEY_VARIABLE])
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class XAIIntegration:
+    """xAI, reached directly, on when `XAI_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = XAI_PROVIDER
+    variables: tuple[str, ...] = (XAI_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds an xAI key; an empty one is none."""
+
+        return bool(environment.get(XAI_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists xAI's models that chat.
+
+        Raises:
+            ValueError: The environment holds no xAI key.
+        """
+
+        return XAIModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each xAI model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no xAI key.
+        """
+
+        return XAIModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the xAI key, or refuse when xAI is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{XAI_API_KEY_VARIABLE} is not set, so xAI is off.")
+
+        return SecretStr(environment[XAI_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -744,6 +805,7 @@ def provider_integrations(
         OpenAIIntegration(),
         GoogleIntegration(),
         MistralIntegration(),
+        XAIIntegration(),
     )
 
 
@@ -839,6 +901,7 @@ __all__ = [
     "OllamaIntegration",
     "OpenAIIntegration",
     "OpenRouterIntegration",
+    "XAIIntegration",
     "ProviderIntegration",
     "provider_directories",
     "provider_environment",

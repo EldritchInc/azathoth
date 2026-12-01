@@ -95,6 +95,7 @@ from azathoth.providers.integration import (
     OpenAIIntegration,
     OpenRouterIntegration,
     ProviderIntegration,
+    XAIIntegration,
     provider_directories,
     provider_environment,
     provider_integrations,
@@ -254,8 +255,23 @@ from azathoth.providers.sqlite_provider_observation_repository import (
     SQLiteProviderModelObservationRepository,
 )
 from azathoth.providers.sqlite_repository import SQLiteModelRepository
+from azathoth.providers.xai import (
+    XAI_API_KEY_VARIABLE,
+    XAI_BASE_URL,
+    XAI_PROVIDER,
+    XAIModelDirectory,
+    XAIModelRegistryLoader,
+    xai_chats,
+)
 
 __all__ = [
+    "XAI_API_KEY_VARIABLE",
+    "XAI_BASE_URL",
+    "XAI_PROVIDER",
+    "XAIIntegration",
+    "XAIModelDirectory",
+    "XAIModelRegistryLoader",
+    "xai_chats",
     "MISTRAL_API_KEY_VARIABLE",
     "MISTRAL_BASE_URL",
     "MISTRAL_PROVIDER",
