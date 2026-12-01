@@ -91,6 +91,7 @@ from azathoth.providers.integration import (
     GoogleIntegration,
     LocalIntegration,
     MistralIntegration,
+    NanoGPTIntegration,
     OllamaIntegration,
     OpenAIIntegration,
     OpenRouterIntegration,
@@ -157,6 +158,13 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+)
+from azathoth.providers.nanogpt import (
+    NANOGPT_API_KEY_VARIABLE,
+    NANOGPT_BASE_URL,
+    NANOGPT_PROVIDER,
+    NanoGPTModelDirectory,
+    NanoGPTModelRegistryLoader,
 )
 from azathoth.providers.ollama import (
     DEFAULT_OLLAMA_URL,
@@ -265,6 +273,12 @@ from azathoth.providers.xai import (
 )
 
 __all__ = [
+    "NANOGPT_API_KEY_VARIABLE",
+    "NANOGPT_BASE_URL",
+    "NANOGPT_PROVIDER",
+    "NanoGPTIntegration",
+    "NanoGPTModelDirectory",
+    "NanoGPTModelRegistryLoader",
     "XAI_API_KEY_VARIABLE",
     "XAI_BASE_URL",
     "XAI_PROVIDER",

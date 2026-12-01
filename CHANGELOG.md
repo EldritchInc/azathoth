@@ -131,6 +131,14 @@ directly.
   from its cache at the cached rate.
   [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+- NanoGPT is a provider, on when `NANOGPT_API_KEY` holds a key. Every model
+  its detailed listing does not mark unavailable is listed as
+  `nanogpt/<id>`, keeping the maker in NanoGPT's identifier, with its
+  limits, modalities and capabilities. Each is priced from the listing,
+  with its cache read and write rates converted from per thousand tokens to
+  per million. They run through NanoGPT's chat completions.
+  [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md)
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
 
 ## 1.6.0
 

@@ -125,6 +125,7 @@ still passes, follow
 | [Connecting Google](https://github.com/EldritchInc/azathoth/blob/main/docs/google.md) | Gemini and Gemma on your own Gemini API key, with their limits, priced in a prices document |
 | [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md) | Mistral's chat models on your own key, with what each can see and call, priced in a prices document |
 | [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md) | Grok on your own xAI key, priced in a prices document |
+| [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md) | Many makers' models on your own NanoGPT key, priced from NanoGPT's own listing |
 | [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md) | Claude on your own Anthropic key, priced in a prices document, with citations and prompt caching |
 | [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md) | vLLM, LM Studio and llama.cpp's server, declared and priced in one document, free at the margin |
 | [Getting Started](https://github.com/EldritchInc/azathoth/blob/main/docs/getting-started.md) | One workflow from import to production |

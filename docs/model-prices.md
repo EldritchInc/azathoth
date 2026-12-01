@@ -9,7 +9,7 @@ and how to give a price to a model whose provider gives none.
 
 | Models | Their price |
 | --- | --- |
-| OpenRouter and the AI Gateway | The provider's own catalog |
+| OpenRouter, the AI Gateway and NanoGPT | The provider's own catalog |
 | Amazon Bedrock | Your Bedrock pricing document, named by `AZATHOTH_BEDROCK_PRICING` ([Connecting Amazon Bedrock](bedrock.md)) |
 | Servers on your own hardware | Your local models document, named by `AZATHOTH_LOCAL_MODELS` ([Running Models on Your Own Hardware](local-models.md)) |
 | Ollama | Free at the margin, unless your local models document prices them |

@@ -80,6 +80,12 @@ from azathoth.providers.model_prices import (
     PricedModelDirectory,
     load_model_prices,
 )
+from azathoth.providers.nanogpt import (
+    NANOGPT_API_KEY_VARIABLE,
+    NANOGPT_PROVIDER,
+    NanoGPTModelDirectory,
+    NanoGPTModelRegistryLoader,
+)
 from azathoth.providers.ollama import (
     OLLAMA_ENABLED_VARIABLE,
     OLLAMA_HOST_VARIABLE,
@@ -785,6 +791,61 @@ class XAIIntegration:
         return SecretStr(environment[XAI_API_KEY_VARIABLE])
 
 
+@dataclass(
+    frozen=True,
+    slots=True,
+)
+class NanoGPTIntegration:
+    """NanoGPT, on when `NANOGPT_API_KEY` holds a key (ADR 0148)."""
+
+    name: str = NANOGPT_PROVIDER
+    variables: tuple[str, ...] = (NANOGPT_API_KEY_VARIABLE,)
+
+    def enabled(
+        self,
+        environment: Mapping[str, str],
+    ) -> bool:
+        """Return whether the environment holds a NanoGPT key; an empty one is none."""
+
+        return bool(environment.get(NANOGPT_API_KEY_VARIABLE))
+
+    def directory(
+        self,
+        environment: Mapping[str, str],
+    ) -> ProviderModelDirectory:
+        """Return the directory that lists NanoGPT's available models.
+
+        Raises:
+            ValueError: The environment holds no NanoGPT key.
+        """
+
+        return NanoGPTModelDirectory(self._key(environment))
+
+    def registry(
+        self,
+        environment: Mapping[str, str],
+        catalog: ModelCatalog,
+    ) -> LanguageModelRegistry:
+        """Return an executable model for each NanoGPT model in the catalog.
+
+        Raises:
+            ValueError: The environment holds no NanoGPT key.
+        """
+
+        return NanoGPTModelRegistryLoader(self._key(environment)).load_registry(catalog)
+
+    def _key(
+        self,
+        environment: Mapping[str, str],
+    ) -> SecretStr:
+        """Return the NanoGPT key, or refuse when NanoGPT is off."""
+
+        if not self.enabled(environment):
+            raise ValueError(f"{NANOGPT_API_KEY_VARIABLE} is not set, so NanoGPT is off.")
+
+        return SecretStr(environment[NANOGPT_API_KEY_VARIABLE])
+
+
 def provider_integrations(
     *,
     bedrock_driver: Callable[[], BedrockDriver] = boto3_driver,
@@ -806,6 +867,7 @@ def provider_integrations(
         GoogleIntegration(),
         MistralIntegration(),
         XAIIntegration(),
+        NanoGPTIntegration(),
     )
 
 
@@ -898,6 +960,7 @@ __all__ = [
     "GoogleIntegration",
     "LocalIntegration",
     "MistralIntegration",
+    "NanoGPTIntegration",
     "OllamaIntegration",
     "OpenAIIntegration",
     "OpenRouterIntegration",

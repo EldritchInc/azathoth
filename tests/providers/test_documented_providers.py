@@ -23,6 +23,7 @@ GUIDES = {
     "google": "docs/google.md",
     "mistral": "docs/mistral.md",
     "xai": "docs/xai.md",
+    "nanogpt": "docs/nanogpt.md",
 }
 """The guide that connects each provider, by the provider's name."""
 
