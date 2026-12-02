@@ -6,6 +6,7 @@ what it prints here (ADR 0140).
 
 import sys
 
+from azathoth import api
 from azathoth.cli.bootstrap import load_runtime
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.persistence import repositories
@@ -20,7 +21,8 @@ from azathoth.cli.remote_models import (
     show_model_on_remote,
 )
 from azathoth.cli.rendering.prices import price_text
-from azathoth.cli.service import current_author
+from azathoth.cli.rendering.providers import render_provider_statuses
+from azathoth.cli.service import current_author, service_instance
 from azathoth.providers import (
     ModelCapability,
     ModelEffort,
@@ -98,6 +100,36 @@ def list_portfolio_models() -> int:
 
     for entry in runtime.portfolio.entries:
         print(entry.identifier)
+
+    return 0
+
+
+def list_providers() -> int:
+    """List every model provider Azathoth knows, whether it is on, and what turns it on.
+
+    Here, a provider is on when this environment turns it on, as for every
+    other command; with `--remote`, when the remote's does (ADR 0154). No
+    variable's value is shown, and no provider is reached.
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        instance = (
+            service_instance(configuration)
+            if chosen_remote() is not None
+            else api.Azathoth(
+                repositories(configuration),
+                providers=api.ProviderSettings.from_environment(),
+            )
+        )
+        providers = instance.providers.list()
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(render_provider_statuses(providers))
 
     return 0
 

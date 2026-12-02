@@ -7,6 +7,7 @@ from uuid import UUID
 
 import pytest
 
+from azathoth import api
 from azathoth.api.calls import SERVICE_CALLS
 from azathoth.persistence.repositories import open_repositories
 from azathoth.remote import (
@@ -60,6 +61,7 @@ class Served:
         jobs: ServiceJobRepository | None = None,
         events_poll_seconds: float = 0.01,
         keep_alive_seconds: float = 15.0,
+        providers: api.ProviderSettings | None = None,
     ) -> None:
         sqlite3.connect(path).close()
         held = open_repositories(path)
@@ -76,7 +78,7 @@ class Served:
             seams=Seams(authenticator=Named(principal), policy=self.policy, audit=self.audit),
             accepts_restricted=False,
             environ={},
-            instances=CallerInstances(held) if serves_calls else None,
+            instances=CallerInstances(held, providers=providers) if serves_calls else None,
             jobs=self.jobs if runs_jobs else None,
             events_poll_seconds=events_poll_seconds,
             keep_alive_seconds=keep_alive_seconds,

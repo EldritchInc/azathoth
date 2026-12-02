@@ -71,6 +71,7 @@ from azathoth.cli.models import (
     deauthorize_model,
     list_models,
     list_portfolio_models,
+    list_providers,
     model_policy,
     show_model,
 )
@@ -198,6 +199,7 @@ __all__ = [
     "list_judges",
     "list_models",
     "list_portfolio_models",
+    "list_providers",
     "model_policy",
     "list_tool_history",
     "list_tool_implementations",

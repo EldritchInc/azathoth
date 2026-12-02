@@ -48,7 +48,8 @@ a step can replay its model's recorded answers rather than ask again.
 - `providers.list`, a `read_portfolio` call, says which providers an
   instance reaches: each provider Azathoth knows, in order, whether the
   instance's settings turn it on, the names of the variables it reads and
-  its guide, never what they hold. It reaches no provider
+  its guide, never what they hold. It reaches no provider.
+  `azathoth model providers` prints it, for a remote with `--remote`
   ([ADR 0154](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0154-which-providers-an-instance-reaches.md)).
 
 ### Models on Your Own Hardware
