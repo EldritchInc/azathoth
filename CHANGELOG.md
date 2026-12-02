@@ -45,6 +45,12 @@ a step can replay its model's recorded answers rather than ask again.
   kept as a secret beside the settings OpenRouter and Bedrock have.
   [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md)
   is the guide ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
+- `providers.list`, a `read_portfolio` call, says which providers an
+  instance reaches: each provider Azathoth knows, in order, whether the
+  instance's settings turn it on, the names of the variables it reads and
+  its guide, never what they hold. It reaches no provider.
+  `azathoth model providers` prints it, for a remote with `--remote`
+  ([ADR 0154](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0154-which-providers-an-instance-reaches.md)).
 
 ### Models on Your Own Hardware
 
@@ -304,6 +310,39 @@ a step can replay its model's recorded answers rather than ask again.
   process's pipes connected, waited for ever on Python 3.11 and 3.12; it
   now kills the process and exits with status 143 at once
   ([ADR 0149](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0149-termination-cancels-the-commands-tasks.md)).
+
+### Upgrading From 1.6
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows: 1.7 of it requires 1.7 of
+`azathoth-ai`.
+
+The database schema moves from version 9 to version 10, which adds the
+tables that index the answers models gave, for replaying them
+([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+An SQLite file is upgraded the first time it is used. A PostgreSQL
+database refuses every command until `azathoth init` has run once, from
+any one machine, and 1.6 refuses it after that, so upgrade Azathoth on
+every machine first. `init` keeps everything the database holds.
+
+Nothing a workflow does changes until you change it: a step replays only
+once it says it does, asks for an effort only once it names one, and a
+provider added in 1.7 is off until its variables are set.
+`azathoth model providers` says which are on. Answers a run is given from
+now on are indexed as it finishes, so a step told to replay has none to
+give until runs after the upgrade have recorded some.
 
 ## 1.6.0
 

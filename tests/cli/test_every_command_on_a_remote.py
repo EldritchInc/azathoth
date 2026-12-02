@@ -91,6 +91,7 @@ ELSEWHERE: dict[str, str] = {
     ),
     **dict.fromkeys(("goal list", "goal show", "goal import"), "test_remote_option"),
     "model embed": "test_model_embed",
+    "model providers": "test_model_providers",
 }
 """The commands whose parity another module tests, and which module."""
 

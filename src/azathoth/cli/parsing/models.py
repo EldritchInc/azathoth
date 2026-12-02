@@ -16,6 +16,7 @@ MODEL_EMBED_ACTION = "embed"
 MODEL_LIST_ACTION = "list"
 MODEL_POLICY_ACTION = "policy"
 MODEL_PORTFOLIO_ACTION = "portfolio"
+MODEL_PROVIDERS_ACTION = "providers"
 MODEL_SHOW_ACTION = "show"
 MODEL_USAGE_ACTION = "usage"
 
@@ -139,6 +140,11 @@ def add_model_parser(
     model_actions.add_parser(
         MODEL_PORTFOLIO_ACTION,
         help="List models authorized for organizational selection.",
+    )
+
+    model_actions.add_parser(
+        MODEL_PROVIDERS_ACTION,
+        help="List every model provider, whether it is on, and the variables that turn it on.",
     )
 
     model_show_parser = model_actions.add_parser(

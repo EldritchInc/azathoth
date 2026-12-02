@@ -21,6 +21,7 @@ from azathoth.api.judges import Judges
 from azathoth.api.models import API_STABILITY, InstanceDescription
 from azathoth.api.optimization import Optimization
 from azathoth.api.production import Production
+from azathoth.api.provider_status import Providers
 from azathoth.api.providers import ProviderSettings, language_models, model_directories
 from azathoth.api.remote import Remote, Remotes, reach
 from azathoth.api.running import Runs, configured_runtime
@@ -54,8 +55,8 @@ class Azathoth:
     closed, every call raises `InstanceClosedError`.
 
     Operations are grouped by what they act on: `workflows`, `tools`,
-    `benchmarks`, `goals`, `models`, `portfolio`, `judges`, `runs`, `production`
-    and `invocations`; `remote`
+    `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
+    `production` and `invocations`; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -126,6 +127,7 @@ class Azathoth:
             telemetry,
         )
         self._judges = Judges(self._open_repositories, self._models)
+        self._provider_status = Providers(self._open_repositories, self._providers)
         self._experiments = Experiments(self._open_repositories, self._configured_runtime)
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
         self._spend = Spend(self._open_repositories)
@@ -183,6 +185,14 @@ class Azathoth:
         """Return the models this instance's providers serve now."""
 
         return self._models
+
+    @property
+    def providers(
+        self,
+    ) -> Providers:
+        """Return the model providers Azathoth knows, and which this instance reaches (ADR 0154)."""
+
+        return self._provider_status
 
     @property
     def portfolio(

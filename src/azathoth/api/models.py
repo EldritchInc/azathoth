@@ -2868,6 +2868,30 @@ class ReplayReport(ApiModel):
     saved_usd: float = Field(ge=0.0, description="What every step's replayed answers saved.")
 
 
+class ProviderStatus(ApiModel):
+    """One model provider Azathoth knows, and whether an instance reaches it (ADR 0154).
+
+    It names the environment variables that turn the provider on and
+    configure it, never what they hold.
+    """
+
+    name: str = Field(
+        description="The provider, as model identifiers name it: `<name>/<model>`.",
+    )
+
+    enabled: bool = Field(
+        description="Whether the instance's settings turn the provider on.",
+    )
+
+    variables: tuple[str, ...] = Field(
+        description="The names of the environment variables it reads, in documented order.",
+    )
+
+    guide: str | None = Field(
+        description="The URL of the guide that connects it, when it has one.",
+    )
+
+
 __all__ = [
     "API_STABILITY",
     "ApiModel",
@@ -2947,6 +2971,7 @@ __all__ = [
     "ToolRunUsage",
     "ToolUsage",
     "ToolUsageWorkflow",
+    "ProviderStatus",
     "ReplayReport",
     "ReplayedStep",
 ]

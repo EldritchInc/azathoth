@@ -16,6 +16,7 @@ from azathoth.cli.parsing import (
     MODEL_OUTPUT_ATTRIBUTE,
     MODEL_POLICY_ACTION,
     MODEL_PORTFOLIO_ACTION,
+    MODEL_PROVIDERS_ACTION,
     MODEL_RETAINS_DATA_ATTRIBUTE,
     MODEL_SHOW_ACTION,
     MODEL_TEXTS_ATTRIBUTE,
@@ -40,6 +41,7 @@ def dispatch_model_command(
     embed_texts: ModelEmbedHandler,
     list_models: ModelListHandler,
     list_portfolio_models: ModelListHandler,
+    list_providers: ModelListHandler,
     model_policy: ModelPolicyHandler,
     model_usage: ModelIdentifierHandler,
     show_model: ModelIdentifierHandler,
@@ -117,6 +119,9 @@ def dispatch_model_command(
 
     if action == MODEL_PORTFOLIO_ACTION:
         return list_portfolio_models()
+
+    if action == MODEL_PROVIDERS_ACTION:
+        return list_providers()
 
     if action == MODEL_SHOW_ACTION:
         model_identifier = cast(

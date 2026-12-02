@@ -71,6 +71,7 @@ from azathoth.cli.models import (
     deauthorize_model,
     list_models,
     list_portfolio_models,
+    list_providers,
     model_policy,
     show_model,
 )
@@ -430,6 +431,7 @@ def _dispatch(
             embed_texts=embed_texts,
             list_models=list_models,
             list_portfolio_models=list_portfolio_models,
+            list_providers=list_providers,
             model_policy=model_policy,
             model_usage=model_usage,
             show_model=show_model,

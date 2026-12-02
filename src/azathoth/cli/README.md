@@ -155,6 +155,7 @@ azathoth
 │   ├── deauthorize <MODEL_IDENTIFIER>
 │   │   └── --force
 │   ├── portfolio
+│   ├── providers
 │   ├── embed <MODEL_IDENTIFIER>
 │   │   ├── --text <TEXT> ...
 │   │   ├── --dimensions <N>
@@ -3531,10 +3532,35 @@ azathoth model
 ├── policy
 ├── deauthorize
 ├── portfolio
+├── providers
 └── usage
 ```
 
 The CLI does not use one command to conflate these concepts.
+
+# List Model Providers
+
+List every model provider Azathoth knows, whether it is on, and what turns
+it on, with:
+
+```bash
+azathoth model providers
+```
+
+```text
+openrouter  on
+  Variables: OPENROUTER_API_KEY
+  Guide: https://github.com/EldritchInc/azathoth/blob/main/docs/openrouter.md
+
+bedrock     off
+  Variables: AZATHOTH_BEDROCK, AZATHOTH_BEDROCK_PRICING, AWS_REGION, AWS_DEFAULT_REGION
+  Guide: https://github.com/EldritchInc/azathoth/blob/main/docs/bedrock.md
+```
+
+A provider is on when this environment turns it on, as for every other
+command; with `--remote`, when the remote's environment does. Only the
+variables' names are printed, never what they hold, and no provider is
+reached. It reads `providers.list` (ADR 0154).
 
 # List Current Models
 
