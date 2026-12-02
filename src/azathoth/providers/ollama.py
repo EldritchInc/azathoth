@@ -26,7 +26,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.local_models import DEFAULT_LOCAL_TIMEOUT_SECONDS, LocalModels
 from azathoth.providers.local_servers import DISCOVERY_TIMEOUT_SECONDS
-from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing, model_kind
+from azathoth.providers.models import (
+    ModelCapability,
+    ModelEffort,
+    ModelModality,
+    ModelPricing,
+    model_kind,
+)
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
@@ -62,6 +68,12 @@ COMPLETION: Final = "completion"
 
 EMBEDDING: Final = "embedding"
 """The capability Ollama gives a model that embeds texts."""
+
+THINKING: Final = "thinking"
+"""The capability of an Ollama model that thinks, and so takes an effort (ADR 0152)."""
+
+THINKING_EFFORTS: Final = frozenset({ModelEffort.LOW, ModelEffort.MEDIUM, ModelEffort.HIGH})
+"""The efforts Ollama takes of a thinking model, as its OpenAI-shaped `reasoning_effort`."""
 
 _ENABLED_VALUES: Final = frozenset({"1", "true", "yes", "on"})
 
@@ -244,6 +256,7 @@ class OllamaModelDirectory:
             capabilities=frozenset(capabilities),
             context_window_tokens=_context_length(details.model_info),
             pricing=price if price is not None else FREE_AT_THE_MARGIN,
+            efforts=THINKING_EFFORTS if THINKING in details.capabilities else frozenset(),
         )
 
 

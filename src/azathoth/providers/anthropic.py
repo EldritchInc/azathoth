@@ -36,6 +36,7 @@ from azathoth.providers.exceptions import (
 )
 from azathoth.providers.models import (
     ModelCapability,
+    ModelEffort,
     ModelModality,
     ModelPricing,
     ModelResponse,
@@ -107,6 +108,34 @@ class _Support(BaseModel):
     supported: bool = False
 
 
+class _Effort(BaseModel):
+    """Which effort levels a model takes, of those Azathoth asks for (ADR 0152)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    supported: bool = False
+    low: _Support = _Support()
+    medium: _Support = _Support()
+    high: _Support = _Support()
+
+    @property
+    def efforts(
+        self,
+    ) -> frozenset[ModelEffort]:
+        """Return the efforts the model takes: none unless it takes effort at all."""
+
+        if not self.supported:
+            return frozenset()
+
+        levels = {
+            ModelEffort.LOW: self.low,
+            ModelEffort.MEDIUM: self.medium,
+            ModelEffort.HIGH: self.high,
+        }
+
+        return frozenset(effort for effort, support in levels.items() if support.supported)
+
+
 class _Capabilities(BaseModel):
     """The part of a model's capabilities Azathoth reads."""
 
@@ -115,6 +144,7 @@ class _Capabilities(BaseModel):
     image_input: _Support = _Support()
     pdf_input: _Support = _Support()
     structured_outputs: _Support = _Support()
+    effort: _Effort = _Effort()
 
 
 class _Model(BaseModel):
@@ -294,9 +324,12 @@ class AnthropicLanguageModel:
         max_tokens: int = DEFAULT_ANTHROPIC_MAX_TOKENS,
         pricing: ModelPricing | None = None,
         reads_pdfs: bool = True,
+        effort: ModelEffort | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Create a model; `max_tokens` is the output limit each call asks for.
+
+        `effort` is sent as `output_config.effort` on every call (ADR 0152).
 
         Raises:
             ValueError: The model is not named, or the limit is not positive.
@@ -313,7 +346,32 @@ class AnthropicLanguageModel:
         self._max_tokens = max_tokens
         self._pricing = pricing
         self._reads_pdfs = reads_pdfs
+        self._effort = effort
         self._transport = transport
+
+    @property
+    def effort(
+        self,
+    ) -> ModelEffort | None:
+        """Return the effort the model is asked for on every call, if any."""
+
+        return self._effort
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> "AnthropicLanguageModel":
+        """Return the same model, asked for an effort on every call (ADR 0152)."""
+
+        return AnthropicLanguageModel(
+            self._configuration,
+            model=self._model,
+            max_tokens=self._max_tokens,
+            pricing=self._pricing,
+            reads_pdfs=self._reads_pdfs,
+            effort=effort,
+            transport=self._transport,
+        )
 
     @property
     def identifier(
@@ -343,6 +401,7 @@ class AnthropicLanguageModel:
             prompt,
             max_tokens=self._max_tokens,
             reads_pdfs=self._reads_pdfs,
+            effort=self._effort,
         )
         started_at = perf_counter()
 
@@ -455,8 +514,12 @@ def anthropic_request(
     *,
     max_tokens: int,
     reads_pdfs: bool = True,
+    effort: ModelEffort | None = None,
 ) -> dict[str, JsonValue]:
     """Return the Messages request that sends one prompt to one Anthropic model.
+
+    An `effort` is sent as `output_config.effort` (ADR 0152); without one,
+    the request is as it always was.
 
     Raises:
         UnsupportedModelRequestError: The prompt shows a PDF and the model
@@ -512,11 +575,16 @@ def anthropic_request(
 
         content = list[JsonValue](blocks)
 
-    return {
+    body: dict[str, JsonValue] = {
         "model": model,
         "max_tokens": max_tokens,
         "messages": [{"role": "user", "content": content}],
     }
+
+    if effort is not None:
+        body["output_config"] = {"effort": effort.value}
+
+    return body
 
 
 def _error_type(
@@ -586,6 +654,7 @@ def _normalize(
         capabilities=frozenset(capabilities),
         context_window_tokens=_positive_or_none(model.max_input_tokens),
         maximum_output_tokens=_positive_or_none(model.max_tokens),
+        efforts=listed.effort.efforts if listed is not None else frozenset(),
     )
 
 

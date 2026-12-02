@@ -28,7 +28,7 @@ from azathoth.costs import CostBasis
 from azathoth.inputs import PDF_MEDIA_TYPE
 from azathoth.providers.content import prompt_content_bytes
 from azathoth.providers.exceptions import ModelExecutionError, UnsupportedModelRequestError
-from azathoth.providers.models import ModelPricing, ModelResponse, Prompt, TextPart
+from azathoth.providers.models import ModelEffort, ModelPricing, ModelResponse, Prompt, TextPart
 from azathoth.providers.pricing import estimated_cost
 
 
@@ -110,12 +110,14 @@ class OpenAICompatibleLanguageModel:
         request_model: str | None = None,
         pricing: ModelPricing | None = None,
         reads_pdfs: bool = False,
+        effort: ModelEffort | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         """Create a model; `pricing` is its catalog price, used when the provider reports no cost.
 
         `request_model` is the name the provider knows the model by, when it
         is not `model`, as a local server's model is named after its server.
+        `effort` is sent as `reasoning_effort` on every request (ADR 0152).
 
         Raises:
             ValueError: The provider or the model is not named.
@@ -133,7 +135,33 @@ class OpenAICompatibleLanguageModel:
         self._request_model = request_model or model
         self._pricing = pricing
         self._reads_pdfs = reads_pdfs
+        self._effort = effort
         self._transport = transport
+
+    @property
+    def effort(
+        self,
+    ) -> ModelEffort | None:
+        """Return the effort the model is asked for on every request, if any."""
+
+        return self._effort
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> "OpenAICompatibleLanguageModel":
+        """Return the same model, asked for an effort on every request (ADR 0152)."""
+
+        return OpenAICompatibleLanguageModel(
+            self._configuration,
+            provider=self._provider,
+            model=self._model,
+            request_model=self._request_model,
+            pricing=self._pricing,
+            reads_pdfs=self._reads_pdfs,
+            effort=effort,
+            transport=self._transport,
+        )
 
     @property
     def identifier(
@@ -163,6 +191,7 @@ class OpenAICompatibleLanguageModel:
             prompt,
             identifier=self.identifier,
             reads_pdfs=self._reads_pdfs,
+            effort=self._effort,
         )
         started_at = perf_counter()
 
@@ -254,11 +283,13 @@ def openai_compatible_request(
     *,
     identifier: str,
     reads_pdfs: bool,
+    effort: ModelEffort | None = None,
 ) -> dict[str, JsonValue]:
     """Return the chat completion request that sends one prompt to one model.
 
     `identifier` is the model's provider-qualified identifier, as errors
-    name it.
+    name it. An `effort` is sent as `reasoning_effort` (ADR 0152); without
+    one, the request is as it always was.
 
     Raises:
         UnsupportedModelRequestError: The prompt asks for native citations,
@@ -307,10 +338,15 @@ def openai_compatible_request(
 
         content = parts
 
-    return {
+    body: dict[str, JsonValue] = {
         "model": model,
         "messages": [{"role": "user", "content": content}],
     }
+
+    if effort is not None:
+        body["reasoning_effort"] = effort.value
+
+    return body
 
 
 __all__ = [

@@ -232,6 +232,14 @@ a model at an effort is a variant of it, named `provider/model@low`.
   its model does not take has no candidate. A selection without one, and a
   model that takes none, serialize as they always did
   ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
+- OpenRouter's models that take `reasoning` take every effort, sent as
+  `reasoning.effort`; the AI Gateway's take those of their catalog's
+  effort option, and Ollama's thinking models `low`, `medium` and `high`,
+  sent as `reasoning_effort`; Anthropic's take those their effort
+  capability supports, sent as `output_config.effort`; and a local
+  server's model takes the `efforts` the local models document declares.
+  Providers whose listings name no efforts list none
+  ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
 
 ### Stopping a Command
 

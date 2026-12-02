@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 from azathoth.inputs import PDF_MEDIA_TYPE
 from azathoth.providers.content import prompt_content_bytes
 from azathoth.providers.exceptions import ModelExecutionError, UnsupportedModelRequestError
-from azathoth.providers.models import ModelResponse, Prompt, TextPart
+from azathoth.providers.models import ModelEffort, ModelResponse, Prompt, TextPart
 from azathoth.providers.openrouter_models import OpenRouterConfiguration
 
 OPENROUTER_PDF_ENGINE: Final = "native"
@@ -80,14 +80,43 @@ class OpenRouterLanguageModel:
         configuration: OpenRouterConfiguration,
         model: str,
         *,
+        effort: ModelEffort | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """Create a model; an `effort` is asked for on every request (ADR 0152).
+
+        Raises:
+            ValueError: The model is not named.
+        """
+
         if not model:
             raise ValueError("OpenRouter model must not be empty.")
 
         self._configuration = configuration
         self._model = model
+        self._effort = effort
         self._transport = transport
+
+    @property
+    def effort(
+        self,
+    ) -> ModelEffort | None:
+        """Return the effort the model is asked for on every request, if any."""
+
+        return self._effort
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> "OpenRouterLanguageModel":
+        """Return the same model, asked for an effort on every request (ADR 0152)."""
+
+        return OpenRouterLanguageModel(
+            self._configuration,
+            self._model,
+            effort=effort,
+            transport=self._transport,
+        )
 
     async def complete(
         self,
@@ -101,7 +130,7 @@ class OpenRouterLanguageModel:
             ModelExecutionError: The request failed or its reply is invalid.
         """
 
-        body = openrouter_request(self._model, prompt)
+        body = openrouter_request(self._model, prompt, effort=self._effort)
         started_at = perf_counter()
 
         try:
@@ -173,8 +202,13 @@ def _cached_tokens(
 def openrouter_request(
     model: str,
     prompt: Prompt,
+    *,
+    effort: ModelEffort | None = None,
 ) -> dict[str, JsonValue]:
     """Return the chat completion request that sends one prompt to one OpenRouter model.
+
+    An `effort` is sent as OpenRouter's `reasoning.effort` (ADR 0152);
+    without one, the request is as it always was.
 
     Raises:
         UnsupportedModelRequestError: The prompt asks for native citations,
@@ -224,5 +258,8 @@ def openrouter_request(
 
     if documents:
         body["plugins"] = [{"id": "file-parser", "pdf": {"engine": OPENROUTER_PDF_ENGINE}}]
+
+    if effort is not None:
+        body["reasoning"] = {"effort": effort.value}
 
     return body

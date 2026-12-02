@@ -44,6 +44,23 @@ it.
   the response names the model, and is accepted as the variant's.
 - **Authorizing a model authorizes every effort it takes.** The portfolio
   returns a model's entry for any of its variants.
+- **A provider lists the efforts its listing says a model takes, and no
+  others.** OpenRouter's model that takes `reasoning` takes every effort,
+  which OpenRouter maps onto the model's own setting. The AI Gateway's
+  takes the efforts among the values of its catalog's `effort` reasoning
+  option. Anthropic's takes those its effort capability supports of `low`,
+  `medium` and `high`. Ollama's model with the `thinking` capability takes
+  `low`, `medium` and `high`. A local server's takes the `efforts` the
+  local models document declares for it. Levels Azathoth does not name,
+  such as `xhigh` and `max`, are left out.
+- **Each provider asks for an effort its own way.** OpenRouter sends
+  `reasoning.effort`; Anthropic sends `output_config.effort`; an
+  OpenAI-shaped API, the Gateway's, Ollama's and a local server's, sends
+  `reasoning_effort`. A request without an effort is as it always was.
+- **A provider whose listing says nothing of effort lists none.** OpenAI's,
+  xAI's, Google's, Mistral's and NanoGPT's listings name no efforts, and
+  Bedrock's models are not asked for one, so their models take none here;
+  the same models through OpenRouter or the Gateway take theirs.
 
 ## Consequences
 
@@ -53,6 +70,10 @@ it.
   by a binding keys by the variant.
 - An effort is asked of a model only where its provider is made able to
   ask it; until then, a variant of it is listed but does not run.
+- A model reached directly through OpenAI, xAI or Google takes no effort,
+  though its provider would take one, until its listing says which; a
+  document declaring efforts, as the prices document declares prices, is
+  the way to give them.
 
 ## Alternatives Considered
 
@@ -70,6 +91,14 @@ Authorizing each effort apart would let an organization allow a model at
 low effort and not at high. Effort does not change where data goes or who
 may see it, which is what authorizing a model decides; a variant's cost is
 for the optimizer and budgets to weigh.
+
+### Guessing a model's efforts from its name
+
+OpenAI's reasoning models, xAI's and Google's thinking models could be
+picked out by the families their names begin with. A family's name says
+nothing of the next model in it, and a model given an effort it does not
+take is refused by its provider at run time, which checking a workflow is
+meant to prevent. Only what a provider lists is taken as so.
 
 ### A model's own name for its effort
 

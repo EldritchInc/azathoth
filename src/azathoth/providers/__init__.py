@@ -186,6 +186,7 @@ from azathoth.providers.model_prices import (
 )
 from azathoth.providers.models import (
     EFFORT_SEPARATOR,
+    EVERY_EFFORT,
     KIND_MODALITIES,
     ContentPart,
     ModelCapability,
@@ -199,6 +200,7 @@ from azathoth.providers.models import (
     Prompt,
     PromptPart,
     TextPart,
+    efforts_named,
     model_kind,
     split_effort,
     with_effort,
@@ -499,6 +501,8 @@ __all__ = [
     "split_effort",
     "with_effort",
     "EFFORT_SEPARATOR",
+    "EVERY_EFFORT",
+    "efforts_named",
     "EffortLanguageModel",
     "ModelEffort",
     "DeterministicLanguageModel",

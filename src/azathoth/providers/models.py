@@ -1,5 +1,6 @@
 """Language model domain, request and response models."""
 
+from collections.abc import Iterable
 from enum import StrEnum
 from typing import Any, Self, TypeAlias
 
@@ -45,6 +46,20 @@ class ModelEffort(StrEnum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+
+EVERY_EFFORT: frozenset[ModelEffort] = frozenset(ModelEffort)
+"""Every effort, as a provider that maps each one onto its own setting takes them all."""
+
+
+def efforts_named(
+    names: Iterable[str],
+) -> frozenset[ModelEffort]:
+    """Return the efforts among a provider's names for its levels, leaving out any other."""
+
+    known = {effort.value for effort in ModelEffort}
+
+    return frozenset(ModelEffort(name) for name in names if name in known)
 
 
 EFFORT_SEPARATOR = "@"
