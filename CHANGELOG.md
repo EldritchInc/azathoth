@@ -240,6 +240,13 @@ a step can replay its model's recorded answers rather than ask again.
   run's answers are never found again. Schema version 10 adds the
   `replay_answers` and `replay_evicted_runs` tables
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- A run replays a step's recorded answers on its first attempt, drawing as
+  its slots say; a retry asks. A replayed answer names the run and step it
+  came from as `replayed_from` and costs nothing. Production runs are given
+  only production's answers, configured runs either; benchmarks and
+  experiments neither. A run records its answers only when it succeeds,
+  never those it was given again, and a run judged bad is evicted
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 

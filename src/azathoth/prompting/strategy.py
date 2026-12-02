@@ -4,6 +4,7 @@ from azathoth.context import Context
 from azathoth.prompting.execution import execute_prompt
 from azathoth.prompting.models import ModelBinding
 from azathoth.prompting.output_format import PromptOutputFormat
+from azathoth.prompting.replay import prompt_replay_key
 from azathoth.providers import (
     LanguageModel,
     ModelRequirements,
@@ -61,6 +62,21 @@ class PromptStrategy:
         """Return how the model's reply becomes this strategy's output."""
 
         return self._output_format
+
+    def replay_key(self, _context: Context) -> str | None:
+        """Return the key the model's answer is kept under, or None with no model bound.
+
+        See ADR 0153.
+        """
+
+        if self._model_binding is None:
+            return None
+
+        return prompt_replay_key(
+            model=self._model_binding.identifier,
+            prompt=self._prompt,
+            output_format=self._output_format,
+        )
 
     async def run(self, _context: Context) -> StrategyOutcome:
         """Execute the prompt and return the model response."""

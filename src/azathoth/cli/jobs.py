@@ -33,6 +33,7 @@ from azathoth.jobs import (
 from azathoth.telemetry import Telemetry
 from azathoth.telemetry.invocations import traced_job, traced_job_invoker
 from azathoth.telemetry.runs import tracing_runner
+from azathoth.workflows.replaying import RunReplay
 
 
 def run_job_request(
@@ -189,6 +190,7 @@ def _run(
         leases=stores.run_leases,
         children=stores.run_children,
         content=stores.tool_content,
+        replay=RunReplay.production(answers=stores.replay_answers, runs=stores.runs),
     )
 
     return asyncio.run(

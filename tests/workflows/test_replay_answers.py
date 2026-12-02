@@ -42,6 +42,7 @@ from azathoth.workflows import (
     WorkflowSpecification,
     WorkflowStepSpecification,
     recorded_answers,
+    specification_digests,
 )
 from tests.model_authorization import generate_prompt_candidates
 from tests.prompting.test_candidates import create_specification
@@ -172,7 +173,7 @@ def specification() -> WorkflowSpecification:
 def test_a_runs_answers_are_recorded_by_key_where_they_are() -> None:
     run = spend.one_run(Answering(KEY))
     workflow = specification()
-    (recorded,) = recorded_answers(run, workflow, ReplaySource.PRODUCTION)
+    (recorded,) = recorded_answers(run, specification_digests(workflow), ReplaySource.PRODUCTION)
     (step,) = workflow.steps
 
     assert recorded.key == KEY
@@ -188,7 +189,11 @@ def test_a_runs_answers_are_recorded_by_key_where_they_are() -> None:
 
 def test_a_step_whose_answer_names_no_key_is_not_recorded() -> None:
     assert (
-        recorded_answers(spend.one_run(Answering(None)), specification(), ReplaySource.CONFIGURED)
+        recorded_answers(
+            spend.one_run(Answering(None)),
+            specification_digests(specification()),
+            ReplaySource.CONFIGURED,
+        )
         == ()
     )
 
@@ -196,7 +201,12 @@ def test_a_step_whose_answer_names_no_key_is_not_recorded() -> None:
 def test_a_step_the_specification_does_not_name_is_not_recorded() -> None:
     other = specification().model_copy(update={"steps": ()}, deep=False)
 
-    assert recorded_answers(spend.one_run(Answering(KEY)), other, ReplaySource.CONFIGURED) == ()
+    assert (
+        recorded_answers(
+            spend.one_run(Answering(KEY)), specification_digests(other), ReplaySource.CONFIGURED
+        )
+        == ()
+    )
 
 
 def test_a_recorded_answer_names_digests_and_nothing_else() -> None:

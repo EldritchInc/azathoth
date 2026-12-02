@@ -7,15 +7,18 @@ from azathoth.strategies.exceptions import (
     StrategyError,
 )
 from azathoth.strategies.models import (
+    ReplayOrigin,
     StrategyExecutionMetrics,
     StrategyMetadata,
     StrategyOutcome,
     StrategyResourceBinding,
 )
-from azathoth.strategies.protocols import Strategy
+from azathoth.strategies.protocols import ReplayableStrategy, Strategy
 
 __all__ = [
     "EventFieldStrategy",
+    "ReplayOrigin",
+    "ReplayableStrategy",
     "RequiredEventNotFoundError",
     "RequiredFieldNotFoundError",
     "Strategy",

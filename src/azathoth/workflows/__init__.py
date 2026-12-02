@@ -262,7 +262,14 @@ from azathoth.workflows.reliability import (
     WorkflowReliabilityMetrics,
 )
 from azathoth.workflows.replay_answer_repository import ReplayAnswerRepository
-from azathoth.workflows.replay_answers import RecordedAnswer, ReplaySource, recorded_answers
+from azathoth.workflows.replay_answers import (
+    RecordedAnswer,
+    ReplaySource,
+    candidate_digests,
+    recorded_answers,
+    specification_digests,
+)
+from azathoth.workflows.replaying import SOURCES_READ, ReplayedStrategy, RunReplay
 from azathoth.workflows.repository import WorkflowRepository
 from azathoth.workflows.result import (
     WorkflowResultError,
@@ -575,6 +582,11 @@ __all__ = [
     "RecordedAnswer",
     "ReplaySource",
     "recorded_answers",
+    "SOURCES_READ",
+    "ReplayedStrategy",
+    "RunReplay",
+    "candidate_digests",
+    "specification_digests",
     "WORKFLOW_RUN_TABLES",
     "BenchmarkCaseSourceError",
     "CitationEvidenceError",

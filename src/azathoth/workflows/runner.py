@@ -13,12 +13,14 @@ from azathoth.context import (
     Context,
     ContextEvent,
     RunLineage,
+    context_sensitivity,
     lineage_of,
     run_lineage,
     running_step,
 )
 from azathoth.execution import ExecutionResult, StrategyExecutor
-from azathoth.prompting import WORKFLOW_INPUT_BOUND_EVENT_TYPE
+from azathoth.prompting import WORKFLOW_INPUT_BOUND_EVENT_TYPE, ReplaySettings
+from azathoth.sensitivity import effective_sensitivity
 from azathoth.strategies import Strategy
 from azathoth.tools import ToolContentAccess, providing_tool_content
 from azathoth.workflows.attempt import (
@@ -46,6 +48,8 @@ from azathoth.workflows.references import (
     declaring_step_ids,
     resolve_named_value,
 )
+from azathoth.workflows.replay_answers import candidate_digests
+from azathoth.workflows.replaying import ReplayedStrategy, RunReplay
 from azathoth.workflows.retry import WorkflowRetryPolicy
 from azathoth.workflows.run_children import RunChild, RunChildRepository
 from azathoth.workflows.run_journal import (
@@ -228,6 +232,12 @@ class WorkflowRunner:
     a tool's content inputs are written to files of the content the run
     received (ADR 0114). A runner without it gives none, and a tool that
     takes content inputs is refused.
+
+    A runner given a replay may give a step that replays its model's
+    recorded answers one of them on its first attempt, instead of asking
+    the model (ADR 0153). A retry always asks. A run that succeeds records
+    its own answers as the replay's source says; one whose answers cannot
+    be recorded still returns as it ran.
     """
 
     def __init__(
@@ -241,6 +251,7 @@ class WorkflowRunner:
         lease_policy: RunLeasePolicy | None = None,
         children: RunChildRepository | None = None,
         content: ToolContentAccess | None = None,
+        replay: RunReplay | None = None,
     ) -> None:
         if leases is not None and journal is None:
             raise ValueError("A runner that leases its runs must journal them.")
@@ -253,6 +264,15 @@ class WorkflowRunner:
         self._lease_policy = lease_policy if lease_policy is not None else RunLeasePolicy()
         self._children = children
         self._content = content
+        self._replay = replay
+
+    @property
+    def replay(
+        self,
+    ) -> RunReplay | None:
+        """Return where this runner finds the answers it replays, if it replays (ADR 0153)."""
+
+        return self._replay
 
     @property
     def children(
@@ -656,6 +676,8 @@ class WorkflowRunner:
         layer_index: int = 0,
         journal: RunJournalWriter | None = None,
         prior_attempts: tuple[WorkflowStepAttempt, ...] = (),
+        replay: ReplaySettings | None = None,
+        step_digest: str | None = None,
     ) -> tuple[
         ExecutionResult | None,
         tuple[WorkflowStepAttempt, ...],
@@ -687,6 +709,10 @@ class WorkflowRunner:
         last recorded attempt succeeded is not executed again; one whose
         recorded attempts failed continues from the next attempt number,
         after that attempt's delay, and fails as recorded once none remain.
+
+        A step that replays, run by a runner that replays, may be given a
+        recorded answer on its first attempt instead of asking its model
+        (ADR 0153). It is checked as any answer is, and a retry asks.
         """
 
         if confidence is not None and step_id is None:
@@ -738,18 +764,29 @@ class WorkflowRunner:
 
             execution: ExecutionResult | None = None
             error: Exception | None = None
+            attempted = (
+                self._replayed(
+                    strategy=strategy,
+                    context=context,
+                    settings=replay,
+                    step_digest=step_digest,
+                    lineage=lineage,
+                )
+                if attempt_number == 1
+                else strategy
+            )
 
             try:
                 with self._providing_content():
                     if lineage is not None and step_id is not None:
                         with running_step(lineage.step(step_id=step_id, attempt=attempt_number)):
                             execution = await self._executor.execute(
-                                strategy,
+                                attempted,
                                 context,
                             )
                     else:
                         execution = await self._executor.execute(
-                            strategy,
+                            attempted,
                             context,
                         )
 
@@ -831,6 +868,38 @@ class WorkflowRunner:
 
         raise AssertionError("Workflow retry execution completed without producing an outcome.")
 
+    def _replayed(
+        self,
+        *,
+        strategy: Strategy,
+        context: Context,
+        settings: ReplaySettings | None,
+        step_digest: str | None,
+        lineage: RunLineage | None,
+    ) -> Strategy:
+        """Return the strategy one attempt executes: a recorded answer, or the step's own.
+
+        The answers found are those as sensitive as the run, or less (ADR 0153).
+        """
+
+        if self._replay is None or settings is None:
+            return strategy
+
+        sensitivity = (
+            effective_sensitivity(lineage.sensitivity)
+            if lineage is not None
+            else context_sensitivity(context)
+        )
+        outcome = self._replay.replayed(
+            strategy=strategy,
+            context=context,
+            settings=settings,
+            step_digest=step_digest,
+            sensitivity=sensitivity,
+        )
+
+        return strategy if outcome is None else ReplayedStrategy(strategy=strategy, outcome=outcome)
+
     async def _execute_observed_step(
         self,
         *,
@@ -861,6 +930,8 @@ class WorkflowRunner:
             layer_index=layer_index,
             journal=journal,
             prior_attempts=prior_attempts,
+            replay=step.replay,
+            step_digest=step.definition_digest,
         )
 
         if execution is None:
@@ -1550,6 +1621,14 @@ class WorkflowRunner:
             halted=halted or terminal_error is not None,
             halting_step_id=halting_step_id,
         )
+
+        if self._replay is not None:
+            #
+            # The run's evidence matters more than its answers' index: a
+            # run whose answers cannot be recorded returns as it ran.
+            #
+            with contextlib.suppress(Exception):
+                self._replay.record(run, candidate_digests(workflow))
 
         return _WorkflowExecutionResult(
             run=run,

@@ -97,6 +97,8 @@ def generate_workflow_candidate(
                 message=workflow_step.message,
                 emit_values=workflow_step.emit_values,
                 confidence=workflow_step.confidence,
+                replay=workflow_step.replay,
+                definition_digest=workflow_step.definition_digest,
             )
         )
 

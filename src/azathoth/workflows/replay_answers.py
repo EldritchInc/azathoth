@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from azathoth.context import context_sensitivity
 from azathoth.revisions.digest import CONTENT_DIGEST_PATTERN
 from azathoth.sensitivity import Sensitivity
+from azathoth.workflows.candidate import WorkflowCandidate
 from azathoth.workflows.execution import WorkflowRun, WorkflowStepStatus
 from azathoth.workflows.models import WorkflowSpecification
 
@@ -47,20 +48,45 @@ class RecordedAnswer(BaseModel):
     sensitivity: Sensitivity
 
 
+def specification_digests(
+    specification: WorkflowSpecification,
+) -> dict[UUID, str]:
+    """Return the digest of each step's definition, by step."""
+
+    return {step.id: step.definition_digest for step in specification.steps}
+
+
+def candidate_digests(
+    candidate: WorkflowCandidate,
+) -> dict[UUID, str]:
+    """Return the digest of each step's definition, by step, for the steps that know it."""
+
+    return {
+        step.id: step.definition_digest
+        for step in candidate.steps
+        if step.definition_digest is not None
+    }
+
+
 def recorded_answers(
     run: WorkflowRun,
-    specification: WorkflowSpecification,
+    digests: Mapping[UUID, str],
     source: ReplaySource,
 ) -> tuple[RecordedAnswer, ...]:
     """Return the answers a run's steps were given, each by its replay key.
 
-    A step is recorded when it ran and its model's answer named a key: a
-    prompt or decision step bound to a model. A skipped or failed step, a
-    tool step, and a step of a run kept before replay keys are not. Each is
+    `digests` are the definitions of the run's steps, by step. A step is
+    recorded when it ran, its definition is known, and its model's answer
+    named a key: a prompt or decision step bound to a model. A skipped or
+    failed step, a tool step, a step whose answer was itself replayed, and
+    a step of a run kept before replay keys are not. A run that failed
+    records nothing, since an answer it was given may be why. Each is
     labelled as its run is.
     """
 
-    digests: Mapping[UUID, str] = {step.id: step.definition_digest for step in specification.steps}
+    if run.failed:
+        return ()
+
     sensitivity = context_sensitivity(run.initial_context)
     answers: list[RecordedAnswer] = []
 
@@ -74,6 +100,7 @@ def recorded_answers(
             or execution is None
             or metrics is None
             or metrics.replay_key is None
+            or metrics.replayed_from is not None
             or digest is None
         ):
             continue
@@ -96,5 +123,7 @@ def recorded_answers(
 __all__ = [
     "RecordedAnswer",
     "ReplaySource",
+    "candidate_digests",
     "recorded_answers",
+    "specification_digests",
 ]

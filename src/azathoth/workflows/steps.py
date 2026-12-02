@@ -171,7 +171,7 @@ class WorkflowStepSpecification(BaseModel):
     ) -> str:
         """Return the digest of what the step is, but for how it replays (ADR 0153).
 
-        A step's replay key in scope `step` names it, so changing what the step
+        Scope `step` finds only answers recorded with it, so changing what the step
         asks starts its answers afresh, while changing its slots does not.
         """
 

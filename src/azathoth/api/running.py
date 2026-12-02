@@ -158,6 +158,7 @@ from azathoth.workflows import (
     validate_idempotency_key,
     workflow_result,
 )
+from azathoth.workflows.replaying import RunReplay
 
 SENSITIVITY_WITHOUT_INPUT_MESSAGE: Final = "A sensitivity labels a run's input; give input too."
 """What a run given a label but no input is refused with (ADR 0123)."""
@@ -385,6 +386,9 @@ class Runs:
             leases=repositories.run_leases,
             children=repositories.run_children,
             content=repositories.tool_content,
+            replay=RunReplay.configured(
+                answers=repositories.replay_answers, runs=repositories.runs
+            ),
         )
 
         run_id = uuid4()
@@ -484,6 +488,9 @@ class Runs:
             leases=repositories.run_leases,
             children=repositories.run_children,
             content=repositories.tool_content,
+            replay=RunReplay.production(
+                answers=repositories.replay_answers, runs=repositories.runs
+            ),
         )
 
         def load_runtime() -> AzathothRuntime:
@@ -790,6 +797,9 @@ class Runs:
             leases=repositories.run_leases,
             children=repositories.run_children,
             content=repositories.tool_content,
+            replay=RunReplay.configured(
+                answers=repositories.replay_answers, runs=repositories.runs
+            ),
         )
 
         observer.emit(RunStarted(workflow_id=entries[0].workflow_id, run_id=run_id))

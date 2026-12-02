@@ -36,6 +36,7 @@ from azathoth.workflows import (
     journal_resumes,
     resume_production_invocation,
 )
+from azathoth.workflows.replaying import RunReplay
 
 
 def resume_run(
@@ -91,6 +92,7 @@ def _resume_run(
                     leases=stores.run_leases,
                     children=stores.run_children,
                     content=stores.tool_content,
+                    replay=RunReplay.configured(answers=stores.replay_answers, runs=stores.runs),
                 ),
             )
         )
@@ -175,6 +177,9 @@ def _resume_invocation(
                         leases=stores.run_leases,
                         children=stores.run_children,
                         content=stores.tool_content,
+                        replay=RunReplay.production(
+                            answers=stores.replay_answers, runs=stores.runs
+                        ),
                     ),
                     journal=stores.run_journal,
                     run_repository=stores.runs,

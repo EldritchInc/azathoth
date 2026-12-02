@@ -92,6 +92,7 @@ from azathoth.workflows import (
     WorkflowRollbackError,
     roll_back_workflow_production,
 )
+from azathoth.workflows.replaying import RunReplay
 
 SENSITIVITY_WITHOUT_INPUT_MESSAGE: Final = (
     "--sensitivity labels the run's input; give --input or --input-file too."
@@ -224,6 +225,10 @@ def _run_workflow(
                     leases=repositories(configuration).run_leases,
                     children=repositories(configuration).run_children,
                     content=repositories(configuration).tool_content,
+                    replay=RunReplay.configured(
+                        answers=repositories(configuration).replay_answers,
+                        runs=repositories(configuration).runs,
+                    ),
                 ),
             )
         )
@@ -561,6 +566,10 @@ def _invoke_workflow(
                     leases=repositories(configuration).run_leases,
                     children=repositories(configuration).run_children,
                     content=repositories(configuration).tool_content,
+                    replay=RunReplay.production(
+                        answers=repositories(configuration).replay_answers,
+                        runs=repositories(configuration).runs,
+                    ),
                 ),
             )
         )

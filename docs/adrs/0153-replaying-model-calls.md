@@ -63,6 +63,32 @@ game's character picks one of a few lines each time, would never vary.
   answers of its own until it is changed, and changing its slots does not
   start it afresh. The key itself never holds the step, so one answer
   serves either scope.
+- **The runner replays, before the step asks.** A step names the key of
+  what it would ask before asking it. A runner that replays looks the key
+  up on the step's first attempt, draws, and either gives the step the
+  chosen answer, read from the evidence of the run that holds it, or lets
+  it ask its model. A retry always asks, so an answer that no longer fits
+  the step is not given twice. A resumed run reuses the attempts its
+  journal recorded, so it replays as it did before it stopped.
+- **A replayed answer says so.** Its metrics name the run and step it came
+  from as `replayed_from`, keep the model and key, and cost nothing and
+  take no tokens, since nothing was asked.
+- **Production is given only production's answers.** A production run is
+  given only answers production runs recorded, so what production does
+  never depends on a workflow someone configured and tried. A configured
+  run is given either. Each records its answers as its own kind.
+  Benchmarks, experiments and optimization neither give answers nor
+  record them, so what they measure is always the model.
+- **Only a run that succeeded records, and only what it was asked.** A run
+  records its answers when it succeeds; one that fails records none,
+  since an answer it was given may be why. An answer it was given again
+  is not recorded again, so one answer never fills more than one slot.
+- **A run judged bad is evicted.** Judging a run bad evicts it, and judging
+  it good later does not bring it back.
+- **An answer whose evidence is gone is not given.** When the run that
+  holds an answer is no longer kept, or its step no longer holds an answer
+  under the key, the step asks its model. A run whose answers cannot be
+  indexed returns as it ran: its evidence matters more than the index.
 - **Only a step that asks a model replays.** A prompt step or a decision
   step may; a tool step may not, since a tool may send, write or delete.
 - **A step that does not replay serializes as steps always did,** so no
@@ -71,6 +97,11 @@ game's character picks one of a few lines each time, would never vary.
 ## Consequences
 
 - A step can be told to replay without anything else about it changing.
+- A step that replays asks its model less often, and a run of it may cost
+  less and finish sooner. Its answers come from fewer calls, so they vary
+  less; more slots keep more of them, and a step that must vary keeps few.
+- A label never leaks through replay: a run is given only answers its own
+  label could have been given.
 - The database schema moves to version 10. An SQLite file gains the two
   tables when they are first used; a PostgreSQL database gains them with
   `azathoth init`.

@@ -42,6 +42,15 @@ class StrategyResourceBinding(BaseModel):
     )
 
 
+class ReplayOrigin(BaseModel):
+    """Where a replayed answer came from: the step of the run whose evidence holds it (ADR 0153)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    run_id: UUID
+    step_id: UUID
+
+
 class StrategyExecutionMetrics(BaseModel):
     """Provider-neutral measurements produced during strategy execution.
 
@@ -50,8 +59,10 @@ class StrategyExecutionMetrics(BaseModel):
     `known_cost_basis` reads it from their provider (ADR 0132). `effort` is
     the effort the model was asked for, so a variant is measured apart from
     its model (ADR 0152). `replay_key` is the key the model's answer is
-    kept under for replaying (ADR 0153). Metrics without either serialize
-    as they always did.
+    kept under for replaying, and `replayed_from` the step whose recorded
+    answer was given again instead of asking the model, which cost nothing
+    and took no tokens (ADR 0153). Metrics without them serialize as they
+    always did.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -66,13 +77,14 @@ class StrategyExecutionMetrics(BaseModel):
     cost_basis: CostBasis | None = None
     effort: ModelEffort | None = None
     replay_key: str | None = Field(default=None, pattern=CONTENT_DIGEST_PATTERN)
+    replayed_from: ReplayOrigin | None = None
 
     @model_serializer(mode="wrap")
     def serialize_without_an_effort_not_asked_for(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, Any]:
-        """Serialize the metrics, leaving out an effort and a replay key they do not have."""
+        """Serialize the metrics, leaving out an effort and replay fields they do not have."""
 
         serialized: dict[str, Any] = handler(self)
 
@@ -81,6 +93,9 @@ class StrategyExecutionMetrics(BaseModel):
 
         if self.replay_key is None:
             serialized.pop("replay_key", None)
+
+        if self.replayed_from is None:
+            serialized.pop("replayed_from", None)
 
         return serialized
 
