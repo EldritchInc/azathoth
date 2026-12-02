@@ -9,9 +9,9 @@ fresh some of the time and its slots follow the model as it changes.
 The key says what makes two calls the same call: the model, at its effort;
 what it was asked, a prompt filled with its inputs or a decision's request,
 content named by its digest; and how its answer is read. Scope `model`
-stops there, so every workflow asking a model the same thing shares its
-answers; scope `step` adds the step's definition, so a step keeps answers
-of its own until it is changed.
+finds answers by the key alone, so every workflow asking a model the same
+thing shares them; scope `step` finds only those its step's definition
+recorded, so a step keeps answers of its own until it is changed.
 """
 
 from enum import StrEnum
@@ -69,13 +69,11 @@ def replay_key(
     model: str,
     request: JsonValue,
     reading: JsonValue,
-    step: str | None = None,
 ) -> str:
     """Return the digest that a call's recorded answers are kept and found under.
 
     `model` is the identifier of the model that answers, naming its effort;
-    `request` what it was asked, as JSON; `reading` how its answer is read;
-    and `step` the digest of the step's definition, for scope `step`.
+    `request` what it was asked, as JSON; and `reading` how its answer is read.
     """
 
     return json_digest(
@@ -84,7 +82,6 @@ def replay_key(
             "model": model,
             "request": request,
             "reading": reading,
-            "step": step,
         }
     )
 
@@ -94,7 +91,6 @@ def prompt_replay_key(
     model: str,
     prompt: Prompt,
     output_format: PromptOutputFormat,
-    step: str | None = None,
 ) -> str:
     """Return the replay key of a filled prompt sent to a model, read in an output format.
 
@@ -106,7 +102,6 @@ def prompt_replay_key(
         model=model,
         request={"prompt": prompt.model_dump(mode="json")},
         reading={"output_format": output_format.value},
-        step=step,
     )
 
 
@@ -114,7 +109,6 @@ def decision_replay_key(
     *,
     model: str,
     request: DecisionRequest,
-    step: str | None = None,
 ) -> str:
     """Return the replay key of a decision model's questions about one input."""
 
@@ -122,5 +116,4 @@ def decision_replay_key(
         model=model,
         request={"decision": request.model_dump(mode="json")},
         reading={"output_format": "decision"},
-        step=step,
     )

@@ -74,6 +74,7 @@ from azathoth.tools import (
 from azathoth.workflows import (
     PRODUCTION_INVOCATION_RUN_TABLES,
     PRODUCTION_INVOCATION_TABLES,
+    REPLAY_ANSWER_TABLES,
     RUN_PROGRESS_TABLES,
     WORKFLOW_BENCHMARK_EXECUTION_TABLES,
     WORKFLOW_EXPERIMENT_TABLES,
@@ -85,11 +86,13 @@ from azathoth.workflows import (
     WORKFLOW_SPECIFICATION_TABLES,
     ProductionInvocationRepository,
     ProductionInvocationRunRepository,
+    ReplayAnswerRepository,
     RunChildRepository,
     RunJournalRepository,
     RunLeaseRepository,
     SQLiteProductionInvocationRepository,
     SQLiteProductionInvocationRunRepository,
+    SQLiteReplayAnswerRepository,
     SQLiteWorkflowBenchmarkExecutionRepository,
     SQLiteWorkflowExperimentRepository,
     SQLiteWorkflowProductionRevisionRepository,
@@ -100,6 +103,7 @@ from azathoth.workflows import (
     SQLiteWorkflowRunRepository,
     SqlProductionInvocationRepository,
     SqlProductionInvocationRunRepository,
+    SqlReplayAnswerRepository,
     SqlRunChildRepository,
     SqlRunJournalRepository,
     SqlRunLeaseRepository,
@@ -151,6 +155,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *REMOTE_TABLES,
     *SERVICE_JOB_TABLES,
     *REMOTE_TOKEN_COMMAND_TABLES,
+    *REPLAY_ANSWER_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -280,6 +285,20 @@ class Repositories:
             SQLiteWorkflowRunFeedbackRepository(path)
             if path is not None
             else SqlWorkflowRunFeedbackRepository(self._database)
+        )
+
+    @cached_property
+    def replay_answers(
+        self,
+    ) -> ReplayAnswerRepository:
+        """Return where the answers models gave are kept, by replay key (ADR 0153)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteReplayAnswerRepository(path)
+            if path is not None
+            else SqlReplayAnswerRepository(self._database)
         )
 
     @cached_property

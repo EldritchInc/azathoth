@@ -3,6 +3,7 @@
 from azathoth.context import Context, active_step_lineage
 from azathoth.prompting.exceptions import RestrictedInputRefusedError
 from azathoth.prompting.models import ModelBinding, PromptTemplate
+from azathoth.prompting.replay import decision_replay_key
 from azathoth.providers import (
     DecisionModel,
     DecisionQuestion,
@@ -112,9 +113,8 @@ class ContextDecisionStrategy:
                 "a decision step asks its questions of text alone."
             )
 
-        response = await self._decision_model.decide(
-            DecisionRequest(text=prompt.text, questions=self._questions)
-        )
+        request = DecisionRequest(text=prompt.text, questions=self._questions)
+        response = await self._decision_model.decide(request)
 
         if self._model_binding is not None:
             self._model_binding.validate_response(response)
@@ -135,6 +135,11 @@ class ContextDecisionStrategy:
                 latency_ms=response.latency_ms,
                 estimated_cost_usd=response.estimated_cost_usd,
                 cost_basis=response.cost_basis,
+                replay_key=(
+                    None
+                    if self._model_binding is None
+                    else decision_replay_key(model=self._model_binding.identifier, request=request)
+                ),
             ),
         )
 

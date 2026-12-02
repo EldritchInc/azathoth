@@ -4,7 +4,8 @@ A step replays with probability n/(slots+1) from n recorded answers, never
 always. Only a step that asks a model replays, and a step that does not
 replay serializes as steps always did. The key names the model at its
 effort, what it was asked, content by its digest, and how its answer is
-read; scope `step` adds the step's definition, but not how it replays.
+read, never the step; a step's definition, which scope `step` finds its
+answers by, leaves out how it replays.
 """
 
 import re
@@ -148,9 +149,8 @@ def key(
     *,
     model: str = MODEL,
     output_format: PromptOutputFormat = PromptOutputFormat.TEXT,
-    step: str | None = None,
 ) -> str:
-    return prompt_replay_key(model=model, prompt=prompt, output_format=output_format, step=step)
+    return prompt_replay_key(model=model, prompt=prompt, output_format=output_format)
 
 
 def test_one_call_has_one_key() -> None:
@@ -170,11 +170,9 @@ def test_what_is_asked_who_answers_and_how_it_is_read_each_make_a_call_another()
         key(asked, model=f"{MODEL}@high"),
         key(asked, model="openrouter/example/plain"),
         key(asked, output_format=PromptOutputFormat.JSON),
-        key(asked, step="a" * 64),
-        key(asked, step="b" * 64),
     }
 
-    assert len(keys) == 8
+    assert len(keys) == 6
 
 
 def test_content_is_keyed_by_its_digest() -> None:
@@ -206,19 +204,15 @@ def test_a_decision_is_keyed_apart_from_a_prompt_of_the_same_words() -> None:
         model=MODEL, request=request
     )
     assert decision_replay_key(model=MODEL, request=request) != key(Prompt(text="Earth is round."))
-    assert decision_replay_key(model=MODEL, request=request, step="a" * 64) != (
-        decision_replay_key(model=MODEL, request=request)
-    )
 
 
-def test_a_key_is_the_digest_of_its_version_model_request_reading_and_step() -> None:
+def test_a_key_is_the_digest_of_its_version_model_request_and_reading() -> None:
     assert replay_key(model=MODEL, request="x", reading="y") == json_digest(
         {
             "version": REPLAY_KEY_VERSION,
             "model": MODEL,
             "request": "x",
             "reading": "y",
-            "step": None,
         }
     )
     assert REPLAY_KEY_VERSION == 1

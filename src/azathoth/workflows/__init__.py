@@ -153,6 +153,10 @@ from azathoth.workflows.memory_production_revision_repository import (
     InMemoryWorkflowProductionRevisionRepository,
     require_workflow_production_revision_repository,
 )
+from azathoth.workflows.memory_replay_answer_repository import (
+    InMemoryReplayAnswerRepository,
+    require_replay_answer_repository,
+)
 from azathoth.workflows.memory_repository import (
     InMemoryWorkflowRepository,
     require_workflow_repository,
@@ -257,6 +261,8 @@ from azathoth.workflows.references import (
 from azathoth.workflows.reliability import (
     WorkflowReliabilityMetrics,
 )
+from azathoth.workflows.replay_answer_repository import ReplayAnswerRepository
+from azathoth.workflows.replay_answers import RecordedAnswer, ReplaySource, recorded_answers
 from azathoth.workflows.repository import WorkflowRepository
 from azathoth.workflows.result import (
     WorkflowResultError,
@@ -396,6 +402,10 @@ from azathoth.workflows.sql_production_revision_repository import (
     WORKFLOW_PRODUCTION_REVISION_TABLES,
     SqlWorkflowProductionRevisionRepository,
 )
+from azathoth.workflows.sql_replay_answer_repository import (
+    REPLAY_ANSWER_TABLES,
+    SqlReplayAnswerRepository,
+)
 from azathoth.workflows.sql_repository import (
     WORKFLOW_SPECIFICATION_TABLES,
     SqlWorkflowRepository,
@@ -432,6 +442,7 @@ from azathoth.workflows.sqlite_production_repository import (
 from azathoth.workflows.sqlite_production_revision_repository import (
     SQLiteWorkflowProductionRevisionRepository,
 )
+from azathoth.workflows.sqlite_replay_answer_repository import SQLiteReplayAnswerRepository
 from azathoth.workflows.sqlite_repository import SQLiteWorkflowRepository
 from azathoth.workflows.sqlite_run_evaluation_repository import (
     SQLiteWorkflowRunEvaluationRepository,
@@ -555,6 +566,15 @@ __all__ = [
     "WORKFLOW_EXPERIMENT_TABLES",
     "WORKFLOW_RUN_EVALUATION_TABLES",
     "WORKFLOW_RUN_FEEDBACK_TABLES",
+    "REPLAY_ANSWER_TABLES",
+    "SqlReplayAnswerRepository",
+    "SQLiteReplayAnswerRepository",
+    "InMemoryReplayAnswerRepository",
+    "require_replay_answer_repository",
+    "ReplayAnswerRepository",
+    "RecordedAnswer",
+    "ReplaySource",
+    "recorded_answers",
     "WORKFLOW_RUN_TABLES",
     "BenchmarkCaseSourceError",
     "CitationEvidenceError",

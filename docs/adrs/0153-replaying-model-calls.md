@@ -36,12 +36,33 @@ game's character picks one of a few lines each time, would never vary.
   with its inputs, or a decision's questions, content named by its digest;
   and how its answer is read, its output format. A key names its version,
   so a key made otherwise never matches it.
+- **A step's metrics name its answer's key.** A prompt or decision step
+  bound to a model records the key of what it asked as `replay_key` in
+  its metrics, so a run's evidence says which answers it holds. A step
+  with no model bound records none, and metrics without a key serialize
+  as they always did.
+- **An index points at the evidence.** Each answer a run recorded is
+  indexed by its key: the run and step that hold it, the digest of that
+  step's definition, whether a production run or a configured one gave
+  it, the run's label, and when. The index holds digests and identifiers,
+  never an answer; the answer stays in the run. A run and step are
+  indexed once. The index is two tables, `replay_answers` and
+  `replay_evicted_runs`, which schema version 10 adds.
+- **Answers are found latest first, as sensitive as the run asking.** A
+  lookup by key returns at most the answers asked for, the latest first,
+  from the sources asked for, and only those labelled no higher than the
+  run that asks.
+- **An evicted run is never replayed.** Evicting a run marks it, so none
+  of its answers, kept or recorded later, is found again. Evicting it
+  twice evicts nothing more.
 - **Scope `model` shares answers; scope `step` keeps them.** A model's
   answer does not depend on the workflow asking it, so scope `model`, the
   default, lets every step that asks a model the same thing share its
-  answers. Scope `step` adds the digest of the step's definition, all of
-  it but how it replays, so the step keeps answers of its own until it is
-  changed, and changing its slots does not start it afresh.
+  answers. Scope `step` finds only answers recorded with the digest of
+  the step's definition, all of it but how it replays, so the step keeps
+  answers of its own until it is changed, and changing its slots does not
+  start it afresh. The key itself never holds the step, so one answer
+  serves either scope.
 - **Only a step that asks a model replays.** A prompt step or a decision
   step may; a tool step may not, since a tool may send, write or delete.
 - **A step that does not replay serializes as steps always did,** so no
@@ -50,6 +71,9 @@ game's character picks one of a few lines each time, would never vary.
 ## Consequences
 
 - A step can be told to replay without anything else about it changing.
+- The database schema moves to version 10. An SQLite file gains the two
+  tables when they are first used; a PostgreSQL database gains them with
+  `azathoth init`.
 - Two workflows asking one model the same question share its answers, and
   a step whose prompt changes, or whose model or effort does, asks afresh.
 

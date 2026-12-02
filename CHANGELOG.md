@@ -230,8 +230,15 @@ a step can replay its model's recorded answers rather than ask again.
   it always runs fresh some of the time. A call's answers are kept under a
   key: the model at its effort, the filled prompt or the decision's
   questions, content by its digest, and the output format; scope `step`
-  adds the step's definition. A tool step never replays, and a step that
-  does not serializes as steps always did
+  finds only answers recorded with the step's definition. A tool step
+  never replays, and a step that does not serializes as steps always did
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- A step bound to a model names its answer's key as `replay_key` in its
+  metrics. Each recorded answer is indexed by its key, pointing at the run
+  and step that hold it, and found latest first, by source, by the asking
+  run's label and, for scope `step`, by the step's definition. An evicted
+  run's answers are never found again. Schema version 10 adds the
+  `replay_answers` and `replay_evicted_runs` tables
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant

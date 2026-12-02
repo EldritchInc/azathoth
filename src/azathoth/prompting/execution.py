@@ -8,6 +8,7 @@ from azathoth.prompting.content import read_prompt_content
 from azathoth.prompting.exceptions import PromptOutputFormatError
 from azathoth.prompting.models import ModelBinding
 from azathoth.prompting.output_format import PromptOutputFormat, parse_json_reply
+from azathoth.prompting.replay import prompt_replay_key
 from azathoth.providers import (
     LanguageModel,
     ModelResponse,
@@ -113,6 +114,15 @@ async def execute_prompt_response(
             estimated_cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
             effort=None if model_binding is None else split_effort(model_binding.identifier)[1],
+            replay_key=(
+                None
+                if model_binding is None
+                else prompt_replay_key(
+                    model=model_binding.identifier,
+                    prompt=prompt,
+                    output_format=output_format,
+                )
+            ),
         ),
     )
 
