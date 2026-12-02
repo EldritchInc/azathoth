@@ -83,20 +83,17 @@ def _materialize_step(
 
     model_binding = bound_model(step_specification, candidate_strategy)
 
-    provider, separator, model = model_binding.identifier.partition("/")
-
-    if not separator or not provider or not model:
+    try:
+        selection = FixedModelSelection.from_identifier(model_binding.identifier)
+    except ValueError as error:
         raise ValueError(
             "Prompt-backed workflow candidate model bindings must use "
             "provider-qualified identifiers."
-        )
+        ) from error
 
     promoted_prompt = step_specification.model_copy(
         update={
-            "model_selection": FixedModelSelection(
-                provider=provider,
-                model=model,
-            ),
+            "model_selection": selection,
         }
     )
 

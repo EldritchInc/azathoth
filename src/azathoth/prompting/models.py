@@ -23,6 +23,7 @@ from azathoth.providers import (
     Prompt,
     PromptPart,
     TextPart,
+    split_effort,
 )
 
 
@@ -37,11 +38,15 @@ class ModelBinding(BaseModel):
         self,
         response: ModelResponse | DecisionResponse,
     ) -> None:
-        """Ensure a model's response, or a decision model's, came from the configured model."""
+        """Ensure a model's response, or a decision model's, came from the configured model.
+
+        A provider answers as the model, whatever effort it was asked for,
+        so a variant's response is the model's (ADR 0152).
+        """
 
         reported_identifier = f"{response.provider}/{response.model}"
 
-        if reported_identifier != self.identifier:
+        if reported_identifier not in {self.identifier, split_effort(self.identifier)[0]}:
             raise ModelBindingMismatchError(
                 "Model response identifier "
                 f"{reported_identifier!r} does not match configured "

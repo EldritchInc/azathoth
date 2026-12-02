@@ -212,13 +212,13 @@ def _unknown_cost(
 ) -> str:
     """Return why a step's unknown cost keeps its run from being scored (ADR 0103)."""
 
-    if metrics.provider is None or metrics.model is None:
+    if metrics.model_identifier is None:
         return f"Workflow step {step_id} has no estimated cost, so its run cannot be scored."
 
     where = f" in {BEDROCK_PRICING_VARIABLE}" if metrics.provider == BEDROCK_PROVIDER else ""
 
     return (
-        f"Workflow step {step_id} ran model {metrics.provider}/{metrics.model}, whose cost "
+        f"Workflow step {step_id} ran model {metrics.model_identifier}, whose cost "
         f"is unknown; price the model{where} to score its run."
     )
 

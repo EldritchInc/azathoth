@@ -158,11 +158,7 @@ def _steps(
     for step in run.steps:
         execution = step.execution
         metrics = execution.metrics if execution is not None else None
-        model = (
-            f"{metrics.provider}/{metrics.model}"
-            if metrics is not None and metrics.provider is not None and metrics.model is not None
-            else None
-        )
+        model = metrics.model_identifier if metrics is not None else None
 
         steps.append(
             ExperimentStep(

@@ -15,6 +15,7 @@ from azathoth.cli.remote_models import (
     deauthorize_model_on_remote,
     list_models_on_remote,
     list_portfolio_on_remote,
+    listed_model_line,
     model_policy_on_remote,
     show_model_on_remote,
 )
@@ -22,6 +23,7 @@ from azathoth.cli.rendering.prices import price_text
 from azathoth.cli.service import current_author
 from azathoth.providers import (
     ModelCapability,
+    ModelEffort,
     ModelMetadata,
     ModelModality,
     ModelPortfolioEntry,
@@ -48,7 +50,13 @@ def list_models() -> int:
     runtime = load_runtime(configuration)
 
     for model in runtime.models.models:
-        print(f"{model.identifier}  {model.display_name}")
+        print(
+            listed_model_line(
+                model.identifier,
+                model.display_name,
+                tuple(effort.value for effort in ModelEffort if effort in model.efforts),
+            )
+        )
 
     return 0
 
@@ -345,6 +353,8 @@ def _print_model(
 
     print(f"Capabilities: {_render_values(model.capabilities)}")
 
+    print(f"Efforts: {_render_efforts(model.efforts)}")
+
     print(f"Context Window: {_render_optional_integer(model.context_window_tokens)}")
 
     print(f"Maximum Output Tokens: {_render_optional_integer(model.maximum_output_tokens)}")
@@ -357,6 +367,16 @@ def _print_model(
     print(f"Input Price: {price_text(model.pricing.input_usd_per_million_tokens)}")
 
     print(f"Output Price: {price_text(model.pricing.output_usd_per_million_tokens)}")
+
+
+def _render_efforts(
+    efforts: frozenset[ModelEffort],
+) -> str:
+    """Render the efforts a model takes, from least to most, or `none` (ADR 0152)."""
+
+    taken = [effort.value for effort in ModelEffort if effort in efforts]
+
+    return ", ".join(taken) if taken else "none"
 
 
 def _render_values(

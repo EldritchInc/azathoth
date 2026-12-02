@@ -315,6 +315,7 @@ def _provider_model(
         context_window_tokens=declared.context_window_tokens,
         maximum_output_tokens=declared.maximum_output_tokens,
         pricing=declared.pricing,
+        efforts=declared.efforts,
     )
 
 

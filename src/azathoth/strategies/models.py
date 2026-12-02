@@ -1,5 +1,6 @@
 """Domain models shared by executable Azathoth strategies."""
 
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -7,11 +8,14 @@ from pydantic import (
     ConfigDict,
     Field,
     JsonValue,
+    SerializerFunctionWrapHandler,
+    model_serializer,
     model_validator,
 )
 
 from azathoth.context import ContextEvent
 from azathoth.costs import CostBasis, cost_basis_of, require_cost_for_basis
+from azathoth.providers.models import ModelEffort, with_effort
 
 
 class StrategyMetadata(BaseModel):
@@ -42,7 +46,9 @@ class StrategyExecutionMetrics(BaseModel):
 
     `cost_basis` says how `estimated_cost_usd` is known, as the model's
     reply said; metrics stored before 1.5 have none, and
-    `known_cost_basis` reads it from their provider (ADR 0132).
+    `known_cost_basis` reads it from their provider (ADR 0132). `effort` is
+    the effort the model was asked for, so a variant is measured apart from
+    its model (ADR 0152); metrics without one serialize as they always did.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -55,6 +61,30 @@ class StrategyExecutionMetrics(BaseModel):
     latency_ms: int | None = Field(default=None, ge=0)
     estimated_cost_usd: float | None = Field(default=None, ge=0.0)
     cost_basis: CostBasis | None = None
+    effort: ModelEffort | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize_without_an_effort_not_asked_for(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the metrics, leaving out an effort the model was not asked for."""
+
+        serialized: dict[str, Any] = handler(self)
+
+        if self.effort is None:
+            serialized.pop("effort", None)
+
+        return serialized
+
+    @property
+    def model_identifier(self) -> str | None:
+        """Return the identifier of the model that ran, naming its effort, or None unknown."""
+
+        if self.provider is None or self.model is None:
+            return None
+
+        return with_effort(f"{self.provider}/{self.model}", self.effort)
 
     @property
     def known_cost_basis(self) -> CostBasis | None:

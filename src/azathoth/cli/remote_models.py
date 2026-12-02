@@ -48,7 +48,7 @@ def list_models_on_remote() -> int:
         return _refused(exc)
 
     for model in models:
-        print(f"{model.identifier}  {model.display_name}")
+        print(listed_model_line(model.identifier, model.display_name, model.efforts))
 
     return 0
 
@@ -59,6 +59,18 @@ def _values(
     """Render a model's modalities or capabilities, or `none`."""
 
     return ", ".join(values) if values else "none"
+
+
+def listed_model_line(
+    identifier: str,
+    display_name: str,
+    efforts: tuple[str, ...],
+) -> str:
+    """Return one model's line of `model list`: its identifier, name and any efforts it takes."""
+
+    line = f"{identifier}  {display_name}"
+
+    return f"{line}  [efforts: {', '.join(efforts)}]" if efforts else line
 
 
 def _integer(
@@ -86,6 +98,7 @@ def show_model_on_remote(
     print(f"Input Modalities: {_values(model.input_modalities)}")
     print(f"Output Modalities: {_values(model.output_modalities)}")
     print(f"Capabilities: {_values(model.capabilities)}")
+    print(f"Efforts: {_values(model.efforts)}")
     print(f"Context Window: {_integer(model.context_window_tokens)}")
     print(f"Maximum Output Tokens: {_integer(model.maximum_output_tokens)}")
 

@@ -38,6 +38,7 @@ from azathoth.providers import (
     LanguageModelRegistry,
     ModelCatalog,
     ModelDiscoveryError,
+    ModelEffort,
     ModelExecutionError,
     ModelMetadata,
     ModelModality,
@@ -113,6 +114,7 @@ def _summary(
         input_modalities=tuple(sorted(value.value for value in model.input_modalities)),
         output_modalities=tuple(sorted(value.value for value in model.output_modalities)),
         capabilities=tuple(sorted(value.value for value in model.capabilities)),
+        efforts=tuple(effort.value for effort in ModelEffort if effort in model.efforts),
         context_window_tokens=model.context_window_tokens,
         maximum_output_tokens=model.maximum_output_tokens,
         input_usd_per_million_tokens=(

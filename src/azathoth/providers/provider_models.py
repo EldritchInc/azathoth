@@ -2,16 +2,20 @@
 
 from datetime import UTC, datetime
 from hashlib import sha256
+from typing import Any
 from uuid import UUID, uuid4
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
 )
 
 from azathoth.providers.models import (
     ModelCapability,
+    ModelEffort,
     ModelModality,
     ModelPricing,
 )
@@ -59,6 +63,23 @@ class ProviderModel(BaseModel):
     )
 
     pricing: ModelPricing | None = None
+
+    efforts: frozenset[ModelEffort] = frozenset()
+    """The efforts the provider says the model can be asked for (ADR 0152)."""
+
+    @model_serializer(mode="wrap")
+    def serialize_without_efforts_it_does_not_take(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the model, leaving out efforts it takes none of, so its fingerprint holds."""
+
+        serialized: dict[str, Any] = handler(self)
+
+        if not self.efforts:
+            serialized.pop("efforts", None)
+
+        return serialized
 
     @property
     def identifier(self) -> str:

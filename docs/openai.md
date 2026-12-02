@@ -89,6 +89,12 @@ OpenAI's `text-embedding-` models are listed as embedding models, such as
 OpenAI model, with an output price of 0. See
 [Embedding Texts](embeddings.md).
 
+## Effort
+
+Models reached directly here take no effort, as the listing does not say
+which a model takes. Reach the same model through OpenRouter or the AI
+Gateway to ask it for one. See [Asking a Model for an Effort](effort.md).
+
 ## Troubleshooting
 
 **No `openai/` models are listed**: `OPENAI_API_KEY` isn't set in this

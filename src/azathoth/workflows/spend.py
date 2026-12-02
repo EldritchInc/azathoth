@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from azathoth.costs import CostBasis
 from azathoth.evaluation import judge_call_usages
+from azathoth.providers import with_effort
 from azathoth.workflows.execution import WorkflowRun, WorkflowStepRun
 from azathoth.workflows.run_children import RunChild
 from azathoth.workflows.run_evaluation import WorkflowRunEvaluation
@@ -145,7 +146,9 @@ def _run_entries(
                 workflow_name=run.workflow.name,
                 run_id=run.id,
                 provider=metrics.provider,
-                model=metrics.model,
+                model=(
+                    None if metrics.model is None else with_effort(metrics.model, metrics.effort)
+                ),
                 cost_usd=cost,
                 cost_basis=None if cost is None else metrics.known_cost_basis,
             )

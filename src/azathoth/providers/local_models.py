@@ -22,7 +22,7 @@ from typing import Annotated, Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from azathoth.providers.exceptions import ProviderSetupError
-from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
+from azathoth.providers.models import ModelCapability, ModelEffort, ModelModality, ModelPricing
 
 LOCAL_PROVIDER: Final = "local"
 """The provider of every model a local server serves, as in `local/<server>/<model>`."""
@@ -56,7 +56,8 @@ class LocalModel(BaseModel):
 
     A model declared without a price is unpriced: it can run, but the
     optimizer never substitutes it as a cheaper model. A model whose input
-    modalities include `file` is sent PDFs.
+    modalities include `file` is sent PDFs. `efforts` are those its server
+    takes as `reasoning_effort` (ADR 0152).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -68,6 +69,7 @@ class LocalModel(BaseModel):
     input_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
     output_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
     capabilities: frozenset[ModelCapability] = frozenset()
+    efforts: frozenset[ModelEffort] = frozenset()
 
     @property
     def reads_pdfs(

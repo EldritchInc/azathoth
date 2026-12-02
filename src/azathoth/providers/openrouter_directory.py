@@ -21,6 +21,7 @@ from azathoth.providers.exceptions import (
     ModelDiscoveryError,
 )
 from azathoth.providers.models import (
+    EVERY_EFFORT,
     ModelCapability,
     ModelModality,
     ModelPricing,
@@ -313,6 +314,7 @@ def _normalize_model(
         context_window_tokens=_positive_or_none(model.context_length),
         maximum_output_tokens=maximum_output_tokens,
         pricing=_normalize_pricing(model.pricing),
+        efforts=EVERY_EFFORT if "reasoning" in model.supported_parameters else frozenset(),
     )
 
 

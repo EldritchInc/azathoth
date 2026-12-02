@@ -275,6 +275,13 @@ You pay OpenRouter for every model call your workflows and judges make.
 The credit limit on your key is the simplest safeguard. OpenRouter's activity
 page shows exactly what was spent.
 
+## Effort
+
+A model whose parameters include `reasoning` takes every effort, sent as
+`reasoning.effort`, and each is a variant of it, such as
+`openrouter/example/thinker@low`. See
+[Asking a Model for an Effort](effort.md).
+
 ## Embedding Models
 
 OpenRouter's embedding models come from its own embeddings listing, such

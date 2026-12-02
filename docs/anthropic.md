@@ -109,6 +109,13 @@ calls that show the same content again within a few minutes read it, at a
 tenth of the price. A run shows how many tokens were read from and written
 to the cache, and its cost counts each at its own rate.
 
+## Effort
+
+A model takes the efforts its effort capability supports, of `low`,
+`medium` and `high`, sent as `output_config.effort`; each is a variant of
+it, such as `anthropic/claude-opus-5-5@low`. See
+[Asking a Model for an Effort](effort.md).
+
 ## Troubleshooting
 
 **No `anthropic/` models are listed**: `ANTHROPIC_API_KEY` isn't set in this

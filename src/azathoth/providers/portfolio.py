@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from azathoth.providers.models import split_effort
 from azathoth.sensitivity import UNKNOWN_DATA_POLICY, DataPolicy
 
 
@@ -93,9 +94,18 @@ class ModelPortfolio(BaseModel):
         self,
         identifier: str,
     ) -> ModelPortfolioEntry | None:
-        """Return one authorized model by provider-qualified identifier."""
+        """Return one authorized model by provider-qualified identifier.
+
+        Authorizing a model authorizes every effort it takes, so a variant's
+        identifier, `provider/model@low`, returns the model's entry (ADR 0152).
+        """
+
+        base = split_effort(identifier)[0]
 
         return next(
             (entry for entry in self.entries if entry.identifier == identifier),
+            None,
+        ) or next(
+            (entry for entry in self.entries if entry.identifier == base),
             None,
         )

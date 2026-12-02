@@ -76,6 +76,12 @@ input limit, and embed at most 100 texts a request. Price them in the
 prices document, with an output price of 0. See
 [Embedding Texts](embeddings.md).
 
+## Effort
+
+Models reached directly here take no effort, as the listing does not say
+which a model takes. Reach the same model through OpenRouter or the AI
+Gateway to ask it for one. See [Asking a Model for an Effort](effort.md).
+
 ## Troubleshooting
 
 **No `google/` models are listed**: `GEMINI_API_KEY` isn't set in this

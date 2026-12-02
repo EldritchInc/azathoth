@@ -23,7 +23,13 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing, model_kind
+from azathoth.providers.models import (
+    ModelCapability,
+    ModelModality,
+    ModelPricing,
+    efforts_named,
+    model_kind,
+)
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
@@ -82,6 +88,15 @@ class _Pricing(BaseModel):
     input_cache_write: str | None = None
 
 
+class _ReasoningOption(BaseModel):
+    """One control the catalog says a model's reasoning takes: `effort` lists its values."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: str
+    values: tuple[str, ...] = ()
+
+
 class _Model(BaseModel):
     """A model of the Gateway's catalog."""
 
@@ -95,6 +110,7 @@ class _Model(BaseModel):
     tags: tuple[str, ...] = ()
     modalities: _Modalities = _Modalities(input=("text",), output=("text",))
     supported_parameters: tuple[str, ...] = ()
+    reasoning_options: tuple[_ReasoningOption, ...] = ()
     pricing: _Pricing | None = None
 
 
@@ -290,6 +306,12 @@ def _normalize(
         context_window_tokens=_positive_or_none(model.context_window),
         maximum_output_tokens=_positive_or_none(model.max_tokens),
         pricing=_pricing(model.pricing),
+        efforts=efforts_named(
+            value
+            for option in model.reasoning_options
+            if option.type == "effort"
+            for value in option.values
+        ),
     )
 
 

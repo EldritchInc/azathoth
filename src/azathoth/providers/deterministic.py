@@ -17,7 +17,7 @@ from azathoth.providers.decisions import (
     ScoreQuestion,
 )
 from azathoth.providers.embeddings import EmbeddingRequest, EmbeddingResponse
-from azathoth.providers.models import ModelResponse, Prompt
+from azathoth.providers.models import ModelEffort, ModelResponse, Prompt
 
 
 class DeterministicLanguageModel:
@@ -29,10 +29,33 @@ class DeterministicLanguageModel:
         provider: str = "deterministic",
         model: str = "deterministic",
         response_text: str = "deterministic response",
+        effort: ModelEffort | None = None,
     ) -> None:
         self._provider = provider
         self._model = model
         self._response_text = response_text
+        self._effort = effort
+
+    @property
+    def effort(
+        self,
+    ) -> ModelEffort | None:
+        """Return the effort the model is asked for, if any (ADR 0152)."""
+
+        return self._effort
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> "DeterministicLanguageModel":
+        """Return the same model, asked for an effort, which changes nothing it answers."""
+
+        return DeterministicLanguageModel(
+            provider=self._provider,
+            model=self._model,
+            response_text=self._response_text,
+            effort=effort,
+        )
 
     async def complete(
         self,

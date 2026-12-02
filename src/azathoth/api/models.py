@@ -920,6 +920,14 @@ class ModelSummary(ApiModel):
 
     capabilities: tuple[str, ...]
 
+    efforts: tuple[str, ...] = Field(
+        default=(),
+        description=(
+            "The efforts the model takes, from least to most, each a variant of it named "
+            "`<provider>/<model>@<effort>` (ADR 0152)."
+        ),
+    )
+
     context_window_tokens: int | None
 
     maximum_output_tokens: int | None
@@ -1727,6 +1735,11 @@ class StepMetrics(ApiModel):
     latency_ms: int | None
 
     estimated_cost_usd: float | None
+
+    effort: str | None = Field(
+        default=None,
+        description="The effort the model was asked for, or None when it was asked for none.",
+    )
 
 
 class StepFailure(ApiModel):
