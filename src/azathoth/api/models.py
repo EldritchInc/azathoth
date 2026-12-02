@@ -903,7 +903,7 @@ class ModelSummary(ApiModel):
     What its provider does not publish is `None`: Azathoth never guesses a
     context window, an output limit or a price. A variant is its model at
     one of the efforts it takes, as matching a step that asks for efforts
-    names it (ADR 0156).
+    names it (ADR 0155).
     """
 
     identifier: str = Field(
@@ -2879,7 +2879,7 @@ class ReplayReport(ApiModel):
 
 
 class WorkflowReplaySummary(ApiModel):
-    """What replay did in one workflow, summed from its report (ADR 0156).
+    """What replay did in one workflow, summed from its report (ADR 0155).
 
     It sums `runs.replays` of the workflow: its configured and production
     runs, the steps that asked a model in them, the answers asked and
@@ -2919,7 +2919,7 @@ class WorkflowReplaySummary(ApiModel):
 
 
 class ReplaySummary(ApiModel):
-    """What replay did across an instance's workflows (ADR 0156).
+    """What replay did across an instance's workflows (ADR 0155).
 
     Each workflow with a configured or production run is summed, in the
     order its configuration was first imported, then those no longer

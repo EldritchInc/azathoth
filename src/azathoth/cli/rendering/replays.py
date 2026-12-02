@@ -1,6 +1,6 @@
 """Rendering how a workflow's steps were answered, asked or replayed (ADR 0153), and across all.
 
-The summary across an instance's workflows is ADR 0156's.
+The summary across an instance's workflows is ADR 0155's.
 """
 
 from azathoth import api

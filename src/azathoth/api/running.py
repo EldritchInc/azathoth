@@ -795,7 +795,7 @@ class Runs:
     def replay_summary(
         self,
     ) -> ReplaySummary:
-        """Return what replay did in each of the instance's workflows that has runs (ADR 0156).
+        """Return what replay did in each of the instance's workflows that has runs (ADR 0155).
 
         Every kept run is read once. Each workflow with a configured or
         production run is summed as `runs.replays` reports it: its runs, the
@@ -863,7 +863,7 @@ class Runs:
         """Continue an interrupted configured run from its journal, and keep it (ADR 0129).
 
         It resumes from the revision it started from, under its own ID, in
-        the replay mode it started in (ADR 0156), reporting events as
+        the replay mode it started in (ADR 0155), reporting events as
         `runs.run` does, and returns its result as `runs.run` would have. A
         run that executes a production invocation resumes as its invocation,
         with `invocations.resume`.
@@ -1302,7 +1302,7 @@ def replay_totals(
     *,
     name: str,
 ) -> WorkflowReplaySummary:
-    """Return one workflow's replay report summed, under the name given (ADR 0156)."""
+    """Return one workflow's replay report summed, under the name given (ADR 0155)."""
 
     return WorkflowReplaySummary(
         workflow_id=report.workflow_id,

@@ -436,7 +436,7 @@ does without a workflow: a `ReplaySummary` holding a
 model, the answers asked and replayed, and what they spent and saved,
 those of unknown cost counted apart, then the instance's totals. Every
 kept run is read once. Workflows follow the order their configuration was
-first imported, then those no longer configured (ADR 0156).
+first imported, then those no longer configured (ADR 0155).
 
 `instance.runs.try_step(document, step_id, inputs=None, input=None,
 sensitivity=None, on_event=None, cancel=None)` tries one step of a workflow document alone,

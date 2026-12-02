@@ -415,7 +415,7 @@ class Models:
         each matching model's variants at the efforts asked that it takes,
         in the order of the efforts, each naming its `effort`, and no model
         that takes none of them, as candidate generation finds them (ADR
-        0156).
+        0155).
 
         It is the `read_portfolio` action (ADR 0134).
 

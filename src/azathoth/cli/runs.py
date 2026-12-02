@@ -59,7 +59,7 @@ def show_workflow_replays(
     For each step: answers asked and replayed, what they cost and saved,
     and how often its model agreed with itself (ADR 0153). Without a
     workflow, what replay did in each workflow that has runs, through
-    `runs.replay_summary` (ADR 0156).
+    `runs.replay_summary` (ADR 0155).
     """
 
     configuration = CliRuntimeConfiguration.from_environment()

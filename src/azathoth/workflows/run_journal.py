@@ -4,7 +4,7 @@ A run's journal is append-only and numbered from 1. It records, in the order
 they happen:
 
 - `run.started`: the workflow, its revision, the initial context and the
-  replay mode it was told, so a resumed run replays as it began (ADR 0156);
+  replay mode it was told, so a resumed run replays as it began (ADR 0155);
 - `attempt.started` and `attempt.finished`: each step attempt, the finished
   one with the whole `WorkflowStepAttempt`;
 - `layer.committed`: each dependency layer once it commits, with its step
@@ -36,7 +36,7 @@ class JournalRunStarted(BaseModel):
     """The run started: what it executes, the context it starts from, and how it replays.
 
     A journal written before the replay mode was journaled names none, and
-    reads as `slots`, how every run replayed then (ADR 0156).
+    reads as `slots`, how every run replayed then (ADR 0155).
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

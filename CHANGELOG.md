@@ -18,7 +18,8 @@ providers are reached directly; a decision step asks a decision model,
 such as Jev, typed questions answered with probabilities; every
 provider's embedding models are listed and run, ready for 1.8's wiki; and
 a model at an effort is a variant of it, named `provider/model@low`; and
-a step can replay its model's recorded answers rather than ask again.
+a step can replay its model's recorded answers rather than ask again,
+and say what replay saved across every workflow.
 
 ### Providers
 
@@ -264,6 +265,16 @@ a step can replay its model's recorded answers rather than ask again.
   with unknown costs counted apart, and how often the model agreed with
   itself
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- `runs.replay_summary`, a `read_runs` call, sums what replay did in each
+  workflow with a configured or production run, reading every kept run
+  once: its runs, the steps that asked a model, the answers asked and
+  replayed, and what they spent and saved, then the instance's totals.
+  `workflow replays` without a workflow prints it, and a remote serves it
+  ([ADR 0155](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
+- A run's journal records the replay mode it was told, and `runs.resume`
+  replays in it, so a run started with `latest` resumes giving the latest
+  answers. A journal that names no mode resumes as each step says
+  ([ADR 0155](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
 - [Replaying Model Calls](https://github.com/EldritchInc/azathoth/blob/main/docs/replay.md)
   is the guide: letting a step replay, whose answers a run is given,
   re-running with `--replay latest`, taking an answer back, and reading
@@ -302,6 +313,12 @@ a step can replay its model's recorded answers rather than ask again.
   [Asking a Model for an Effort](https://github.com/EldritchInc/azathoth/blob/main/docs/effort.md)
   is the guide
   ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
+- `models.matching` names what a step would run on: requirements that ask
+  for efforts match each matching model's variants at the efforts asked
+  that it takes, in effort order, and no model that takes none, as
+  candidate generation finds them. A model summary's `effort` names a
+  variant's, and is None for a model
+  ([ADR 0155](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
 
 ### Stopping a Command
 

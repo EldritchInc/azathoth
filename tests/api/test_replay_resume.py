@@ -1,4 +1,4 @@
-"""Contract tests that a resumed run replays in the mode it started in (ADR 0156).
+"""Contract tests that a resumed run replays in the mode it started in (ADR 0155).
 
 A run journals the replay mode it was told when it starts, and `runs.resume`
 replays in that mode: a run started with `latest` resumes giving the latest

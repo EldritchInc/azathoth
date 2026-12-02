@@ -1,4 +1,4 @@
-"""Contract tests that matching names the variants a step asking for efforts runs on (ADR 0156).
+"""Contract tests that matching names the variants a step asking for efforts runs on (ADR 0155).
 
 A step whose needs ask for efforts runs on each matching model's variants
 at the efforts asked that it takes, in the order of the efforts, and never

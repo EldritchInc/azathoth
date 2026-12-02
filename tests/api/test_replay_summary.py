@@ -1,4 +1,4 @@
-"""Contract tests for the summary of what replay did across an instance's workflows (ADR 0156).
+"""Contract tests for the summary of what replay did across an instance's workflows (ADR 0155).
 
 `runs.replay_summary` reads every kept run once and sums, for each workflow
 with a configured or production run, what `runs.replays` reports of it: its

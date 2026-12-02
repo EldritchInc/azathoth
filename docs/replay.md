@@ -106,6 +106,13 @@ azathoth run feedback 2b7e0c4d-9a1f-4e3b-8d6c-5f0a2e7b9c13 --bad --reason "The l
 A run that failed records nothing, and an answer whose run is no longer
 kept is not given: the step asks its model instead.
 
+## Resuming Keeps the Mode
+
+A run records the replay mode it was told as it starts. An interrupted run
+resumed with `azathoth run resume` replays in that mode, so one started
+with `--replay latest` resumes giving the latest answers, and one started
+with `--replay off` resumes asking ([ADR 0155](adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
+
 ## 6. What Replay Did
 
 `workflow replays` reads a workflow's configured and production runs and
@@ -147,6 +154,38 @@ lines: keep its slots few, so it still varies.
 
 The report compares answers by their digest and never shows one. In the
 library it is `instance.runs.replays(workflow_id)`, a `read_runs` call.
+
+## Across Every Workflow
+
+`workflow replays` without a workflow says what replay did in each
+workflow that has a configured or production run, after the instance's
+totals:
+
+```bash
+azathoth workflow replays
+```
+
+```powershell
+azathoth workflow replays
+```
+
+```text
+Workflows: 1
+Spent: $0.004200
+Saved: $0.018900
+
+Workflow 9d1f5a3e-7b2c-4e8d-a1f0-6c3b2e9d7a15 (label tickets)
+  Runs: 12 configured, 40 production
+  Steps that asked a model: 1
+  Asked: 14
+  Replayed: 38 (73%)
+  Spent: $0.004200
+  Saved: $0.018900 (2 unpriced)
+```
+
+Every kept run is read once. In the library it is
+`instance.runs.replay_summary()`, a `read_runs` call
+([ADR 0155](adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
 
 ## What a Run Says
 

@@ -1511,6 +1511,11 @@ the asked ones cost and the replayed ones saved, and how often the model
 gave the same answer to the same question. Benchmark and experiment runs,
 which never replay, are not read.
 
+`workflow replays` without a workflow sums the same for each workflow that
+has a configured or production run, through `runs.replay_summary`, after
+the instance's totals: its runs, the steps that asked a model, the answers
+asked and replayed, and what they spent and saved.
+
 ```text
 Workflow: 7d0b6a1e-5f7e-4c51-9a3a-0c9f3f1b2d11
 Runs: 12 configured, 40 production
