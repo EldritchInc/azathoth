@@ -54,11 +54,8 @@ def generate_context_prompt_candidates(
             portfolio=portfolio,
         )
 
-        eligible_models = portfolio_catalog.find(
-            ModelQuery.from_requirements(
-                selection.requirements,
-            )
-        )
+        query = ModelQuery.from_requirements(selection.requirements)
+        eligible_models = query.variants(portfolio_catalog.find(query))
 
         model_requirements: ModelRequirements | None = selection.requirements
     else:

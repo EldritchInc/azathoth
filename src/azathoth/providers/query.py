@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from azathoth.providers.models import (
     ModelCapability,
+    ModelEffort,
     ModelMetadata,
     ModelModality,
     model_kind,
@@ -41,6 +42,9 @@ class ModelQuery(BaseModel):
 
     require_known_pricing: bool = False
 
+    efforts: frozenset[ModelEffort] = frozenset()
+    """The efforts of which a model must take at least one, when any are named (ADR 0152)."""
+
     def matches(
         self,
         model: ModelMetadata,
@@ -53,6 +57,9 @@ class ModelQuery(BaseModel):
         """
 
         if self.providers and model.provider not in self.providers:
+            return False
+
+        if self.efforts and not self.efforts & model.efforts:
             return False
 
         if model_kind(self.required_output_modalities) != model_kind(model.output_modalities):
@@ -145,4 +152,26 @@ class ModelQuery(BaseModel):
                 requirements.maximum_output_usd_per_million_tokens
             ),
             require_known_pricing=requirements.require_known_pricing,
+            efforts=requirements.efforts,
+        )
+
+    def variants(
+        self,
+        models: tuple[ModelMetadata, ...],
+    ) -> tuple[ModelMetadata, ...]:
+        """Return the models a query found as its candidates: each one, or its variants.
+
+        A query that names efforts finds each model's variants at those of
+        them it takes, in the order of the efforts (ADR 0152); one that
+        names none finds each model as it is.
+        """
+
+        if not self.efforts:
+            return models
+
+        return tuple(
+            model.at_effort(effort)
+            for model in models
+            for effort in ModelEffort
+            if effort in self.efforts and effort in model.efforts
         )

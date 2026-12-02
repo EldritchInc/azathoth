@@ -57,6 +57,21 @@ it.
   `reasoning.effort`; Anthropic sends `output_config.effort`; an
   OpenAI-shaped API, the Gateway's, Ollama's and a local server's, sends
   `reasoning_effort`. A request without an effort is as it always was.
+- **Requirements can ask for efforts, and then each variant is a
+  candidate.** A portfolio selection's requirements may name `efforts`. A
+  model that takes none of them is not eligible, and each eligible model
+  is tried as its variants at those it takes, in the efforts' order, as
+  models of their own, so an experiment weighs one effort of a model
+  against another, and against other models. Requirements that name none
+  find each model as it is, and serialize as they always did.
+- **A variant is measured apart from its model.** A step's metrics say the
+  effort its model was asked for, as `effort`, and name the model that ran
+  by its variant's identifier. Spend is entered against the variant, an
+  experiment's steps name it, and a run that cannot be scored names it.
+  Metrics without an effort serialize as they always did.
+- **Production falls back to a variant as to any model.** An approved
+  substitute names a variant as a fixed selection does, and a variant of a
+  model is a substitute apart from the model itself.
 - **A provider whose listing says nothing of effort lists none.** OpenAI's,
   xAI's, Google's, Mistral's and NanoGPT's listings name no efforts, and
   Bedrock's models are not asked for one, so their models take none here;

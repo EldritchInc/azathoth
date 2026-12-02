@@ -240,6 +240,13 @@ a model at an effort is a variant of it, named `provider/model@low`.
   server's model takes the `efforts` the local models document declares.
   Providers whose listings name no efforts list none
   ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
+- A portfolio selection's requirements may name `efforts`, and each model
+  that takes one is then tried as its variants at them, so an experiment
+  weighs one effort against another. A step's metrics say the effort its
+  model was asked for; spend, an experiment's steps and a run that cannot
+  be scored name the variant; and an approved production substitute may be
+  one
+  ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
 
 ### Stopping a Command
 

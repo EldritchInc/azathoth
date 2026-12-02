@@ -8,7 +8,13 @@ from azathoth.prompting.content import read_prompt_content
 from azathoth.prompting.exceptions import PromptOutputFormatError
 from azathoth.prompting.models import ModelBinding
 from azathoth.prompting.output_format import PromptOutputFormat, parse_json_reply
-from azathoth.providers import LanguageModel, ModelResponse, Prompt, giving_prompt_content
+from azathoth.providers import (
+    LanguageModel,
+    ModelResponse,
+    Prompt,
+    giving_prompt_content,
+    split_effort,
+)
 from azathoth.strategies import (
     StrategyExecutionMetrics,
     StrategyOutcome,
@@ -106,6 +112,7 @@ async def execute_prompt_response(
             latency_ms=response.latency_ms,
             estimated_cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
+            effort=None if model_binding is None else split_effort(model_binding.identifier)[1],
         ),
     )
 
