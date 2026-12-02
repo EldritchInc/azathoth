@@ -62,6 +62,12 @@ Azathoth treats each as a text model of unknown limits, so a step that
 requires images, files or a minimum context window is never filled by an
 xAI model reached directly.
 
+## Effort
+
+Models reached directly here take no effort, as the listing does not say
+which a model takes. Reach the same model through OpenRouter or the AI
+Gateway to ask it for one. See [Asking a Model for an Effort](effort.md).
+
 ## Troubleshooting
 
 **No `xai/` models are listed**: `XAI_API_KEY` isn't set in this terminal

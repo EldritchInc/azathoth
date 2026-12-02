@@ -247,6 +247,12 @@ a model at an effort is a variant of it, named `provider/model@low`.
   be scored name the variant; and an approved production substitute may be
   one
   ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
+- `azathoth model show` names a model's efforts, `azathoth model list` marks
+  a model that takes any, and the service API's model summary lists them; a
+  step's details name the effort its model was asked for.
+  [Asking a Model for an Effort](https://github.com/EldritchInc/azathoth/blob/main/docs/effort.md)
+  is the guide
+  ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
 
 ### Stopping a Command
 

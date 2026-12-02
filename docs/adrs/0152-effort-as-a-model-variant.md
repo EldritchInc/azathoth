@@ -72,6 +72,13 @@ it.
 - **Production falls back to a variant as to any model.** An approved
   substitute names a variant as a fixed selection does, and a variant of a
   model is a substitute apart from the model itself.
+- **Every surface names a model's efforts.** The service API's model
+  summary lists them, least first; `azathoth model show` prints them as
+  `Efforts:`, and `azathoth model list` marks a model that takes any with
+  `[efforts: low, high]`, the same here and on a remote. A step's details
+  name the effort its model was asked for as `Effort:`, and the API's step
+  metrics as `effort`. [Asking a Model for an Effort](../effort.md) is the
+  guide.
 - **A provider whose listing says nothing of effort lists none.** OpenAI's,
   xAI's, Google's, Mistral's and NanoGPT's listings name no efforts, and
   Bedrock's models are not asked for one, so their models take none here;

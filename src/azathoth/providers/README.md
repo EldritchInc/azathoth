@@ -859,6 +859,18 @@ the catalog prices only their input. `AIGatewayDecisionModel` asks them at
   estimated; a refused request names its status and the Gateway's error
   type and parameter.
 
+## Effort
+
+An effort is a `ModelEffort`, one of `minimal`, `low`, `medium` and `high`
+(ADR 0152). A model lists those it takes as `efforts`, and a model at one
+is a variant of it, named `provider/model@low`: `split_effort` and
+`with_effort` read and write the name. `ModelCatalog.get` returns a variant
+at an effort its model takes, and `LanguageModelRegistry.get` runs it as
+its model's `at_effort`, which an `EffortLanguageModel` has. A portfolio
+entry authorizes every effort its model takes. `ModelRequirements.efforts`
+and `ModelQuery.efforts` ask for variants, and `ModelQuery.variants` turns
+the models a query found into them.
+
 ## Embedding Models
 
 An embedding model turns texts into vectors (ADR 0151). Its output

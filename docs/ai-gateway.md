@@ -154,6 +154,13 @@ estimate, and a provider that charges to write its cache costs a little
 more on the first call. The Gateway's dashboard shows exactly what was
 spent.
 
+## Effort
+
+A model takes the efforts among the values of its catalog's `effort`
+reasoning option, sent as `reasoning_effort`, and each is a variant of it,
+such as `ai-gateway/anthropic/claude-sonnet-5@low`. See
+[Asking a Model for an Effort](effort.md).
+
 ## Embedding Models
 
 The Gateway's embedding models, such as `ai-gateway/openai/text-embedding-3-small`,

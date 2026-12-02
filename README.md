@@ -127,6 +127,7 @@ still passes, follow
 | [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md) | Grok on your own xAI key, priced in a prices document |
 | [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md) | Many makers' models on your own NanoGPT key, priced from NanoGPT's own listing |
 | [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md) | Embedding models from every provider, `azathoth model embed` and `models.embed`, compared with `cosine_similarity` |
+| [Asking a Model for an Effort](https://github.com/EldritchInc/azathoth/blob/main/docs/effort.md) | Each effort a variant of its model, `provider/model@low`: which providers take them, fixing a step on one, and trying several |
 | [Deciding With Decision Models](https://github.com/EldritchInc/azathoth/blob/main/docs/decisions.md) | Typed questions answered with probabilities, by Jev through the AI Gateway, in a decision step |
 | [Connecting Anthropic](https://github.com/EldritchInc/azathoth/blob/main/docs/anthropic.md) | Claude on your own Anthropic key, priced in a prices document, with citations and prompt caching |
 | [Running Models on Your Own Hardware](https://github.com/EldritchInc/azathoth/blob/main/docs/local-models.md) | vLLM, LM Studio and llama.cpp's server, declared and priced in one document, free at the margin |

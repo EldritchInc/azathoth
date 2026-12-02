@@ -242,6 +242,7 @@ def test_model_show_prints_current_model_metadata(
         "Input Modalities: image, text\n"
         "Output Modalities: text\n"
         "Capabilities: structured_output, vision\n"
+        "Efforts: none\n"
         "Context Window: 128000\n"
         "Maximum Output Tokens: 16384\n"
         "Input Price: $1.250000 per million tokens\n"

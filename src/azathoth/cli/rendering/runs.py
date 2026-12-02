@@ -108,6 +108,9 @@ def _append_execution(
         if metrics.model is not None:
             lines.append(f"Model: {metrics.model}")
 
+        if metrics.effort is not None:
+            lines.append(f"Effort: {metrics.effort.value}")
+
         if metrics.prompt_tokens is not None:
             lines.append(f"Prompt Tokens: {metrics.prompt_tokens}")
 

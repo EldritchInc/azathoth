@@ -82,7 +82,9 @@ Each model is named as the server names it, and may declare:
 - `context_window_tokens` and `maximum_output_tokens`;
 - `input_modalities` and `output_modalities`, `text` unless you say. A
   model with `file` among its inputs is sent PDFs;
-- `capabilities`, such as `tool_use`, `vision` and `structured_output`.
+- `capabilities`, such as `tool_use`, `vision` and `structured_output`;
+- `efforts`, of `minimal`, `low`, `medium` and `high`, that the server
+  takes as `reasoning_effort`. See [Asking a Model for an Effort](effort.md).
 
 If a server's GPU or electricity costs you something you want counted, give
 its models a price above zero.
@@ -156,7 +158,8 @@ Azathoth finds Ollama where Ollama's own `OLLAMA_HOST` says, and at
 `http://localhost:11434` otherwise. Its models are named
 `ollama/<model:tag>`, such as `ollama/llama3.3:70b`. Only models that
 complete prompts are listed; embedding models are not. A model Ollama says
-has vision takes images, and one with tools has tool use.
+has vision takes images, one with tools has tool use, and one that thinks
+takes `low`, `medium` and `high` effort, as `ollama/gemma4:latest@low`.
 
 Ollama's models are free at the margin. To count something per token, price
 them by name and tag in the `ollama` section of the local models document,
