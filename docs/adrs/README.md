@@ -175,3 +175,4 @@ requests that made it:
 - [ADR 0150: Decision Steps](0150-decision-steps.md)
 - [ADR 0151: Embedding Models](0151-embedding-models.md)
 - [ADR 0152: Effort as a Model Variant](0152-effort-as-a-model-variant.md)
+- [ADR 0153: Replaying Model Calls](0153-replaying-model-calls.md)

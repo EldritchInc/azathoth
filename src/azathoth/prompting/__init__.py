@@ -63,6 +63,15 @@ from azathoth.prompting.output_format import (
     PromptOutputFormat,
     parse_json_reply,
 )
+from azathoth.prompting.replay import (
+    MAXIMUM_REPLAY_SLOTS,
+    REPLAY_KEY_VERSION,
+    ReplayScope,
+    ReplaySettings,
+    decision_replay_key,
+    prompt_replay_key,
+    replay_key,
+)
 from azathoth.prompting.specifications import (
     PROMPT_SPECIFICATIONS,
     TEMPLATED_SPECIFICATIONS,
@@ -74,6 +83,13 @@ from azathoth.prompting.specifications import (
 from azathoth.prompting.strategy import PromptStrategy
 
 __all__ = [
+    "MAXIMUM_REPLAY_SLOTS",
+    "REPLAY_KEY_VERSION",
+    "ReplayScope",
+    "ReplaySettings",
+    "decision_replay_key",
+    "prompt_replay_key",
+    "replay_key",
     "PROMPT_STRATEGIES",
     "PromptBackedStrategy",
     "bound_model",

@@ -17,7 +17,8 @@ document prices the models a provider does not; Anthropic and five more
 providers are reached directly; a decision step asks a decision model,
 such as Jev, typed questions answered with probabilities; every
 provider's embedding models are listed and run, ready for 1.8's wiki; and
-a model at an effort is a variant of it, named `provider/model@low`.
+a model at an effort is a variant of it, named `provider/model@low`; and
+a step can replay its model's recorded answers rather than ask again.
 
 ### Providers
 
@@ -220,6 +221,18 @@ a model at an effort is a variant of it, named `provider/model@low`.
   [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md)
   is the guide
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+
+### Replaying Model Calls
+
+- A step that asks a model may say how it replays its model's recorded
+  answers, as `replay`: `slots`, from 0 to 999, and `scope`, `model` or
+  `step`. With n answers kept, it replays with probability n/(slots+1), so
+  it always runs fresh some of the time. A call's answers are kept under a
+  key: the model at its effort, the filled prompt or the decision's
+  questions, content by its digest, and the output format; scope `step`
+  adds the step's definition. A tool step never replays, and a step that
+  does not serializes as steps always did
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 

@@ -1,0 +1,75 @@
+# ADR 0153: Replaying Model Calls
+
+- Status: Accepted
+- Date: 2026-12-02
+
+## Context
+
+A model gives the same prompt the same answer, or nearly, for small
+things: a number, yes or no, a label. A step that asks one of those again
+and again pays for each answer and waits for it, and stops when its
+provider does, though its runs already hold answers it could give.
+
+Azathoth keeps every run's evidence: what each step was asked, which model
+answered, and what it said. A cache apart from that evidence would be a
+second record of the same answers, to be kept in step with the first,
+purged with it and labelled as it is.
+
+Some answers should vary. A step that always gave one recorded answer
+would never notice its model change, and an answer worth varying, as a
+game's character picks one of a few lines each time, would never vary.
+
+## Decision
+
+- **A step replays from its own evidence, not from a cache.** A step that
+  asks a model may say how it replays its model's recorded answers, as
+  `replay`. Its answers are found in the evidence of runs that asked the
+  same thing.
+- **A step keeps slots, and always runs fresh some of the time.** `slots`
+  is how many recorded answers it keeps, from 0 to 999. With n of them
+  kept, at most `slots`, it replays one at random with probability
+  n/(slots+1), and otherwise asks its model, whose answer is then recorded
+  too. With 9 slots, it replays at most 90% of the time, and always runs
+  fresh at least 10%; with 0, it never replays.
+- **A call is known by its key.** The key is the digest of the model that
+  answers, at its effort (ADR 0152); what it was asked, a prompt filled
+  with its inputs, or a decision's questions, content named by its digest;
+  and how its answer is read, its output format. A key names its version,
+  so a key made otherwise never matches it.
+- **Scope `model` shares answers; scope `step` keeps them.** A model's
+  answer does not depend on the workflow asking it, so scope `model`, the
+  default, lets every step that asks a model the same thing share its
+  answers. Scope `step` adds the digest of the step's definition, all of
+  it but how it replays, so the step keeps answers of its own until it is
+  changed, and changing its slots does not start it afresh.
+- **Only a step that asks a model replays.** A prompt step or a decision
+  step may; a tool step may not, since a tool may send, write or delete.
+- **A step that does not replay serializes as steps always did,** so no
+  workflow's digest changes.
+
+## Consequences
+
+- A step can be told to replay without anything else about it changing.
+- Two workflows asking one model the same question share its answers, and
+  a step whose prompt changes, or whose model or effort does, asks afresh.
+
+## Alternatives Considered
+
+### A cache of answers
+
+A store of answers by key would answer faster than a search of evidence,
+but would be a second record to keep, label and purge as the first is. An
+index of the evidence, by key, answers as fast.
+
+### Always replaying the latest answer
+
+One answer per key, always given, never varies and never runs fresh, so it
+never notices its model change. It suits a person re-running a workflow
+while editing a later step, not a workflow in production.
+
+### Workflow revision in every key
+
+A model's answer does not depend on the workflow asking it. Keying by the
+workflow's revision would start every step afresh at every revision,
+though nothing it asks had changed; scope `step` does that for a step
+whose own definition changed.
