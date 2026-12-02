@@ -33,6 +33,7 @@ from azathoth.workflows import (
     SQLiteWorkflowRunRepository,
 )
 from azathoth.workflows.production_invocation import PRODUCTION_INVOCATION_EVENT_TYPE
+from azathoth.workflows.replaying import ReplayMode
 from tests.examples.test_word_count_benchmark_examples import (
     configure_walkthrough,
     import_examples,
@@ -154,6 +155,7 @@ def test_run_dispatches_an_input_file(
         workflow_input: WorkflowRunInput | WorkflowInputFile | None,
         output: WorkflowOutputFormat,
         sensitivity: Sensitivity | None = None,
+        replay: ReplayMode = ReplayMode.SLOTS,
     ) -> int:
         received.append(workflow_input)
 

@@ -262,11 +262,13 @@ records no execution.
 
 ## Runs
 
-`instance.runs.run(workflow_id, input=None, sensitivity=None, on_event=None,
-cancel=None)`
+`instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
+on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
-when the run has finished.
+when the run has finished. `replay`, a `ReplayMode`, says how it replays its
+models' recorded answers: as each step says, `slots`; the latest answer for
+every step that asks a model, `latest`; or never, `off` (ADR 0153).
 
 ```python
 from uuid import UUID
@@ -415,6 +417,16 @@ invocation, with `invocations.resume`. A run that finished, executes an
 invocation, is still held by another process, or whose journal cannot be
 resumed raises `RunNotResumableError`; one never journaled raises
 `NotFoundError` (ADR 0129).
+
+`instance.runs.replays(workflow_id)` says how a workflow's steps that ask
+a model were answered, as `azathoth workflow replays` does: a
+`ReplayReport` of its configured and production runs, with a
+`ReplayedStep` for each step. Each says how many answers were asked of the
+model and how many replayed, what the asked ones cost and the replayed
+ones saved, with those of unknown cost counted apart, and its stability:
+of the asked answers to a question asked more than once, how many agree
+with that question's most common answer. It holds no answer. A workflow
+neither configured nor run raises `NotFoundError` (ADR 0153).
 
 `instance.runs.try_step(document, step_id, inputs=None, input=None,
 sensitivity=None, on_event=None, cancel=None)` tries one step of a workflow document alone,
@@ -845,6 +857,7 @@ refused.
 | `runs.feedback` | `read_runs` |  |  |
 | `runs.children` | `read_runs` |  |  |
 | `runs.interrupted` | `read_runs` |  |  |
+| `runs.replays` | `read_runs` |  |  |
 | `runs.readiness` | `read_catalog` |  |  |
 | `runs.run` | `run_workflow` |  | `workflow_run` |
 | `runs.try_step` | `run_workflow` |  | `step_tried` |

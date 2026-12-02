@@ -147,6 +147,8 @@ from azathoth.api.models import (
     ProductionStepModels,
     ProductionStepUsage,
     Promotability,
+    ReplayedStep,
+    ReplayReport,
     Revision,
     RevisionChange,
     RevisionChangeKind,
@@ -235,6 +237,7 @@ from azathoth.remote import (
     RemoteStatus,
 )
 from azathoth.sensitivity import DataPolicy, PolicyAnswer, Sensitivity
+from azathoth.workflows.replaying import ReplayMode
 
 __all__ = [
     "BenchmarkEvent",
@@ -321,6 +324,8 @@ __all__ = [
     "InstanceSchemaError",
     "InstanceUnavailableError",
     "InterruptedRun",
+    "ReplayReport",
+    "ReplayedStep",
     "InvalidArgumentError",
     "InvalidAuthorError",
     "InvalidDocumentError",
@@ -400,6 +405,7 @@ __all__ = [
     "Relation",
     "Remote",
     "Remotes",
+    "ReplayMode",
     "RemoteDivergedError",
     "RemoteProtocolError",
     "RemoteRefusedError",

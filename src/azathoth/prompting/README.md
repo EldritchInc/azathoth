@@ -1305,6 +1305,17 @@ The strategy:
 Its metrics are the decision's tokens, latency and cost, billed or
 estimated, as a prompt's are.
 
+## Replay Keys
+
+A step bound to a model names the key its answer is kept under as
+`replay_key` in its metrics, and its strategy names the same key before
+asking, as `replay_key(context)` (ADR 0153). `prompt_replay_key` and
+`decision_replay_key` make it: the digest of the model that answers, at
+its effort, what it is asked, content by its digest, and how its answer is
+read, with `REPLAY_KEY_VERSION`, so a key made otherwise never matches. A
+step with no model bound names none. `ReplaySettings` is how a step
+replays: `slots` and its `ReplayScope`.
+
 # Prompting and Workflows
 
 Prompt-backed workflow steps use `PromptStrategySpec`.

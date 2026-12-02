@@ -35,6 +35,7 @@ from azathoth.workflows import (
     WorkflowStepStatus,
     combine_observers,
 )
+from azathoth.workflows.replaying import RunReplay
 from azathoth.workflows.run_children import RunChildRepository
 from azathoth.workflows.run_journal import RunJournalRepository
 from azathoth.workflows.run_lease import RunLeasePolicy, RunLeaseRepository
@@ -240,6 +241,7 @@ class TracingWorkflowRunner(WorkflowRunner):
         lease_policy: RunLeasePolicy | None = None,
         children: RunChildRepository | None = None,
         content: ToolContentAccess | None = None,
+        replay: RunReplay | None = None,
     ) -> None:
         super().__init__(
             executor=executor,
@@ -250,6 +252,7 @@ class TracingWorkflowRunner(WorkflowRunner):
             lease_policy=lease_policy,
             children=children,
             content=content,
+            replay=replay,
         )
 
         self._telemetry = telemetry
@@ -269,6 +272,7 @@ class TracingWorkflowRunner(WorkflowRunner):
             lease_policy=self._lease_policy,
             children=self._children,
             content=self._content,
+            replay=self._replay,
         )
 
     async def run(
@@ -351,13 +355,14 @@ def tracing_runner(
     leases: RunLeaseRepository | None = None,
     children: RunChildRepository | None = None,
     content: ToolContentAccess | None = None,
+    replay: RunReplay | None = None,
 ) -> WorkflowRunner:
     """Return a runner that traces its runs when telemetry is on, and a plain one otherwise.
 
     Either records each run's journal in the given repository, holds each
     run's lease in the given one, indexes each child run under its parent in
-    the given one (ADR 0105), and gives its tools the given content access
-    (ADR 0114).
+    the given one (ADR 0105), gives its tools the given content access
+    (ADR 0114), and replays recorded answers from the given replay (ADR 0153).
     """
 
     if not telemetry.enabled:
@@ -367,6 +372,7 @@ def tracing_runner(
             leases=leases,
             children=children,
             content=content,
+            replay=replay,
         )
 
     return TracingWorkflowRunner(
@@ -376,6 +382,7 @@ def tracing_runner(
         leases=leases,
         children=children,
         content=content,
+        replay=replay,
     )
 
 

@@ -31,6 +31,7 @@ from azathoth.workflows import (
     WorkflowValueReference,
     encode_workflow_document,
 )
+from azathoth.workflows.replaying import ReplayMode
 
 WORKFLOW_ID = UUID("11111111-1111-1111-1111-111111111111")
 
@@ -328,6 +329,7 @@ def test_cli_workflow_run_dispatches_command(
         workflow_input: WorkflowRunInput | None,
         output: WorkflowOutputFormat,
         sensitivity: Sensitivity | None = None,
+        replay: ReplayMode = ReplayMode.SLOTS,
     ) -> int:
         calls.append(
             (

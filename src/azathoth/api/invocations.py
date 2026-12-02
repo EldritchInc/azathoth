@@ -62,6 +62,7 @@ from azathoth.workflows import (
     resume_production_invocation,
 )
 from azathoth.workflows.production_invocation import PRODUCTION_INVOCATION_EVENT_TYPE
+from azathoth.workflows.replaying import RunReplay
 
 
 class Invocations:
@@ -187,6 +188,9 @@ class Invocations:
             leases=repositories.run_leases,
             children=repositories.run_children,
             content=repositories.tool_content,
+            replay=RunReplay.production(
+                answers=repositories.replay_answers, runs=repositories.runs
+            ),
         )
 
         observer.emit(RunStarted(workflow_id=invocation.workflow_id))

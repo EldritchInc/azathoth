@@ -3,6 +3,7 @@
 from azathoth.context import Context, active_step_lineage
 from azathoth.prompting.exceptions import RestrictedInputRefusedError
 from azathoth.prompting.models import ModelBinding, PromptTemplate
+from azathoth.prompting.replay import decision_replay_key
 from azathoth.providers import (
     DecisionModel,
     DecisionQuestion,
@@ -104,17 +105,8 @@ class ContextDecisionStrategy:
 
         self._require_receivable_run()
 
-        prompt = self._template.render(context, strategy_name=self._metadata.name)
-
-        if prompt.parts:
-            raise PromptContentError(
-                f"Decision strategy {self._metadata.name!r} renders content into its input; "
-                "a decision step asks its questions of text alone."
-            )
-
-        response = await self._decision_model.decide(
-            DecisionRequest(text=prompt.text, questions=self._questions)
-        )
+        request = self._request(context)
+        response = await self._decision_model.decide(request)
 
         if self._model_binding is not None:
             self._model_binding.validate_response(response)
@@ -135,8 +127,48 @@ class ContextDecisionStrategy:
                 latency_ms=response.latency_ms,
                 estimated_cost_usd=response.estimated_cost_usd,
                 cost_basis=response.cost_basis,
+                replay_key=(
+                    None
+                    if self._model_binding is None
+                    else decision_replay_key(model=self._model_binding.identifier, request=request)
+                ),
             ),
         )
+
+    def replay_key(self, context: Context) -> str | None:
+        """Return the key the model's answers are kept under, or None with no model bound.
+
+        See ADR 0153. It is the key of the questions the step would ask, of
+        the input it would render.
+        """
+
+        if self._model_binding is None:
+            return None
+
+        return decision_replay_key(
+            model=self._model_binding.identifier, request=self._request(context)
+        )
+
+    def _request(
+        self,
+        context: Context,
+    ) -> DecisionRequest:
+        """Render the input, and return the questions asked of it.
+
+        Raises:
+            PromptContentError: The input shows content, which a decision
+                step does not send.
+        """
+
+        prompt = self._template.render(context, strategy_name=self._metadata.name)
+
+        if prompt.parts:
+            raise PromptContentError(
+                f"Decision strategy {self._metadata.name!r} renders content into its input; "
+                "a decision step asks its questions of text alone."
+            )
+
+        return DecisionRequest(text=prompt.text, questions=self._questions)
 
     def _require_receivable_run(
         self,

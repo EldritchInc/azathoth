@@ -4,6 +4,9 @@ A judgment is immutable: judging a run again records a new one, and the
 newest is the run's disposition. A bad judgment needs a reason, and a
 corrected output contradicts a good one, so it is accepted only with bad,
 as `azathoth run feedback` decides.
+
+A run judged bad is evicted from replay: none of its model's answers is
+given to a run again, even if it is later judged good (ADR 0153).
 """
 
 from collections.abc import Iterable
@@ -34,7 +37,8 @@ def record_feedback(
 ) -> RunFeedback:
     """Record one judgment of a kept run, and return it.
 
-    Nothing is saved when any check fails.
+    Nothing is saved when any check fails. A bad judgment evicts the run's
+    answers from replay (ADR 0153).
 
     Raises:
         InvalidArgumentError: The disposition is neither good nor bad, a bad
@@ -67,6 +71,9 @@ def record_feedback(
         ) from None
 
     repositories.feedback.save(feedback)
+
+    if judged is WorkflowRunFeedbackDisposition.BAD:
+        repositories.replay_answers.evict_run(run_id)
 
     return _view(feedback)
 

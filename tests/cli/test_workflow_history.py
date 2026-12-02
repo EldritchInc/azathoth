@@ -127,6 +127,7 @@ def dispatch(
         list_workflow_invocations=unused,
         list_workflow_revisions=unused,
         list_workflow_runs=unused,
+        show_workflow_replays=unused,
         list_workflows=unused,
         optimize_workflow=unused,
         promote_workflow=unused,

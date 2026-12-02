@@ -39,6 +39,7 @@ USER_GUIDES = (
     "docs/mcp-tools.md",
     "docs/documents.md",
     "docs/remote.md",
+    "docs/replay.md",
 )
 
 FENCE = re.compile(r"^\s*```(?P<language>\S*)\s*$")

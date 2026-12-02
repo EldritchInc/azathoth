@@ -36,6 +36,7 @@ WORKFLOW_PROMOTE_ACTION = "promote"
 WORKFLOW_REVISIONS_ACTION = "revisions"
 WORKFLOW_ROLLBACK_ACTION = "rollback"
 WORKFLOW_RUN_ACTION = "run"
+WORKFLOW_REPLAYS_ACTION = "replays"
 WORKFLOW_RUNS_ACTION = "runs"
 WORKFLOW_SHOW_ACTION = "show"
 
@@ -53,6 +54,7 @@ WORKFLOW_OUTPUT_ATTRIBUTE = "workflow_output"
 
 WORKFLOW_IDEMPOTENCY_KEY_ATTRIBUTE = "workflow_idempotency_key"
 WORKFLOW_INPUT_SENSITIVITY_ATTRIBUTE = "workflow_input_sensitivity"
+WORKFLOW_REPLAY_ATTRIBUTE = "workflow_replay"
 WORKFLOW_REVISION_LIMIT_ATTRIBUTE = "workflow_revision_limit"
 WORKFLOW_ROLLBACK_TO_ATTRIBUTE = "workflow_rollback_to"
 WORKFLOW_RUN_LIMIT_ATTRIBUTE = "workflow_run_limit"
@@ -188,6 +190,18 @@ def add_workflow_parser(
     )
 
     _add_input_file_arguments(workflow_run_parser, workflow_run_input)
+
+    workflow_run_parser.add_argument(
+        "--replay",
+        dest=WORKFLOW_REPLAY_ATTRIBUTE,
+        choices=("slots", "latest", "off"),
+        default="slots",
+        help=(
+            "How the run replays its models' recorded answers: as each step says (slots, "
+            "the default), the latest answer for every step that asks a model (latest), "
+            "or never (off)."
+        ),
+    )
 
     _add_output_argument(workflow_run_parser)
 
@@ -395,6 +409,18 @@ def add_workflow_parser(
         default=None,
         metavar="COUNT",
         help="Maximum number of most recent experiments to list.",
+    )
+
+    workflow_replays_parser = workflow_actions.add_parser(
+        WORKFLOW_REPLAYS_ACTION,
+        help="Show how each step that asks a model was answered: asked or replayed.",
+    )
+
+    workflow_replays_parser.add_argument(
+        WORKFLOW_ID_ATTRIBUTE,
+        type=UUID,
+        metavar="WORKFLOW_ID",
+        help="Workflow UUID whose steps to report.",
     )
 
     workflow_runs_parser = workflow_actions.add_parser(

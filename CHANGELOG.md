@@ -17,7 +17,8 @@ document prices the models a provider does not; Anthropic and five more
 providers are reached directly; a decision step asks a decision model,
 such as Jev, typed questions answered with probabilities; every
 provider's embedding models are listed and run, ready for 1.8's wiki; and
-a model at an effort is a variant of it, named `provider/model@low`.
+a model at an effort is a variant of it, named `provider/model@low`; and
+a step can replay its model's recorded answers rather than ask again.
 
 ### Providers
 
@@ -220,6 +221,48 @@ a model at an effort is a variant of it, named `provider/model@low`.
   [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md)
   is the guide
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+
+### Replaying Model Calls
+
+- A step that asks a model may say how it replays its model's recorded
+  answers, as `replay`: `slots`, from 0 to 999, and `scope`, `model` or
+  `step`. With n answers kept, it replays with probability n/(slots+1), so
+  it always runs fresh some of the time. A call's answers are kept under a
+  key: the model at its effort, the filled prompt or the decision's
+  questions, content by its digest, and the output format; scope `step`
+  finds only answers recorded with the step's definition. A tool step
+  never replays, and a step that does not serializes as steps always did
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- A step bound to a model names its answer's key as `replay_key` in its
+  metrics. Each recorded answer is indexed by its key, pointing at the run
+  and step that hold it, and found latest first, by source, by the asking
+  run's label and, for scope `step`, by the step's definition. An evicted
+  run's answers are never found again. Schema version 10 adds the
+  `replay_answers` and `replay_evicted_runs` tables
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- A run replays a step's recorded answers on its first attempt, drawing as
+  its slots say; a retry asks. A replayed answer names the run and step it
+  came from as `replayed_from` and costs nothing. Production runs are given
+  only production's answers, configured runs either; benchmarks and
+  experiments neither. A run records its answers only when it succeeds,
+  never those it was given again, and a run judged bad is evicted
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- `workflow run --replay slots|latest|off` and `runs.run(replay=...)` say
+  how a configured run replays: as its steps say, the latest answer for
+  every step that asks a model whatever its slots, or never, still
+  recording what it is answered. Production takes no mode
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- `workflow replays <WORKFLOW_ID>` and `runs.replays`, a `read_runs` call,
+  report each step that asked a model across a workflow's configured and
+  production runs: answers asked and replayed, what they cost and saved,
+  with unknown costs counted apart, and how often the model agreed with
+  itself
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- [Replaying Model Calls](https://github.com/EldritchInc/azathoth/blob/main/docs/replay.md)
+  is the guide: letting a step replay, whose answers a run is given,
+  re-running with `--replay latest`, taking an answer back, and reading
+  what replay did
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 

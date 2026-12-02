@@ -1208,6 +1208,38 @@ the first and last cut to the range; billed and estimated dollars are summed
 apart and exactly, and unpriced calls counted. A range, period, grouping or
 time zone it cannot use is a `SpendReportError`.
 
+## Replaying Model Calls
+
+A step that asks a model may replay its model's recorded answers (ADR
+0153). Its specification's `replay` is a `ReplaySettings`: `slots`, from 0
+to 999, and `scope`, `model` or `step`. Generation carries it onto the
+`WorkflowCandidateStep` with the step's `definition_digest`, the digest of
+everything it is but how it replays.
+
+A `WorkflowRunner` given a `RunReplay` asks a `ReplayableStrategy` for the
+key of what its step would ask, before asking. On the step's first attempt
+it looks the key up in the `ReplayAnswerRepository` and draws: with n
+answers found, at most the slots, it gives the step one of them with
+probability n/(slots+1), read from the `WorkflowRunRepository`, as a
+`ReplayedStrategy`; otherwise the step asks. A retry always asks. A
+replayed answer's metrics name its `ReplayOrigin` as `replayed_from` and
+cost nothing.
+
+`RunReplay.production` is given production's answers alone, and
+`RunReplay.configured` production's and configured. Only answers labelled
+no higher than the run are found; in scope `step`, only those recorded
+with the step's definition. A `ReplayMode` of `latest` gives every step
+that asks a model the latest answer found, whatever its slots, and `off`
+none; a production replay is never told `latest`.
+
+A run that succeeds records its answers through `recorded_answers`, by
+key, where they are: run, step, step definition, source and label, never
+the answer. One it was given again is not recorded again, and a failed run
+records none. `evict_run` keeps a run's answers from ever being given
+again, as a bad judgment does. The repositories are in memory, in SQLite,
+and in either database through `SqlReplayAnswerRepository`, whose tables,
+`replay_answers` and `replay_evicted_runs`, schema version 10 adds.
+
 ## Production Promotion
 
 Production promotion is explicit.

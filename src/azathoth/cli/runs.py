@@ -11,6 +11,7 @@ from azathoth.cli.rendering import (
     render_interrupted_runs,
     render_run_children,
 )
+from azathoth.cli.rendering.replays import render_replay_report
 from azathoth.cli.rendering.run_details import (
     render_run_detail,
     render_run_evaluations,
@@ -46,6 +47,29 @@ def list_workflow_runs(
 
     if runs:
         print(render_run_summaries(runs))
+
+    return 0
+
+
+def show_workflow_replays(
+    workflow_id: UUID,
+) -> int:
+    """Show how a workflow's steps that ask a model were answered, through `runs.replays`.
+
+    For each step: answers asked and replayed, what they cost and saved,
+    and how often its model agreed with itself (ADR 0153).
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        report = service_instance(configuration).runs.replays(workflow_id)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(render_replay_report(report))
 
     return 0
 

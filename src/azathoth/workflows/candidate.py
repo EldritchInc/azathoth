@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from azathoth.prompting import ReplaySettings
 from azathoth.strategies import Strategy
 from azathoth.workflows.condition import WorkflowCondition
 from azathoth.workflows.failure import WorkflowFailurePolicy
@@ -50,6 +51,12 @@ class WorkflowCandidateStep:
 
     The confidence, also carried unchanged, names the declared output the
     step reports its confidence in (ADR 0098).
+
+    `replay` is how the step replays its model's recorded answers, and
+    `definition_digest` the digest of the step's definition, which its
+    answers are recorded with and, in scope `step`, found by (ADR 0153). A
+    step made other than from a specification has neither, and never
+    replays.
     """
 
     id: UUID
@@ -65,6 +72,8 @@ class WorkflowCandidateStep:
     message: str | None = None
     emit_values: bool = False
     confidence: str | None = None
+    replay: ReplaySettings | None = None
+    definition_digest: str | None = None
 
 
 @dataclass(frozen=True)

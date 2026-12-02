@@ -116,6 +116,7 @@ from azathoth.cli.runs import (
     list_workflow_runs,
     record_run_feedback,
     show_run,
+    show_workflow_replays,
 )
 from azathoth.cli.spend import local_time_zone, spend_command
 from azathoth.cli.tool_verification import verify_tool
@@ -208,6 +209,7 @@ __all__ = [
     "list_workflow_invocations",
     "list_workflow_revisions",
     "list_workflow_runs",
+    "show_workflow_replays",
     "list_workflows",
     "load_runtime",
     "main",

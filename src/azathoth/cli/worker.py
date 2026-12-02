@@ -52,6 +52,7 @@ from azathoth.worker import (
     WorkerSettings,
     check_heartbeat,
 )
+from azathoth.workflows.replaying import RunReplay
 
 WORKER_INPUT_POLICY: Final = InputPolicy()
 """What a worker allowed no S3 location accepts: no references at all.
@@ -307,6 +308,7 @@ def _run_traced_worker(
         leases=stores.run_leases,
         children=stores.run_children,
         content=stores.tool_content,
+        replay=RunReplay.production(answers=stores.replay_answers, runs=stores.runs),
     )
     invoke = traced_job_invoker(
         telemetry,

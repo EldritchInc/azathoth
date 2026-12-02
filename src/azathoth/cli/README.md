@@ -75,6 +75,7 @@ azathoth
 │   │   ├── --input <JSON> | --input-file <FILE>
 │   │   ├── --media-type <TYPE>     (only with --input-file)
 │   │   ├── --sensitivity <LABEL>   (only with an input)
+│   │   ├── --replay slots|latest|off
 │   │   └── --output jsonl|text|result
 │   ├── optimize <WORKFLOW_ID>
 │   │   ├── --benchmark <BENCHMARK_ID>
@@ -98,6 +99,7 @@ azathoth
 │   │   └── --limit <COUNT>
 │   ├── experiments <WORKFLOW_ID>
 │   │   └── --limit <COUNT>
+│   ├── replays <WORKFLOW_ID>
 │   └── runs <WORKFLOW_ID>
 │       └── --limit <COUNT>
 │
@@ -492,14 +494,14 @@ a newer schema version, every other command refuses the database until
 `init` runs once:
 
 ```text
-Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 9; run azathoth init.
+Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 10; run azathoth init.
 ```
 
 `init` then adds the tables the database lacks, fills in what they need for
 the rows it already holds, keeps everything it holds, and marks it upgraded:
 
 ```text
-Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 9)
+Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 10)
 ```
 
 `init` stops at the database and its tools. It needs no provider key.
@@ -1489,6 +1491,44 @@ workflow run
 workflow invoke
     active production path
 ```
+
+# Replaying a Run
+
+`workflow run --replay` says how a configured run replays its models'
+recorded answers (ADR 0153). `slots`, the default, replays as each step's
+`replay` says. `latest` gives every step that asks a model the latest
+answer found under its key, whatever its slots, and asks the model only
+when none is found: re-running a workflow while editing a later step pays
+only for what changed. `off` asks every model, and still records what they
+answer. `workflow invoke` takes no `--replay`: production replays only as
+its steps say, and only production's answers.
+
+`workflow replays <WORKFLOW_ID>` shows how each step that asks a model was
+answered across the workflow's configured and production runs, through
+`runs.replays`: how many answers were asked and how many replayed, what
+the asked ones cost and the replayed ones saved, and how often the model
+gave the same answer to the same question. Benchmark and experiment runs,
+which never replay, are not read.
+
+```text
+Workflow: 7d0b6a1e-5f7e-4c51-9a3a-0c9f3f1b2d11
+Runs: 12 configured, 40 production
+Spent: $0.004200
+Saved: $0.018900
+
+Step 3f1c2b9a-8a4e-4d2f-b6c1-5e0a9d7c4b22
+  Replay: 9 slots, scope model
+  Asked: 14
+  Replayed: 38 (73%)
+  Spent: $0.004200
+  Saved: $0.018900 (2 unpriced)
+  Stability: 11 of 12 agree (92%)
+```
+
+A replayed answer whose source run is no longer kept, or whose cost was
+never known, saved an amount nobody knows, so it is counted apart, never
+as free. A step whose model rarely agrees with itself may be one whose
+answers are meant to vary: keep its slots few.
 
 # Run Exit Status
 

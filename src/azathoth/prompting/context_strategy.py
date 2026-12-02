@@ -18,6 +18,7 @@ from azathoth.prompting.exceptions import RestrictedInputRefusedError
 from azathoth.prompting.execution import execute_prompt_response
 from azathoth.prompting.models import ModelBinding, PromptTemplate
 from azathoth.prompting.output_format import PromptOutputFormat
+from azathoth.prompting.replay import prompt_replay_key
 from azathoth.providers import (
     CONTENT_MODALITIES,
     LanguageModel,
@@ -137,16 +138,12 @@ class ContextPromptStrategy:
 
         self._require_receivable_run()
 
-        prompt, shown = self._template.render_with_sources(
-            context,
-            strategy_name=self._metadata.name,
-        )
+        prompt, shown = self._rendered(context)
         self._require_readable_content(prompt)
         native = self._citations is not None and self._citations.native
         documents: list[str] = []
 
         if native:
-            prompt = prompt.model_copy(update={"native_citations": True})
             documents = self._require_extractions_of_documents(prompt, shown)
 
         outcome, response = await execute_prompt_response(
@@ -206,6 +203,43 @@ class ContextPromptStrategy:
         return outcome.model_copy(
             update={"output": output, "resources": (*outcome.resources, record)},
         )
+
+    def replay_key(self, context: Context) -> str | None:
+        """Return the key the model's answer is kept under, or None with no model bound.
+
+        It is the key of the prompt the step would send, as it would send it
+        (ADR 0153).
+        """
+
+        if self._model_binding is None:
+            return None
+
+        prompt, _ = self._rendered(context)
+
+        return prompt_replay_key(
+            model=self._model_binding.identifier,
+            prompt=prompt,
+            output_format=self._output_format,
+        )
+
+    def _rendered(
+        self,
+        context: Context,
+    ) -> tuple[Prompt, dict[str, SegmentedText]]:
+        """Return the prompt the step sends, and the extractions it shows by variable.
+
+        A step that asks for the provider's own citations says so in its prompt.
+        """
+
+        prompt, shown = self._template.render_with_sources(
+            context,
+            strategy_name=self._metadata.name,
+        )
+
+        if self._citations is not None and self._citations.native:
+            prompt = prompt.model_copy(update={"native_citations": True})
+
+        return prompt, shown
 
     def _require_receivable_run(
         self,

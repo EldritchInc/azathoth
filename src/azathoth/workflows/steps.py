@@ -16,7 +16,9 @@ from azathoth.prompting import (
     TEMPLATED_SPECIFICATIONS,
     PromptInputBinding,
     PromptSpecification,
+    ReplaySettings,
 )
+from azathoth.revisions.digest import json_digest
 from azathoth.tools import ToolRequirement
 from azathoth.workflows.condition import WorkflowCondition
 from azathoth.workflows.failure import WorkflowFailurePolicy
@@ -81,6 +83,9 @@ class WorkflowStepSpecification(BaseModel):
         min_length=1,
     )
 
+    replay: ReplaySettings | None = None
+    """How the step replays its model's recorded answers, if it does (ADR 0153)."""
+
     @model_validator(mode="after")
     def validate_confidence_output(self) -> Self:
         """Ensure a declared confidence names one of the step's declared outputs.
@@ -144,12 +149,43 @@ class WorkflowStepSpecification(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def validate_replay_asks_a_model(self) -> Self:
+        """Ensure only a step that asks a model replays its answers (ADR 0153).
+
+        Raises:
+            ValueError: A tool step names a replay setting.
+        """
+
+        if self.replay is not None and isinstance(self.specification, ToolStepSpecification):
+            raise ValueError(
+                f"Workflow step {self.id} runs a tool, and only a step that asks a model "
+                "replays its answers."
+            )
+
+        return self
+
+    @property
+    def definition_digest(
+        self,
+    ) -> str:
+        """Return the digest of what the step is, but for how it replays (ADR 0153).
+
+        Scope `step` finds only answers recorded with it, so changing what the step
+        asks starts its answers afresh, while changing its slots does not.
+        """
+
+        definition = self.model_dump(mode="json")
+        definition.pop("replay", None)
+
+        return json_digest(definition)
+
     @model_serializer(mode="wrap")
     def serialize_without_unset_presentation_fields(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, Any]:
-        """Serialize the step, omitting unset presentation fields and confidence."""
+        """Serialize the step, omitting unset presentation fields, confidence and replay."""
 
         serialized: dict[str, Any] = handler(self)
 
@@ -161,5 +197,8 @@ class WorkflowStepSpecification(BaseModel):
 
         if serialized.get("confidence") is None:
             serialized.pop("confidence", None)
+
+        if serialized.get("replay") is None:
+            serialized.pop("replay", None)
 
         return serialized
