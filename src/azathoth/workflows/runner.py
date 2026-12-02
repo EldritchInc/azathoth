@@ -882,7 +882,7 @@ class WorkflowRunner:
         The answers found are those as sensitive as the run, or less (ADR 0153).
         """
 
-        if self._replay is None or settings is None:
+        if self._replay is None:
             return strategy
 
         sensitivity = (

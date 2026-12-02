@@ -269,7 +269,13 @@ from azathoth.workflows.replay_answers import (
     recorded_answers,
     specification_digests,
 )
-from azathoth.workflows.replaying import SOURCES_READ, ReplayedStrategy, RunReplay
+from azathoth.workflows.replaying import (
+    LATEST_IN_PRODUCTION_MESSAGE,
+    SOURCES_READ,
+    ReplayedStrategy,
+    ReplayMode,
+    RunReplay,
+)
 from azathoth.workflows.repository import WorkflowRepository
 from azathoth.workflows.result import (
     WorkflowResultError,
@@ -583,6 +589,8 @@ __all__ = [
     "ReplaySource",
     "recorded_answers",
     "SOURCES_READ",
+    "LATEST_IN_PRODUCTION_MESSAGE",
+    "ReplayMode",
     "ReplayedStrategy",
     "RunReplay",
     "candidate_digests",

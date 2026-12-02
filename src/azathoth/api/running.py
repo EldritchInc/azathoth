@@ -158,7 +158,7 @@ from azathoth.workflows import (
     validate_idempotency_key,
     workflow_result,
 )
-from azathoth.workflows.replaying import RunReplay
+from azathoth.workflows.replaying import ReplayMode, RunReplay
 
 SENSITIVITY_WITHOUT_INPUT_MESSAGE: Final = "A sensitivity labels a run's input; give input too."
 """What a run given a label but no input is refused with (ADR 0123)."""
@@ -331,6 +331,7 @@ class Runs:
         *,
         input: RunInput | RunFile | None = None,
         sensitivity: Sensitivity | None = None,
+        replay: ReplayMode = ReplayMode.SLOTS,
         on_event: EventCallback | None = None,
         cancel: CancellationToken | None = None,
     ) -> RunResult:
@@ -343,13 +344,18 @@ class Runs:
         (ADR 0123). The run is kept whether it succeeded or failed, and its
         result says which.
 
+        `replay` says how the run replays its models' recorded answers: as
+        each step says, `slots`; the latest answer found for every step that
+        asks a model, `latest`; or not at all, `off` (ADR 0153).
+
         It is the `run_workflow` action (ADR 0134).
 
         Raises:
             InstanceClosedError: The instance was closed.
             InvalidArgumentError: A file given as input is not its media
                 type, is of one Azathoth does not accept, or is too large,
-                or a sensitivity is given without input.
+                or a sensitivity is given without input, or `replay` is no
+                replay mode.
             NotFoundError: No workflow has this ID.
             RunNotStartedError: No executable candidate could be made, for
                 example because a step's tool or model is not available.
@@ -365,6 +371,7 @@ class Runs:
         if sensitivity is not None and input is None:
             raise InvalidArgumentError(SENSITIVITY_WITHOUT_INPUT_MESSAGE)
 
+        mode = _replay_mode(replay)
         source = file_input(input) if isinstance(input, RunFile) else input
         repositories = self._repositories()
         runtime = self._runtime(repositories)
@@ -388,7 +395,7 @@ class Runs:
             content=repositories.tool_content,
             replay=RunReplay.configured(
                 answers=repositories.replay_answers, runs=repositories.runs
-            ),
+            ).with_mode(mode),
         )
 
         run_id = uuid4()
@@ -1746,6 +1753,23 @@ def _outcome(
         )
 
     return True, value, None
+
+
+def _replay_mode(
+    replay: str,
+) -> ReplayMode:
+    """Return the replay mode a run is given, by its name (ADR 0153).
+
+    Raises:
+        InvalidArgumentError: It names no replay mode.
+    """
+
+    try:
+        return ReplayMode(replay)
+    except ValueError:
+        modes = ", ".join(mode.value for mode in ReplayMode)
+
+        raise InvalidArgumentError(f"replay must be one of {modes}, not {replay!r}.") from None
 
 
 __all__ = [

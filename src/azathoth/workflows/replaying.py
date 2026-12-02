@@ -10,11 +10,19 @@ Whose answers a run may be given depends on whose run it is. A production
 run is given only production's answers, so what production does never
 depends on a workflow someone configured and tried. A configured run is
 given either. Each records its own answers as its own, once it succeeds.
+
+A configured run may be told how it replays, as its `ReplayMode`. `slots`
+replays as each step says. `latest` gives every step that asks a model the
+latest answer found under its key, whatever its slots, so a person editing
+a later step can re-run the earlier ones for nothing; production never
+does. `off` asks every model, and still records what they answer.
 """
 
 import secrets
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import StrEnum
+from typing import Final
 from uuid import UUID
 
 from azathoth.context import Context
@@ -35,6 +43,20 @@ from azathoth.workflows.run_repository import WorkflowRunRepository
 Draw = Callable[[int], int]
 """Return a number from 0 to one less than the number given, each as likely."""
 
+LATEST_IN_PRODUCTION_MESSAGE: Final = (
+    "A production run replays only as its steps say; it never replays the latest answer."
+)
+"""Why a production replay told to give the latest answer is refused."""
+
+
+class ReplayMode(StrEnum):
+    """How a run replays: as its steps say, always the latest answer, or never."""
+
+    SLOTS = "slots"
+    LATEST = "latest"
+    OFF = "off"
+
+
 SOURCES_READ: Mapping[ReplaySource, frozenset[ReplaySource]] = {
     ReplaySource.PRODUCTION: frozenset({ReplaySource.PRODUCTION}),
     ReplaySource.CONFIGURED: frozenset(ReplaySource),
@@ -49,13 +71,34 @@ class RunReplay:
     `answers` is the index of recorded answers, and `runs` the evidence
     they point at. `source` says whose runs this runner executes, which
     decides whose answers they may be given and what their own are
-    recorded as. `draw` chooses, and is random unless a test fixes it.
+    recorded as. `mode` says how they replay. `draw` chooses, and is random
+    unless a test fixes it.
+
+    Raises:
+        ValueError: A production replay is told to give the latest answer.
     """
 
     answers: ReplayAnswerRepository
     runs: WorkflowRunRepository
     source: ReplaySource
     draw: Draw = secrets.randbelow
+    mode: ReplayMode = ReplayMode.SLOTS
+
+    def __post_init__(self) -> None:
+        if self.source is ReplaySource.PRODUCTION and self.mode is ReplayMode.LATEST:
+            raise ValueError(LATEST_IN_PRODUCTION_MESSAGE)
+
+    def with_mode(
+        self,
+        mode: ReplayMode,
+    ) -> "RunReplay":
+        """Return this replay, replaying as `mode` says.
+
+        Raises:
+            ValueError: A production replay is told to give the latest answer.
+        """
+
+        return replace(self, mode=mode)
 
     @classmethod
     def production(
@@ -98,14 +141,23 @@ class RunReplay:
     ) -> StrategyOutcome | None:
         """Return a recorded answer to give the step instead of asking its model, or None.
 
-        None means the step asks its model: it does not replay, or asks no
-        model, or what it would ask cannot be rendered, or too few answers
-        were found and the draw chose to run fresh, or the chosen answer's
-        evidence is gone. Only answers as sensitive as the run, or less,
-        are found; in scope `step`, only those its own definition recorded.
+        None means the step asks its model: replay is off, or the step does
+        not replay, or asks no model, or what it would ask cannot be
+        rendered, or too few answers were found and the draw chose to run
+        fresh, or the chosen answer's evidence is gone. Only answers as
+        sensitive as the run, or less, are found; in scope `step`, only
+        those its own definition recorded.
+
+        In mode `latest`, a step that asks a model is given the latest
+        answer found, whatever its slots, and nothing is drawn.
         """
 
-        if settings is None or settings.slots == 0 or step_digest is None:
+        if self.mode is ReplayMode.OFF:
+            return None
+
+        latest = self.mode is ReplayMode.LATEST
+
+        if not latest and (settings is None or settings.slots == 0 or step_digest is None):
             return None
 
         if not isinstance(strategy, ReplayableStrategy):
@@ -123,16 +175,24 @@ class RunReplay:
         if key is None:
             return None
 
+        scope = settings.scope if settings is not None else ReplayScope.MODEL
+
+        if scope is ReplayScope.STEP and step_digest is None:
+            return None
+
         found = self.answers.answers(
             key,
             sources=self.sources,
             sensitivity=sensitivity,
-            most=settings.slots,
-            step_digest=step_digest if settings.scope is ReplayScope.STEP else None,
+            most=1 if latest or settings is None else settings.slots,
+            step_digest=step_digest if scope is ReplayScope.STEP else None,
         )
 
         if not found:
             return None
+
+        if latest or settings is None:
+            return self._evidence(found[0])
 
         chosen = self.draw(settings.slots + 1)
 
@@ -222,8 +282,10 @@ class ReplayedStrategy:
 
 
 __all__ = [
+    "LATEST_IN_PRODUCTION_MESSAGE",
     "SOURCES_READ",
     "Draw",
+    "ReplayMode",
     "ReplayedStrategy",
     "RunReplay",
 ]

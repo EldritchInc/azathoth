@@ -75,6 +75,7 @@ azathoth
 │   │   ├── --input <JSON> | --input-file <FILE>
 │   │   ├── --media-type <TYPE>     (only with --input-file)
 │   │   ├── --sensitivity <LABEL>   (only with an input)
+│   │   ├── --replay slots|latest|off
 │   │   └── --output jsonl|text|result
 │   ├── optimize <WORKFLOW_ID>
 │   │   ├── --benchmark <BENCHMARK_ID>
@@ -1489,6 +1490,17 @@ workflow run
 workflow invoke
     active production path
 ```
+
+# Replaying a Run
+
+`workflow run --replay` says how a configured run replays its models'
+recorded answers (ADR 0153). `slots`, the default, replays as each step's
+`replay` says. `latest` gives every step that asks a model the latest
+answer found under its key, whatever its slots, and asks the model only
+when none is found: re-running a workflow while editing a later step pays
+only for what changed. `off` asks every model, and still records what they
+answer. `workflow invoke` takes no `--replay`: production replays only as
+its steps say, and only production's answers.
 
 # Run Exit Status
 

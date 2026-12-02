@@ -51,9 +51,11 @@ from azathoth.strategies import (
 from azathoth.telemetry import NO_TELEMETRY
 from azathoth.telemetry.runs import tracing_runner
 from azathoth.workflows import (
+    LATEST_IN_PRODUCTION_MESSAGE,
     InMemoryReplayAnswerRepository,
     InMemoryWorkflowRunRepository,
     RecordedAnswer,
+    ReplayMode,
     ReplaySource,
     RunReplay,
     WorkflowCandidate,
@@ -200,6 +202,7 @@ class Replays:
         self,
         source: ReplaySource = ReplaySource.CONFIGURED,
         draw: Callable[[int], int] = ALWAYS,
+        mode: ReplayMode = ReplayMode.SLOTS,
     ) -> RunReplay:
         """Return a replay drawing as given, remembering what it was asked to draw from."""
 
@@ -208,7 +211,9 @@ class Replays:
 
             return draw(slots)
 
-        return RunReplay(answers=self.answers, runs=self.runs, source=source, draw=drawing)
+        return RunReplay(
+            answers=self.answers, runs=self.runs, source=source, draw=drawing, mode=mode
+        )
 
     def run(
         self,
@@ -217,11 +222,12 @@ class Replays:
         source: ReplaySource = ReplaySource.CONFIGURED,
         draw: Callable[[int], int] = ALWAYS,
         context: Context | None = None,
+        mode: ReplayMode = ReplayMode.SLOTS,
     ) -> WorkflowRun:
         """Run a workflow as its caller would, keeping its run."""
 
         run = asyncio.run(
-            WorkflowRunner(replay=self.replay(source, draw)).run_recording_failures(
+            WorkflowRunner(replay=self.replay(source, draw, mode)).run_recording_failures(
                 workflow, context if context is not None else Context()
             )
         )
@@ -612,6 +618,75 @@ def test_a_run_judged_bad_is_never_replayed_again(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+# How a run is told to replay
+
+
+def test_a_run_told_latest_is_given_the_latest_answer_whatever_its_slots() -> None:
+    replays = Replays()
+    replays.run(candidate(Asking("first")), draw=NEVER)
+    second = replays.run(candidate(Asking("second")), draw=NEVER)
+
+    for replay in (None, ReplaySettings(slots=0), ReplaySettings(slots=9)):
+        asking = Asking()
+        run = replays.run(candidate(asking, replay=replay), draw=Refusing(), mode=ReplayMode.LATEST)
+
+        assert asking.calls == 0
+        assert metrics_of(run).replayed_from == ReplayOrigin(run_id=second.id, step_id=STEP_ID)
+
+
+def test_a_run_told_latest_with_nothing_found_asks() -> None:
+    replays = Replays()
+    asking = Asking()
+    replays.run(candidate(asking), mode=ReplayMode.LATEST)
+
+    assert asking.calls == 1
+    assert len(replays.found()) == 1
+
+
+def test_a_run_told_latest_keeps_to_its_steps_scope() -> None:
+    replays = Replays()
+    replays.run(candidate(Asking(), digest=OTHER_DIGEST))
+    step = ReplaySettings(slots=9, scope=ReplayScope.STEP)
+    asking = Asking()
+    replays.run(candidate(asking, replay=step), mode=ReplayMode.LATEST)
+
+    assert asking.calls == 1
+
+
+def test_a_run_told_latest_is_still_given_only_what_its_label_allows() -> None:
+    replays = Replays()
+    replays.run(candidate(Asking()), context=labelled(Sensitivity.RESTRICTED))
+    asking = Asking()
+    replays.run(candidate(asking), mode=ReplayMode.LATEST)
+
+    assert asking.calls == 1
+
+
+def test_a_run_told_off_asks_every_model_and_records_its_answers() -> None:
+    replays = Replays()
+    replays.run(candidate(Asking()))
+    asking = Asking()
+    run = replays.run(candidate(asking), draw=Refusing(), mode=ReplayMode.OFF)
+
+    assert asking.calls == 1
+    assert replays.found()[0] == run.id
+
+
+def test_production_is_never_told_to_give_the_latest_answer() -> None:
+    replays = Replays()
+
+    with pytest.raises(ValueError, match=LATEST_IN_PRODUCTION_MESSAGE):
+        replays.replay(ReplaySource.PRODUCTION, mode=ReplayMode.LATEST)
+
+    production = replays.replay(ReplaySource.PRODUCTION)
+
+    with pytest.raises(ValueError, match=LATEST_IN_PRODUCTION_MESSAGE):
+        production.with_mode(ReplayMode.LATEST)
+
+    assert production.with_mode(ReplayMode.OFF).mode is ReplayMode.OFF
+    assert replays.replay().with_mode(ReplayMode.LATEST).mode is ReplayMode.LATEST
 
 
 # What the runner is given

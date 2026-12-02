@@ -247,6 +247,11 @@ a step can replay its model's recorded answers rather than ask again.
   experiments neither. A run records its answers only when it succeeds,
   never those it was given again, and a run judged bad is evicted
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- `workflow run --replay slots|latest|off` and `runs.run(replay=...)` say
+  how a configured run replays: as its steps say, the latest answer for
+  every step that asks a model whatever its slots, or never, still
+  recording what it is answered. Production takes no mode
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 

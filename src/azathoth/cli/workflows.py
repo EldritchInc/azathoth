@@ -92,7 +92,7 @@ from azathoth.workflows import (
     WorkflowRollbackError,
     roll_back_workflow_production,
 )
-from azathoth.workflows.replaying import RunReplay
+from azathoth.workflows.replaying import ReplayMode, RunReplay
 
 SENSITIVITY_WITHOUT_INPUT_MESSAGE: Final = (
     "--sensitivity labels the run's input; give --input or --input-file too."
@@ -106,6 +106,7 @@ def run_workflow(
     workflow_input: WorkflowRunInput | WorkflowInputFile | None = None,
     output: WorkflowOutputFormat = DEFAULT_WORKFLOW_OUTPUT_FORMAT,
     sensitivity: Sensitivity | None = None,
+    replay: ReplayMode = ReplayMode.SLOTS,
 ) -> int:
     """Execute one configured workflow and persist its run as evidence.
 
@@ -135,6 +136,10 @@ def run_workflow(
     The input is labelled with `sensitivity` when it is given (ADR 0123);
     a run given a label needs input.
 
+    `replay` says how the run replays its models' recorded answers: as
+    each step says, the latest answer for every step that asks a model, or
+    never (ADR 0153).
+
     With `--remote`, the run is made on that remote and reported as it is
     here (ADR 0140); a run another run's step started takes no remote.
     """
@@ -157,6 +162,7 @@ def run_workflow(
             workflow_file=workflow_input if isinstance(workflow_input, WorkflowInputFile) else None,
             output=output,
             sensitivity=sensitivity,
+            replay=replay,
         )
 
     return run_traced(
@@ -166,6 +172,7 @@ def run_workflow(
             output=output,
             telemetry=telemetry,
             sensitivity=sensitivity,
+            replay=replay,
         )
     )
 
@@ -177,6 +184,7 @@ def _run_workflow(
     output: WorkflowOutputFormat,
     telemetry: Telemetry,
     sensitivity: Sensitivity | None = None,
+    replay: ReplayMode = ReplayMode.SLOTS,
 ) -> int:
     """Execute one configured workflow, tracing it with the given telemetry."""
 
@@ -228,7 +236,7 @@ def _run_workflow(
                     replay=RunReplay.configured(
                         answers=repositories(configuration).replay_answers,
                         runs=repositories(configuration).runs,
-                    ),
+                    ).with_mode(replay),
                 ),
             )
         )

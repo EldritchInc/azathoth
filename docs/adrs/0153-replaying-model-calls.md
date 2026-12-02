@@ -83,6 +83,14 @@ game's character picks one of a few lines each time, would never vary.
   records its answers when it succeeds; one that fails records none,
   since an answer it was given may be why. An answer it was given again
   is not recorded again, so one answer never fills more than one slot.
+- **A configured run may be told how to replay.** `workflow run --replay`
+  and `runs.run(replay=...)` take a `ReplayMode`. `slots`, the default,
+  replays as each step says. `latest` gives every step that asks a model
+  the latest answer found under its key, whatever its slots, even none, in
+  its own scope and within its run's label, and asks only when none is
+  found. `off` asks every model, and still records what each answers, so
+  it refreshes the slots. A production run is never told: it replays only
+  as its steps say, and a production replay told `latest` is refused.
 - **A run judged bad is evicted.** Judging a run bad evicts it, and judging
   it good later does not bring it back.
 - **An answer whose evidence is gone is not given.** When the run that
@@ -120,7 +128,8 @@ index of the evidence, by key, answers as fast.
 
 One answer per key, always given, never varies and never runs fresh, so it
 never notices its model change. It suits a person re-running a workflow
-while editing a later step, not a workflow in production.
+while editing a later step, not a workflow in production, so it is a mode
+a configured run is told, `latest`, and never a step's setting.
 
 ### Workflow revision in every key
 

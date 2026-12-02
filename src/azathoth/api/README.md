@@ -262,11 +262,13 @@ records no execution.
 
 ## Runs
 
-`instance.runs.run(workflow_id, input=None, sensitivity=None, on_event=None,
-cancel=None)`
+`instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
+on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
-when the run has finished.
+when the run has finished. `replay`, a `ReplayMode`, says how it replays its
+models' recorded answers: as each step says, `slots`; the latest answer for
+every step that asks a model, `latest`; or never, `off` (ADR 0153).
 
 ```python
 from uuid import UUID

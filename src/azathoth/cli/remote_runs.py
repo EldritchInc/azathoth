@@ -325,6 +325,7 @@ def run_on_remote(
     workflow_file: WorkflowInputFile | None,
     output: WorkflowOutputFormat,
     sensitivity: Sensitivity | None,
+    replay: api.ReplayMode = api.ReplayMode.SLOTS,
 ) -> int:
     """Run a workflow on a remote and report it as `workflow run` reports one here."""
 
@@ -348,6 +349,7 @@ def run_on_remote(
                 workflow_id,
                 input=run_input,
                 sensitivity=sensitivity,
+                replay=replay,
                 on_event=live,
                 cancel=token,
             )

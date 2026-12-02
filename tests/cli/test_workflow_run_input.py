@@ -22,6 +22,7 @@ from azathoth.workflows import (
     SQLiteWorkflowRunRepository,
     WorkflowRun,
 )
+from azathoth.workflows.replaying import ReplayMode
 from tests.cli.test_workflow_run import (
     WORKFLOW_ID,
     configure_runtime,
@@ -218,6 +219,7 @@ def capture_run_inputs(
         workflow_input: WorkflowRunInput | None,
         output: WorkflowOutputFormat,
         sensitivity: Sensitivity | None = None,
+        replay: ReplayMode = ReplayMode.SLOTS,
     ) -> int:
         received.append(workflow_input)
 

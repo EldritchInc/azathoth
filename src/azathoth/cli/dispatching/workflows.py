@@ -40,6 +40,7 @@ from azathoth.cli.parsing import (
     WORKFLOW_PRODUCTION_ACTION,
     WORKFLOW_PROMOTE_ACTION,
     WORKFLOW_PROMOTE_EXPERIMENT_ATTRIBUTE,
+    WORKFLOW_REPLAY_ATTRIBUTE,
     WORKFLOW_REVISION_LIMIT_ATTRIBUTE,
     WORKFLOW_REVISIONS_ACTION,
     WORKFLOW_ROLLBACK_ACTION,
@@ -51,6 +52,7 @@ from azathoth.cli.parsing import (
     WORKFLOW_SPECIFICATION_REVISION_ATTRIBUTE,
 )
 from azathoth.sensitivity import Sensitivity
+from azathoth.workflows.replaying import ReplayMode
 
 WorkflowIdentifierHandler = Callable[[UUID], int]
 WorkflowImportHandler = Callable[[Path], int]
@@ -177,6 +179,7 @@ def dispatch_workflow_command(
             workflow_input=_run_input(arguments),
             output=_output_format(arguments),
             sensitivity=_sensitivity(arguments),
+            replay=ReplayMode(getattr(arguments, WORKFLOW_REPLAY_ATTRIBUTE, ReplayMode.SLOTS)),
         )
 
     if action == WORKFLOW_RUNS_ACTION:

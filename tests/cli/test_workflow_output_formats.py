@@ -33,6 +33,7 @@ from azathoth.workflows import (
     WorkflowSpecification,
     WorkflowStepSpecification,
 )
+from azathoth.workflows.replaying import ReplayMode
 from tests.cli.test_production_invocation_lifecycle import (
     UNDEPLOYED_WORKFLOW_ID,
     configure_cli_runtime,
@@ -566,6 +567,7 @@ def test_cli_passes_requested_output_format_to_run_and_invoke(
         workflow_input: WorkflowRunInput | None,
         output: WorkflowOutputFormat,
         sensitivity: Sensitivity | None = None,
+        replay: ReplayMode = ReplayMode.SLOTS,
     ) -> int:
         requested.append(("run", output))
 
