@@ -2878,6 +2878,62 @@ class ReplayReport(ApiModel):
     saved_usd: float = Field(ge=0.0, description="What every step's replayed answers saved.")
 
 
+class WorkflowReplaySummary(ApiModel):
+    """What replay did in one workflow, summed from its report (ADR 0156).
+
+    It sums `runs.replays` of the workflow: its configured and production
+    runs, the steps that asked a model in them, the answers asked and
+    replayed, and what they spent and saved, with those of unknown cost
+    counted apart.
+    """
+
+    workflow_id: UUID
+
+    name: str = Field(
+        description="The workflow's name, in its latest revision or its latest run.",
+    )
+
+    configured_runs: int = Field(ge=0, description="How many configured runs were read.")
+
+    production_runs: int = Field(ge=0, description="How many production runs were read.")
+
+    steps: int = Field(ge=0, description="How many of its steps asked a model in them.")
+
+    asked: int = Field(ge=0, description="How many answers were asked of a model.")
+
+    replayed: int = Field(ge=0, description="How many answers were replayed instead.")
+
+    spent_usd: float = Field(ge=0.0, description="What the asked answers of known cost cost.")
+
+    unpriced_asked: int = Field(ge=0, description="How many asked answers have no known cost.")
+
+    saved_usd: float = Field(
+        ge=0.0,
+        description="What the replayed answers' sources cost, when their cost is known.",
+    )
+
+    unpriced_replayed: int = Field(
+        ge=0,
+        description="How many replayed answers saved an amount nobody knows.",
+    )
+
+
+class ReplaySummary(ApiModel):
+    """What replay did across an instance's workflows (ADR 0156).
+
+    Each workflow with a configured or production run is summed, in the
+    order its configuration was first imported, then those no longer
+    configured, by their first run. It holds counts and money, never an
+    answer.
+    """
+
+    workflows: tuple[WorkflowReplaySummary, ...]
+
+    spent_usd: float = Field(ge=0.0, description="What every workflow's asked answers cost.")
+
+    saved_usd: float = Field(ge=0.0, description="What every workflow's replayed answers saved.")
+
+
 class ProviderStatus(ApiModel):
     """One model provider Azathoth knows, and whether an instance reaches it (ADR 0154).
 

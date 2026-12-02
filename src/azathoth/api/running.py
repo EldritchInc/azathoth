@@ -46,6 +46,7 @@ from azathoth.api.models import (
     InvocationFinished,
     InvocationOutcome,
     ReplayReport,
+    ReplaySummary,
     RunChildSummary,
     RunDetail,
     RunError,
@@ -70,6 +71,7 @@ from azathoth.api.models import (
     StepStarted,
     StepTrial,
     WorkflowReadiness,
+    WorkflowReplaySummary,
 )
 from azathoth.api.replays import replay_report
 from azathoth.api.resuming import ConfiguredRunResumeError, resume_configured_workflow
@@ -790,6 +792,67 @@ class Runs:
             kept=repositories.runs.get,
         )
 
+    def replay_summary(
+        self,
+    ) -> ReplaySummary:
+        """Return what replay did in each of the instance's workflows that has runs (ADR 0156).
+
+        Every kept run is read once. Each workflow with a configured or
+        production run is summed as `runs.replays` reports it: its runs, the
+        steps that asked a model, the answers asked and replayed, and what
+        they spent and saved. Workflows follow the order their configuration
+        was first imported, then those no longer configured, by their first
+        run. Benchmarks' and experiments' runs are not read, and it holds no
+        answer.
+
+        It is the `read_runs` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        repositories = self._repositories()
+        invocations = _invocations(repositories)
+        specifications = {
+            specification.metadata.id: specification
+            for specification in repositories.workflows.specifications()
+        }
+        runs: dict[UUID, list[WorkflowRun]] = {workflow_id: [] for workflow_id in specifications}
+
+        for run in repositories.runs.runs():
+            runs.setdefault(run.workflow.id, []).append(run)
+
+        workflows: list[WorkflowReplaySummary] = []
+
+        for workflow_id, kept in runs.items():
+            if not kept:
+                continue
+
+            specification = specifications.get(workflow_id)
+            report = replay_report(
+                workflow_id,
+                kept,
+                sources=_sources(repositories, workflow_id, invocations),
+                specification=specification,
+                kept=repositories.runs.get,
+            )
+
+            if report.configured_runs + report.production_runs == 0:
+                continue
+
+            name = (
+                specification.metadata.name
+                if specification is not None
+                else max(kept, key=lambda run: run.started_at).workflow.name
+            )
+            workflows.append(replay_totals(report, name=name))
+
+        return ReplaySummary(
+            workflows=tuple(workflows),
+            spent_usd=sum(workflow.spent_usd for workflow in workflows),
+            saved_usd=sum(workflow.saved_usd for workflow in workflows),
+        )
+
     def resume(
         self,
         run_id: UUID,
@@ -1232,6 +1295,28 @@ def _unfinished_message(
         )
 
     return f"Run {run_id} has not finished; resume it with azathoth run resume {run_id}."
+
+
+def replay_totals(
+    report: ReplayReport,
+    *,
+    name: str,
+) -> WorkflowReplaySummary:
+    """Return one workflow's replay report summed, under the name given (ADR 0156)."""
+
+    return WorkflowReplaySummary(
+        workflow_id=report.workflow_id,
+        name=name,
+        configured_runs=report.configured_runs,
+        production_runs=report.production_runs,
+        steps=len(report.steps),
+        asked=sum(step.asked for step in report.steps),
+        replayed=sum(step.replayed for step in report.steps),
+        spent_usd=report.spent_usd,
+        unpriced_asked=sum(step.unpriced_asked for step in report.steps),
+        saved_usd=report.saved_usd,
+        unpriced_replayed=sum(step.unpriced_replayed for step in report.steps),
+    )
 
 
 def _sources(
@@ -1826,5 +1911,6 @@ __all__ = [
     "RuntimeAccess",
     "configured_runtime",
     "file_input",
+    "replay_totals",
     "step_status",
 ]

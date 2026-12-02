@@ -99,7 +99,7 @@ azathoth
 │   │   └── --limit <COUNT>
 │   ├── experiments <WORKFLOW_ID>
 │   │   └── --limit <COUNT>
-│   ├── replays <WORKFLOW_ID>
+│   ├── replays [WORKFLOW_ID]
 │   └── runs <WORKFLOW_ID>
 │       └── --limit <COUNT>
 │

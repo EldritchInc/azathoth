@@ -204,6 +204,36 @@ def test_the_report_says_how_each_step_was_answered(
     )
 
 
+def test_without_a_workflow_it_says_what_replay_did_in_each(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli_run.configure_runtime(monkeypatch, tmp_path, replaying_runtime(0))
+
+    for replay in (ReplayMode.SLOTS, ReplayMode.LATEST, ReplayMode.LATEST, ReplayMode.OFF):
+        run_workflow(cli_run.WORKFLOW_ID, output=WorkflowOutputFormat.RESULT, replay=replay)
+
+    capsys.readouterr()
+
+    assert main(("workflow", "replays")) == 0
+
+    captured = capsys.readouterr()
+    header, workflow = captured.out.rstrip("\n").split("\n\n")
+
+    assert captured.err == ""
+    assert header == "Workflows: 1\nSpent: $0.000000\nSaved: $0.000000"
+    assert workflow.startswith(f"Workflow {cli_run.WORKFLOW_ID} (")
+    assert workflow.split("\n")[1:] == [
+        "  Runs: 4 configured, 0 production",
+        "  Steps that asked a model: 1",
+        "  Asked: 2",
+        "  Replayed: 2 (50%)",
+        "  Spent: $0.000000",
+        "  Saved: $0.000000",
+    ]
+
+
 def test_the_report_of_an_unknown_workflow_is_refused(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
