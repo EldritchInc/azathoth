@@ -49,7 +49,7 @@ from azathoth.workflows.references import (
     resolve_named_value,
 )
 from azathoth.workflows.replay_answers import candidate_digests
-from azathoth.workflows.replaying import ReplayedStrategy, RunReplay
+from azathoth.workflows.replaying import ReplayedStrategy, ReplayMode, RunReplay
 from azathoth.workflows.retry import WorkflowRetryPolicy
 from azathoth.workflows.run_children import RunChild, RunChildRepository
 from azathoth.workflows.run_journal import (
@@ -1306,6 +1306,9 @@ class WorkflowRunner:
                         workflow_revision=workflow.revision,
                         initial_context=context,
                         started_at=started_at,
+                        replay_mode=(
+                            ReplayMode.SLOTS if self._replay is None else self._replay.mode
+                        ),
                     )
                 )
 

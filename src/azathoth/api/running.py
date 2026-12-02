@@ -799,10 +799,11 @@ class Runs:
     ) -> RunResult:
         """Continue an interrupted configured run from its journal, and keep it (ADR 0129).
 
-        It resumes from the revision it started from, under its own ID,
-        reporting events as `runs.run` does, and returns its result as
-        `runs.run` would have. A run that executes a production invocation
-        resumes as its invocation, with `invocations.resume`.
+        It resumes from the revision it started from, under its own ID, in
+        the replay mode it started in (ADR 0156), reporting events as
+        `runs.run` does, and returns its result as `runs.run` would have. A
+        run that executes a production invocation resumes as its invocation,
+        with `invocations.resume`.
 
         It is the `annotate_run` action (ADR 0134).
 
@@ -832,6 +833,8 @@ class Runs:
         if not entries:
             raise NotFoundError(f"Run {run_id} was not found.")
 
+        first = entries[0].event
+        mode = first.replay_mode if isinstance(first, JournalRunStarted) else ReplayMode.SLOTS
         runtime = self._runtime(repositories)
         observer = _CallbackObserver(on_event)
         runner = tracing_runner(
@@ -843,7 +846,7 @@ class Runs:
             content=repositories.tool_content,
             replay=RunReplay.configured(
                 answers=repositories.replay_answers, runs=repositories.runs
-            ),
+            ).with_mode(mode),
         )
 
         observer.emit(RunStarted(workflow_id=entries[0].workflow_id, run_id=run_id))

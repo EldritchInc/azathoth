@@ -3,7 +3,8 @@
 A run's journal is append-only and numbered from 1. It records, in the order
 they happen:
 
-- `run.started`: the workflow, its revision and the initial context;
+- `run.started`: the workflow, its revision, the initial context and the
+  replay mode it was told, so a resumed run replays as it began (ADR 0156);
 - `attempt.started` and `attempt.finished`: each step attempt, the finished
   one with the whole `WorkflowStepAttempt`;
 - `layer.committed`: each dependency layer once it commits, with its step
@@ -28,10 +29,15 @@ from azathoth.tools.extraction import EXTRACTION_RESOURCE_KIND
 from azathoth.workflows.attempt import WorkflowStepAttempt
 from azathoth.workflows.execution import WorkflowStepRun
 from azathoth.workflows.models import WorkflowMetadata
+from azathoth.workflows.replaying import ReplayMode
 
 
 class JournalRunStarted(BaseModel):
-    """The run started: what it executes, and the context it starts from."""
+    """The run started: what it executes, the context it starts from, and how it replays.
+
+    A journal written before the replay mode was journaled names none, and
+    reads as `slots`, how every run replayed then (ADR 0156).
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -40,6 +46,7 @@ class JournalRunStarted(BaseModel):
     workflow_revision: int | None = Field(default=None, ge=1)
     initial_context: Context
     started_at: datetime
+    replay_mode: ReplayMode = ReplayMode.SLOTS
 
 
 class JournalAttemptStarted(BaseModel):
