@@ -258,6 +258,11 @@ a step can replay its model's recorded answers rather than ask again.
   with unknown costs counted apart, and how often the model agreed with
   itself
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- [Replaying Model Calls](https://github.com/EldritchInc/azathoth/blob/main/docs/replay.md)
+  is the guide: letting a step replay, whose answers a run is given,
+  re-running with `--replay latest`, taking an answer back, and reading
+  what replay did
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 
