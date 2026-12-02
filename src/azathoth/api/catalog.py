@@ -102,7 +102,11 @@ def _summary(
     *,
     authorized: bool,
 ) -> ModelSummary:
-    """Return the API's view of one model a provider serves."""
+    """Return the API's view of one model a provider serves, or of its variant at an effort.
+
+    A variant's command shows its model, since `models.get` names models,
+    not variants.
+    """
 
     pricing = model.pricing
 
@@ -115,6 +119,7 @@ def _summary(
         output_modalities=tuple(sorted(value.value for value in model.output_modalities)),
         capabilities=tuple(sorted(value.value for value in model.capabilities)),
         efforts=tuple(effort.value for effort in ModelEffort if effort in model.efforts),
+        effort=None if model.effort is None else model.effort.value,
         context_window_tokens=model.context_window_tokens,
         maximum_output_tokens=model.maximum_output_tokens,
         input_usd_per_million_tokens=(
@@ -124,7 +129,7 @@ def _summary(
             pricing.output_usd_per_million_tokens if pricing is not None else None
         ),
         authorized=authorized,
-        command=_show_command(model.identifier),
+        command=_show_command(model.base_identifier),
     )
 
 
@@ -406,6 +411,12 @@ class Models:
         unless it says otherwise. A model matches as a run matches it, by
         `ModelQuery.matches`.
 
+        Requirements that ask for efforts match what a run would run on:
+        each matching model's variants at the efforts asked that it takes,
+        in the order of the efforts, each naming its `effort`, and no model
+        that takes none of them, as candidate generation finds them (ADR
+        0156).
+
         It is the `read_portfolio` action (ADR 0134).
 
         Raises:
@@ -428,9 +439,11 @@ class Models:
             else model_catalog_for_portfolio(catalog=served, portfolio=portfolio)
         )
 
+        query = ModelQuery.from_requirements(parsed)
+
         return tuple(
             _summary(model, authorized=portfolio.get(model.identifier) is not None)
-            for model in catalog.find(ModelQuery.from_requirements(parsed))
+            for model in query.variants(catalog.find(query))
             if _receives(portfolio.get(model.identifier), sensitivity)
         )
 
