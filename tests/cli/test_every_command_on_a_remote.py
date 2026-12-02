@@ -137,6 +137,7 @@ def script(
         ("workflow", "experiments", missing),
         ("workflow", "replays", count),
         ("workflow", "replays", missing),
+        ("workflow", "replays"),
         # Runs, invocations and experiments
         ("run", "annotations", run),
         ("run", "annotations", missing),

@@ -898,14 +898,19 @@ class Embeddings(ApiModel):
 
 
 class ModelSummary(ApiModel):
-    """One model a configured provider currently serves.
+    """One model a configured provider currently serves, or its variant at an effort.
 
     What its provider does not publish is `None`: Azathoth never guesses a
-    context window, an output limit or a price.
+    context window, an output limit or a price. A variant is its model at
+    one of the efforts it takes, as matching a step that asks for efforts
+    names it (ADR 0155).
     """
 
     identifier: str = Field(
-        description="The provider-qualified identifier, `<provider>/<model>`.",
+        description=(
+            "The provider-qualified identifier, `<provider>/<model>`, or a variant's, "
+            "`<provider>/<model>@<effort>`."
+        ),
     )
 
     provider: str
@@ -926,6 +931,11 @@ class ModelSummary(ApiModel):
             "The efforts the model takes, from least to most, each a variant of it named "
             "`<provider>/<model>@<effort>` (ADR 0152)."
         ),
+    )
+
+    effort: str | None = Field(
+        default=None,
+        description="The effort a variant asks its model for, or None for the model itself.",
     )
 
     context_window_tokens: int | None
@@ -2866,6 +2876,62 @@ class ReplayReport(ApiModel):
     spent_usd: float = Field(ge=0.0, description="What every step's asked answers cost.")
 
     saved_usd: float = Field(ge=0.0, description="What every step's replayed answers saved.")
+
+
+class WorkflowReplaySummary(ApiModel):
+    """What replay did in one workflow, summed from its report (ADR 0155).
+
+    It sums `runs.replays` of the workflow: its configured and production
+    runs, the steps that asked a model in them, the answers asked and
+    replayed, and what they spent and saved, with those of unknown cost
+    counted apart.
+    """
+
+    workflow_id: UUID
+
+    name: str = Field(
+        description="The workflow's name, in its latest revision or its latest run.",
+    )
+
+    configured_runs: int = Field(ge=0, description="How many configured runs were read.")
+
+    production_runs: int = Field(ge=0, description="How many production runs were read.")
+
+    steps: int = Field(ge=0, description="How many of its steps asked a model in them.")
+
+    asked: int = Field(ge=0, description="How many answers were asked of a model.")
+
+    replayed: int = Field(ge=0, description="How many answers were replayed instead.")
+
+    spent_usd: float = Field(ge=0.0, description="What the asked answers of known cost cost.")
+
+    unpriced_asked: int = Field(ge=0, description="How many asked answers have no known cost.")
+
+    saved_usd: float = Field(
+        ge=0.0,
+        description="What the replayed answers' sources cost, when their cost is known.",
+    )
+
+    unpriced_replayed: int = Field(
+        ge=0,
+        description="How many replayed answers saved an amount nobody knows.",
+    )
+
+
+class ReplaySummary(ApiModel):
+    """What replay did across an instance's workflows (ADR 0155).
+
+    Each workflow with a configured or production run is summed, in the
+    order its configuration was first imported, then those no longer
+    configured, by their first run. It holds counts and money, never an
+    answer.
+    """
+
+    workflows: tuple[WorkflowReplaySummary, ...]
+
+    spent_usd: float = Field(ge=0.0, description="What every workflow's asked answers cost.")
+
+    saved_usd: float = Field(ge=0.0, description="What every workflow's replayed answers saved.")
 
 
 class ProviderStatus(ApiModel):

@@ -413,14 +413,19 @@ def add_workflow_parser(
 
     workflow_replays_parser = workflow_actions.add_parser(
         WORKFLOW_REPLAYS_ACTION,
-        help="Show how each step that asks a model was answered: asked or replayed.",
+        help=(
+            "Show how each step that asks a model was answered: asked or replayed; "
+            "without a workflow, what replay did in each workflow that has runs."
+        ),
     )
 
     workflow_replays_parser.add_argument(
         WORKFLOW_ID_ATTRIBUTE,
         type=UUID,
+        nargs="?",
+        default=None,
         metavar="WORKFLOW_ID",
-        help="Workflow UUID whose steps to report.",
+        help="Workflow UUID whose steps to report; every workflow's totals when left out.",
     )
 
     workflow_runs_parser = workflow_actions.add_parser(

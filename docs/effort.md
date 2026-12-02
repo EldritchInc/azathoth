@@ -76,6 +76,12 @@ at those it takes, `thinker@low` and `thinker@high`, as models of their own,
 so an experiment weighs one effort against another and against other
 models. A model that takes none of them is not tried.
 
+`models.matching` names the same: given requirements that ask for
+efforts, it returns each matching model's variants at those it takes, in
+effort order, each naming its `effort`, so what a client is told a step
+would run on is what a run tries
+([ADR 0155](adrs/0155-matching-variants-summing-replay-and-resuming-its-mode.md)).
+
 ## What a Run Says
 
 A step's details name the effort its model was asked for, after the model:

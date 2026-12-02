@@ -56,6 +56,7 @@ from azathoth.sensitivity import Sensitivity
 from azathoth.workflows.replaying import ReplayMode
 
 WorkflowIdentifierHandler = Callable[[UUID], int]
+WorkflowReplaysHandler = Callable[[UUID | None], int]
 WorkflowImportHandler = Callable[[Path], int]
 WorkflowListHandler = Callable[[], int]
 WorkflowInvokeHandler = Callable[..., int]
@@ -85,7 +86,7 @@ def dispatch_workflow_command(
     run_workflow: WorkflowRunHandler,
     show_workflow: WorkflowRevisionHandler,
     show_workflow_production: WorkflowIdentifierHandler,
-    show_workflow_replays: WorkflowIdentifierHandler,
+    show_workflow_replays: WorkflowReplaysHandler,
 ) -> int | None:
     """Dispatch one parsed workflow command."""
 
@@ -185,7 +186,9 @@ def dispatch_workflow_command(
         )
 
     if action == WORKFLOW_REPLAYS_ACTION:
-        return show_workflow_replays(cast(UUID, getattr(arguments, WORKFLOW_ID_ATTRIBUTE)))
+        return show_workflow_replays(
+            cast(UUID | None, getattr(arguments, WORKFLOW_ID_ATTRIBUTE, None))
+        )
 
     if action == WORKFLOW_RUNS_ACTION:
         return list_workflow_runs(

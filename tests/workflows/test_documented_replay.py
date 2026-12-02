@@ -79,3 +79,35 @@ def test_the_cli_and_api_readmes_describe_the_mode_and_the_report() -> None:
     assert "replays <WORKFLOW_ID>" in cli
     assert 'replay="slots"' in api
     assert "`instance.runs.replays(workflow_id)`" in api
+
+
+def test_the_guide_says_what_replay_did_across_workflows_and_how_a_resume_replays() -> None:
+    guide = text(GUIDE)
+    cli = text(ROOT / "src" / "azathoth" / "cli" / "README.md")
+    effort = text(ROOT / "docs" / "effort.md")
+
+    for name in (
+        "## Across Every Workflow",
+        "## Resuming Keeps the Mode",
+        "Steps that asked a model: 1",
+        "`instance.runs.replay_summary()`",
+        "resumes giving the latest answers",
+        "ADR 0155",
+    ):
+        assert name in guide, name
+
+    assert "`workflow replays` without a workflow" in cli
+    assert "`models.matching` names the same" in effort
+
+
+def test_the_changelog_records_adr_0155() -> None:
+    changelog = text(ROOT / "CHANGELOG.md")
+    entry = changelog.split("## Unreleased", 1)[1].split("## 1.6", 1)[0]
+    link = (
+        "https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/"
+        "0155-matching-variants-summing-replay-and-resuming-its-mode.md"
+    )
+
+    assert entry.count(link) == 3
+    for name in ("`runs.replay_summary`", "`runs.resume`", "`models.matching`"):
+        assert name in entry, name

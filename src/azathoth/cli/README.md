@@ -99,7 +99,7 @@ azathoth
 │   │   └── --limit <COUNT>
 │   ├── experiments <WORKFLOW_ID>
 │   │   └── --limit <COUNT>
-│   ├── replays <WORKFLOW_ID>
+│   ├── replays [WORKFLOW_ID]
 │   └── runs <WORKFLOW_ID>
 │       └── --limit <COUNT>
 │
@@ -1510,6 +1510,11 @@ answered across the workflow's configured and production runs, through
 the asked ones cost and the replayed ones saved, and how often the model
 gave the same answer to the same question. Benchmark and experiment runs,
 which never replay, are not read.
+
+`workflow replays` without a workflow sums the same for each workflow that
+has a configured or production run, through `runs.replay_summary`, after
+the instance's totals: its runs, the steps that asked a model, the answers
+asked and replayed, and what they spent and saved.
 
 ```text
 Workflow: 7d0b6a1e-5f7e-4c51-9a3a-0c9f3f1b2d11
