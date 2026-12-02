@@ -19,4 +19,5 @@ def model_metadata_from_provider_model(
         context_window_tokens=model.context_window_tokens,
         maximum_output_tokens=model.maximum_output_tokens,
         pricing=model.pricing,
+        efforts=model.efforts,
     )

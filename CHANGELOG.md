@@ -15,8 +15,9 @@ provider, and so are models on your own hardware, servers you declare in
 one document and Ollama, free at the margin unless you price them; a
 document prices the models a provider does not; Anthropic and five more
 providers are reached directly; a decision step asks a decision model,
-such as Jev, typed questions answered with probabilities; and every
-provider's embedding models are listed and run, ready for 1.8's wiki.
+such as Jev, typed questions answered with probabilities; every
+provider's embedding models are listed and run, ready for 1.8's wiki; and
+a model at an effort is a variant of it, named `provider/model@low`.
 
 ### Providers
 
@@ -219,6 +220,18 @@ provider's embedding models are listed and run, ready for 1.8's wiki.
   [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md)
   is the guide
   ([ADR 0151](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0151-embedding-models.md)).
+
+### Effort as a Model Variant
+
+- An effort is one of `minimal`, `low`, `medium` and `high`, and a model
+  lists those it takes as `efforts`. A model at one is a variant of it,
+  named `provider/model@low`: the catalog returns it, the registry runs
+  its model asked for that effort, and authorizing a model authorizes
+  every effort it takes. A fixed selection's `effort` names a variant,
+  promotion pins the variant a candidate ran, and a step fixed on an effort
+  its model does not take has no candidate. A selection without one, and a
+  model that takes none, serialize as they always did
+  ([ADR 0152](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0152-effort-as-a-model-variant.md)).
 
 ### Stopping a Command
 

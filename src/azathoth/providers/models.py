@@ -34,6 +34,50 @@ class ModelModality(StrEnum):
     DECISION = "decision"
 
 
+class ModelEffort(StrEnum):
+    """How hard a model thinks before it answers, where its provider lets it be asked (ADR 0152).
+
+    Each provider maps these onto its own setting, and a model takes only
+    those its provider says it does.
+    """
+
+    MINIMAL = "minimal"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+EFFORT_SEPARATOR = "@"
+"""What separates a model's identifier from the effort a variant of it names."""
+
+
+def split_effort(
+    identifier: str,
+) -> tuple[str, ModelEffort | None]:
+    """Return a model's identifier and the effort its variant names, if it names one (ADR 0152).
+
+    `provider/model@low` names the variant of `provider/model` asked for low
+    effort. A suffix after the last `@` that is not an effort is part of the
+    model's own name, as a version such as `model@20240620` is.
+    """
+
+    base, separator, suffix = identifier.rpartition(EFFORT_SEPARATOR)
+
+    if not separator or not base or suffix not in {effort.value for effort in ModelEffort}:
+        return identifier, None
+
+    return base, ModelEffort(suffix)
+
+
+def with_effort(
+    identifier: str,
+    effort: ModelEffort | None,
+) -> str:
+    """Return the identifier of a model's variant at an effort, or the model's own without one."""
+
+    return identifier if effort is None else f"{identifier}{EFFORT_SEPARATOR}{effort.value}"
+
+
 KIND_MODALITIES: frozenset[ModelModality] = frozenset(
     {ModelModality.DECISION, ModelModality.EMBEDDINGS}
 )
@@ -100,7 +144,14 @@ class ModelPricing(BaseModel):
 
 
 class ModelMetadata(BaseModel):
-    """Configured identity and capabilities for an available model."""
+    """Configured identity and capabilities for an available model.
+
+    `efforts` are the efforts the model can be asked for (ADR 0152). A
+    variant of it at one of them has that `effort`, and an identifier that
+    names it: `provider/model@low`. A model that takes none, and is no
+    variant, serializes as models always did, so its fingerprint does not
+    change.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -117,12 +168,64 @@ class ModelMetadata(BaseModel):
     )
     maximum_output_tokens: int | None = Field(default=None, gt=0)
     pricing: ModelPricing | None = None
+    efforts: frozenset[ModelEffort] = frozenset()
+    effort: ModelEffort | None = None
+
+    @model_validator(mode="after")
+    def validate_effort_is_one_it_takes(self) -> Self:
+        """Ensure a variant's effort is one the model takes.
+
+        Raises:
+            ValueError: The variant's effort is not one of the model's efforts.
+        """
+
+        if self.effort is not None and self.effort not in self.efforts:
+            raise ValueError(
+                f"Model {self.provider}/{self.model} takes no {self.effort.value} effort."
+            )
+
+        return self
+
+    @model_serializer(mode="wrap")
+    def serialize_without_efforts_it_does_not_take(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, Any]:
+        """Serialize the model, leaving out efforts it takes none of, and an effort it is not at."""
+
+        serialized: dict[str, Any] = handler(self)
+
+        if not self.efforts:
+            serialized.pop("efforts", None)
+
+        if self.effort is None:
+            serialized.pop("effort", None)
+
+        return serialized
+
+    @property
+    def base_identifier(self) -> str:
+        """Return the provider-qualified identifier of the model, whatever its effort."""
+
+        return f"{self.provider}/{self.model}"
 
     @property
     def identifier(self) -> str:
-        """Return the provider-qualified model identifier."""
+        """Return the provider-qualified identifier, naming the effort of a variant."""
 
-        return f"{self.provider}/{self.model}"
+        return with_effort(self.base_identifier, self.effort)
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> "ModelMetadata":
+        """Return the model's variant at an effort it takes.
+
+        Raises:
+            ValueError: The model takes no such effort.
+        """
+
+        return ModelMetadata.model_validate({**self.model_dump(), "effort": effort})
 
 
 class TextPart(BaseModel):

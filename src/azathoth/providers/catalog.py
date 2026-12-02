@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from azathoth.providers.models import ModelMetadata
+from azathoth.providers.models import ModelMetadata, split_effort
 from azathoth.providers.query import ModelQuery
 
 
@@ -37,12 +37,28 @@ class ModelCatalog(BaseModel):
         return tuple(dict.fromkeys(model.provider for model in self.models))
 
     def get(self, identifier: str) -> ModelMetadata | None:
-        """Return a model by provider-qualified identifier."""
+        """Return a model by provider-qualified identifier.
 
-        return next(
+        An identifier naming an effort, `provider/model@low`, returns the
+        model's variant at that effort, when the model takes it (ADR 0152).
+        """
+
+        exact = next(
             (model for model in self.models if model.identifier == identifier),
             None,
         )
+
+        if exact is not None:
+            return exact
+
+        base, effort = split_effort(identifier)
+        model = (
+            None
+            if effort is None
+            else next((each for each in self.models if each.identifier == base), None)
+        )
+
+        return None if model is None or effort not in model.efforts else model.at_effort(effort)
 
     def models_for_provider(
         self,

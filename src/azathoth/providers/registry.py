@@ -4,7 +4,8 @@ from collections.abc import Mapping, Sequence
 
 from azathoth.providers.decisions import DecisionModel
 from azathoth.providers.embeddings import EmbeddingModel
-from azathoth.providers.protocol import LanguageModel
+from azathoth.providers.models import split_effort
+from azathoth.providers.protocol import EffortLanguageModel, LanguageModel
 
 
 class LanguageModelRegistry:
@@ -82,9 +83,25 @@ class LanguageModelRegistry:
         self,
         identifier: str,
     ) -> LanguageModel | None:
-        """Return the executable language model registered for an identifier."""
+        """Return the executable language model registered for an identifier.
 
-        return self._models.get(identifier)
+        An identifier naming an effort, `provider/model@low`, returns the
+        model asked for that effort, when the model can be asked for one
+        (ADR 0152). Whether it takes that effort is the catalog's to say.
+        """
+
+        exact = self._models.get(identifier)
+
+        if exact is not None:
+            return exact
+
+        base, effort = split_effort(identifier)
+        model = None if effort is None else self._models.get(base)
+
+        if effort is None or not isinstance(model, EffortLanguageModel):
+            return None
+
+        return model.at_effort(effort)
 
     def get_decision(
         self,
