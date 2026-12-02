@@ -45,6 +45,11 @@ a step can replay its model's recorded answers rather than ask again.
   kept as a secret beside the settings OpenRouter and Bedrock have.
   [Connecting the Vercel AI Gateway](https://github.com/EldritchInc/azathoth/blob/main/docs/ai-gateway.md)
   is the guide ([ADR 0144](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0144-the-vercel-ai-gateway.md)).
+- `providers.list`, a `read_portfolio` call, says which providers an
+  instance reaches: each provider Azathoth knows, in order, whether the
+  instance's settings turn it on, the names of the variables it reads and
+  its guide, never what they hold. It reaches no provider
+  ([ADR 0154](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0154-which-providers-an-instance-reaches.md)).
 
 ### Models on Your Own Hardware
 

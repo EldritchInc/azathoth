@@ -176,3 +176,4 @@ requests that made it:
 - [ADR 0151: Embedding Models](0151-embedding-models.md)
 - [ADR 0152: Effort as a Model Variant](0152-effort-as-a-model-variant.md)
 - [ADR 0153: Replaying Model Calls](0153-replaying-model-calls.md)
+- [ADR 0154: Which Providers an Instance Reaches](0154-which-providers-an-instance-reaches.md)

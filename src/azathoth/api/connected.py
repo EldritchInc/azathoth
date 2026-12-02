@@ -58,6 +58,7 @@ from azathoth.api.judges import Judges
 from azathoth.api.models import InstanceDescription
 from azathoth.api.optimization import Optimization
 from azathoth.api.production import Production
+from azathoth.api.provider_status import Providers
 from azathoth.api.running import Runs
 from azathoth.api.spend import Spend
 from azathoth.remote.client import DEFAULT_TIMEOUT_SECONDS, HttpClient, require_remote_url
@@ -637,6 +638,11 @@ class Instance(Protocol):
     ) -> Models: ...
 
     @property
+    def providers(
+        self,
+    ) -> Providers: ...
+
+    @property
     def portfolio(
         self,
     ) -> Portfolio: ...
@@ -929,6 +935,14 @@ class ConnectedInstance:
         """Return the models the remote's providers serve now."""
 
         return cast(Models, self._collection("models"))
+
+    @property
+    def providers(
+        self,
+    ) -> Providers:
+        """Return the model providers Azathoth knows, and which the remote reaches."""
+
+        return cast(Providers, self._collection("providers"))
 
     @property
     def portfolio(

@@ -251,6 +251,7 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("models.matching", READ_PORTFOLIO),
     ServiceCall("models.usage", (Action.READ_CATALOG, Action.READ_RUNS), _model()),
     ServiceCall("models.embed", (Action.RUN_WORKFLOW,), _model()),
+    ServiceCall("providers.list", READ_PORTFOLIO),
     ServiceCall("portfolio.list", READ_PORTFOLIO),
     ServiceCall(
         "portfolio.add",

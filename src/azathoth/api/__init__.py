@@ -147,6 +147,7 @@ from azathoth.api.models import (
     ProductionStepModels,
     ProductionStepUsage,
     Promotability,
+    ProviderStatus,
     ReplayedStep,
     ReplayReport,
     Revision,
@@ -211,6 +212,7 @@ from azathoth.api.models import (
 )
 from azathoth.api.optimization import Optimization
 from azathoth.api.production import Production
+from azathoth.api.provider_status import Providers
 from azathoth.api.providers import (
     BEDROCK_VARIABLES,
     OPENROUTER_API_KEY_VARIABLE,
@@ -388,6 +390,8 @@ __all__ = [
     "PermissionDeniedError",
     "PolicyAnswer",
     "Portfolio",
+    "ProviderStatus",
+    "Providers",
     "PortfolioEntry",
     "PortfolioRemoval",
     "Production",
