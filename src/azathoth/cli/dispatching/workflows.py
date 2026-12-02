@@ -41,6 +41,7 @@ from azathoth.cli.parsing import (
     WORKFLOW_PROMOTE_ACTION,
     WORKFLOW_PROMOTE_EXPERIMENT_ATTRIBUTE,
     WORKFLOW_REPLAY_ATTRIBUTE,
+    WORKFLOW_REPLAYS_ACTION,
     WORKFLOW_REVISION_LIMIT_ATTRIBUTE,
     WORKFLOW_REVISIONS_ACTION,
     WORKFLOW_ROLLBACK_ACTION,
@@ -84,6 +85,7 @@ def dispatch_workflow_command(
     run_workflow: WorkflowRunHandler,
     show_workflow: WorkflowRevisionHandler,
     show_workflow_production: WorkflowIdentifierHandler,
+    show_workflow_replays: WorkflowIdentifierHandler,
 ) -> int | None:
     """Dispatch one parsed workflow command."""
 
@@ -181,6 +183,9 @@ def dispatch_workflow_command(
             sensitivity=_sensitivity(arguments),
             replay=ReplayMode(getattr(arguments, WORKFLOW_REPLAY_ATTRIBUTE, ReplayMode.SLOTS)),
         )
+
+    if action == WORKFLOW_REPLAYS_ACTION:
+        return show_workflow_replays(cast(UUID, getattr(arguments, WORKFLOW_ID_ATTRIBUTE)))
 
     if action == WORKFLOW_RUNS_ACTION:
         return list_workflow_runs(

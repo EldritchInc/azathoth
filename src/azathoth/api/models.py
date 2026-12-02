@@ -2780,6 +2780,94 @@ def parse_run_event(
     return _RUN_EVENT.validate_json(data)
 
 
+class ReplayedStep(ApiModel):
+    """How one step that asks a model was answered across a workflow's runs (ADR 0153).
+
+    An answer was either asked of the model or replayed from an earlier run.
+    The money an asked answer cost was spent; a replayed answer cost
+    nothing, and saved what its source cost. An answer whose cost is
+    unknown is counted apart, never as free.
+
+    Stability is how often the model gave the same answer to the same
+    question: of the asked answers to keys asked more than once, how many
+    agree with their key's most common answer. A step whose model always
+    agrees is safe to replay; one that rarely does may be meant to vary.
+    """
+
+    step_id: UUID
+
+    replay_slots: int | None = Field(
+        description="The slots the step keeps in the workflow's latest revision, or None.",
+    )
+
+    replay_scope: str | None = Field(
+        description="`model` or `step`, the step's scope in the latest revision, or None.",
+    )
+
+    asked: int = Field(ge=0, description="How many answers were asked of the model.")
+
+    replayed: int = Field(ge=0, description="How many answers were replayed instead.")
+
+    spent_usd: float = Field(
+        ge=0.0,
+        description="What the asked answers whose cost is known cost.",
+    )
+
+    unpriced_asked: int = Field(
+        ge=0,
+        description="How many asked answers have no known cost.",
+    )
+
+    saved_usd: float = Field(
+        ge=0.0,
+        description="What the replayed answers' sources cost, when their cost is known.",
+    )
+
+    unpriced_replayed: int = Field(
+        ge=0,
+        description=(
+            "How many replayed answers saved an unknown amount: their source's cost is "
+            "unknown, or its run is no longer kept."
+        ),
+    )
+
+    compared: int = Field(
+        ge=0,
+        description="How many asked answers share their key with another asked answer.",
+    )
+
+    agreeing: int = Field(
+        ge=0,
+        description="How many of those are their key's most common answer.",
+    )
+
+
+class ReplayReport(ApiModel):
+    """How a workflow's steps were answered: asked or replayed, and what it saved (ADR 0153).
+
+    It reads the runs a person asked for and production's, not benchmarks'
+    or experiments', which never replay. It holds counts and money, never
+    an answer.
+    """
+
+    workflow_id: UUID
+
+    configured_runs: int = Field(ge=0, description="How many configured runs were read.")
+
+    production_runs: int = Field(ge=0, description="How many production runs were read.")
+
+    steps: tuple[ReplayedStep, ...] = Field(
+        description=(
+            "Each step that asked a model, in the order of the workflow's latest revision, "
+            "then any step it no longer has."
+        ),
+    )
+
+    spent_usd: float = Field(ge=0.0, description="What every step's asked answers cost.")
+
+    saved_usd: float = Field(ge=0.0, description="What every step's replayed answers saved.")
+
+
 __all__ = [
     "API_STABILITY",
     "ApiModel",
@@ -2859,4 +2947,6 @@ __all__ = [
     "ToolRunUsage",
     "ToolUsage",
     "ToolUsageWorkflow",
+    "ReplayReport",
+    "ReplayedStep",
 ]

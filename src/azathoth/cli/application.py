@@ -124,6 +124,7 @@ from azathoth.cli.runs import (
     list_workflow_runs,
     record_run_feedback,
     show_run,
+    show_workflow_replays,
 )
 from azathoth.cli.service import service_instance
 from azathoth.cli.spend import spend_command
@@ -379,6 +380,7 @@ def _dispatch(
             run_workflow=run_workflow,
             show_workflow=show_workflow,
             show_workflow_production=show_workflow_production,
+            show_workflow_replays=show_workflow_replays,
         )
 
     if command == RUN_COMMAND:

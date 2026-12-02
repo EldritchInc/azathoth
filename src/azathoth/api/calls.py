@@ -297,6 +297,7 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("runs.feedback", READ_RUNS, _run()),
     ServiceCall("runs.children", READ_RUNS, _run()),
     ServiceCall("runs.interrupted", READ_RUNS, _workflow(), lists="run"),
+    ServiceCall("runs.replays", READ_RUNS, _workflow()),
     ServiceCall("runs.readiness", READ_CATALOG),
     ServiceCall(
         "runs.run",

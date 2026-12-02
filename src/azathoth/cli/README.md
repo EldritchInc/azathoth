@@ -99,6 +99,7 @@ azathoth
 │   │   └── --limit <COUNT>
 │   ├── experiments <WORKFLOW_ID>
 │   │   └── --limit <COUNT>
+│   ├── replays <WORKFLOW_ID>
 │   └── runs <WORKFLOW_ID>
 │       └── --limit <COUNT>
 │
@@ -1501,6 +1502,33 @@ when none is found: re-running a workflow while editing a later step pays
 only for what changed. `off` asks every model, and still records what they
 answer. `workflow invoke` takes no `--replay`: production replays only as
 its steps say, and only production's answers.
+
+`workflow replays <WORKFLOW_ID>` shows how each step that asks a model was
+answered across the workflow's configured and production runs, through
+`runs.replays`: how many answers were asked and how many replayed, what
+the asked ones cost and the replayed ones saved, and how often the model
+gave the same answer to the same question. Benchmark and experiment runs,
+which never replay, are not read.
+
+```text
+Workflow: 7d0b6a1e-5f7e-4c51-9a3a-0c9f3f1b2d11
+Runs: 12 configured, 40 production
+Spent: $0.004200
+Saved: $0.018900
+
+Step 3f1c2b9a-8a4e-4d2f-b6c1-5e0a9d7c4b22
+  Replay: 9 slots, scope model
+  Asked: 14
+  Replayed: 38 (73%)
+  Spent: $0.004200
+  Saved: $0.018900 (2 unpriced)
+  Stability: 11 of 12 agree (92%)
+```
+
+A replayed answer whose source run is no longer kept, or whose cost was
+never known, saved an amount nobody knows, so it is counted apart, never
+as free. A step whose model rarely agrees with itself may be one whose
+answers are meant to vary: keep its slots few.
 
 # Run Exit Status
 

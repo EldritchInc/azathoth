@@ -252,6 +252,12 @@ a step can replay its model's recorded answers rather than ask again.
   every step that asks a model whatever its slots, or never, still
   recording what it is answered. Production takes no mode
   ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
+- `workflow replays <WORKFLOW_ID>` and `runs.replays`, a `read_runs` call,
+  report each step that asked a model across a workflow's configured and
+  production runs: answers asked and replayed, what they cost and saved,
+  with unknown costs counted apart, and how often the model agreed with
+  itself
+  ([ADR 0153](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0153-replaying-model-calls.md)).
 
 ### Effort as a Model Variant
 

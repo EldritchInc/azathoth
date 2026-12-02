@@ -36,6 +36,7 @@ WORKFLOW_PROMOTE_ACTION = "promote"
 WORKFLOW_REVISIONS_ACTION = "revisions"
 WORKFLOW_ROLLBACK_ACTION = "rollback"
 WORKFLOW_RUN_ACTION = "run"
+WORKFLOW_REPLAYS_ACTION = "replays"
 WORKFLOW_RUNS_ACTION = "runs"
 WORKFLOW_SHOW_ACTION = "show"
 
@@ -408,6 +409,18 @@ def add_workflow_parser(
         default=None,
         metavar="COUNT",
         help="Maximum number of most recent experiments to list.",
+    )
+
+    workflow_replays_parser = workflow_actions.add_parser(
+        WORKFLOW_REPLAYS_ACTION,
+        help="Show how each step that asks a model was answered: asked or replayed.",
+    )
+
+    workflow_replays_parser.add_argument(
+        WORKFLOW_ID_ATTRIBUTE,
+        type=UUID,
+        metavar="WORKFLOW_ID",
+        help="Workflow UUID whose steps to report.",
     )
 
     workflow_runs_parser = workflow_actions.add_parser(

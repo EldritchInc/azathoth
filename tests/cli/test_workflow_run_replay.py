@@ -162,3 +162,54 @@ def test_an_invocation_takes_no_replay(
 
     assert exited.value.code == 2
     assert "unrecognized arguments: --replay off" in capsys.readouterr().err
+
+
+# The report of how a workflow's steps were answered
+
+
+def test_the_report_says_how_each_step_was_answered(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    #
+    # The runtime here is given its workflow rather than importing it, so no
+    # revision says how its step replays.
+    #
+    cli_run.configure_runtime(monkeypatch, tmp_path, replaying_runtime(0))
+
+    for replay in (ReplayMode.SLOTS, ReplayMode.LATEST, ReplayMode.LATEST, ReplayMode.OFF):
+        run_workflow(cli_run.WORKFLOW_ID, output=WorkflowOutputFormat.RESULT, replay=replay)
+
+    capsys.readouterr()
+
+    assert main(("workflow", "replays", str(cli_run.WORKFLOW_ID))) == 0
+
+    captured = capsys.readouterr()
+
+    assert captured.err == ""
+    assert captured.out == (
+        f"Workflow: {cli_run.WORKFLOW_ID}\n"
+        "Runs: 4 configured, 0 production\n"
+        "Spent: $0.000000\n"
+        "Saved: $0.000000\n"
+        "\n"
+        f"Step {cli_run.STEP_ID}\n"
+        "  Replay: none\n"
+        "  Asked: 2\n"
+        "  Replayed: 2 (50%)\n"
+        "  Spent: $0.000000\n"
+        "  Saved: $0.000000\n"
+        "  Stability: 2 of 2 agree (100%)\n"
+    )
+
+
+def test_the_report_of_an_unknown_workflow_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli_run.configure_runtime(monkeypatch, tmp_path, replaying_runtime(0))
+
+    assert main(("workflow", "replays", str(cli_run.UNKNOWN_WORKFLOW_ID))) == 1
+    assert capsys.readouterr().err == f"Workflow {cli_run.UNKNOWN_WORKFLOW_ID} is not configured.\n"

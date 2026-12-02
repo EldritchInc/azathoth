@@ -91,6 +91,15 @@ game's character picks one of a few lines each time, would never vary.
   found. `off` asks every model, and still records what each answers, so
   it refreshes the slots. A production run is never told: it replays only
   as its steps say, and a production replay told `latest` is refused.
+- **A report says what replay did.** `workflow replays <WORKFLOW_ID>` and
+  `runs.replays`, a `read_runs` call, read a workflow's configured and
+  production runs. For each step that asked a model they count the answers
+  asked and replayed, what the asked cost and the replayed saved, and how
+  often the model agreed with itself: of the asked answers to a key asked
+  more than once, how many are that key's most common answer. An answer
+  of unknown cost, or a replay whose source is gone, is counted apart,
+  never as free. Answers are compared by digest of their JSON, so the
+  report holds no answer and shows nothing of a restricted run.
 - **A run judged bad is evicted.** Judging a run bad evicts it, and judging
   it good later does not bring it back.
 - **An answer whose evidence is gone is not given.** When the run that

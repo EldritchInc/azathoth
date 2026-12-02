@@ -45,6 +45,7 @@ from azathoth.api.models import (
     InvocationError,
     InvocationFinished,
     InvocationOutcome,
+    ReplayReport,
     RunChildSummary,
     RunDetail,
     RunError,
@@ -70,6 +71,7 @@ from azathoth.api.models import (
     StepTrial,
     WorkflowReadiness,
 )
+from azathoth.api.replays import replay_report
 from azathoth.api.resuming import ConfiguredRunResumeError, resume_configured_workflow
 from azathoth.context import (
     Context,
@@ -752,6 +754,41 @@ class Runs:
         )
 
         return tuple(run for run in interrupted if run is not None)[:limit]
+
+    def replays(
+        self,
+        workflow_id: UUID,
+    ) -> ReplayReport:
+        """Return how a workflow's steps that ask a model were answered (ADR 0153).
+
+        For each step: how many answers were asked of its model and how
+        many replayed, what the asked ones cost and the replayed ones saved,
+        and how often its model gave the same answer to the same question.
+        Configured and production runs are read, not benchmarks' or
+        experiments'. It holds no answer, so a restricted run's is never
+        shown.
+
+        It is the `read_runs` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The workflow is neither configured nor has runs.
+        """
+
+        repositories = self._repositories()
+        runs = repositories.runs.runs_for_workflow(workflow_id)
+        specification = repositories.workflows.get(workflow_id)
+
+        if not runs and specification is None:
+            raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+        return replay_report(
+            workflow_id,
+            runs,
+            sources=_sources(repositories, workflow_id, _invocations(repositories)),
+            specification=specification,
+            kept=repositories.runs.get,
+        )
 
     def resume(
         self,
