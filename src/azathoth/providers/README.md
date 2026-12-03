@@ -921,7 +921,7 @@ rate, and is given 600 seconds a call and 30 to list.
 | OpenAI | `OPENAI_API_KEY` | `openai/<id>` | The prices document |
 | Google | `GEMINI_API_KEY` | `google/<id>` | The prices document |
 | Mistral | `MISTRAL_API_KEY` | `mistral/<id>` | The prices document |
-| xAI | `XAI_API_KEY` | `xai/<id>` | The prices document |
+| xAI | `XAI_API_KEY` | `xai/<id>` | Its own listing |
 | NanoGPT | `NANOGPT_API_KEY` | `nanogpt/<id>` | Its own listing |
 
 ### OpenAI
@@ -953,11 +953,18 @@ and image input, `function_calling` is tool use, and its context length is
 
 ### xAI
 
-`XAIModelDirectory` reads `GET /v1/models`, OpenAI's shape, which names
-each model and nothing else. `xai_chats` leaves out the models whose names
-hold `-image`, `-imagine` or `-video`; the rest are listed as `xai/<id>`,
-text models of unknown limits. xAI's own richer listing gives prices in
-units not yet confirmed, so its models are priced by the prices document.
+`XAIModelDirectory` reads xAI's own listing, `GET /v1/language-models`,
+which gives each model's input and output modalities and its prices (ADR
+0157). `xai_chats` keeps a model whose output modalities include text; it
+is listed as `xai/<id>`, a model of unknown limits that reads images, with
+vision, when its input modalities include `image`. A model is named by its
+ID, never by one of its aliases.
+
+Its prompt, cached prompt and completion prices are given in
+ten-thousandths of a dollar per million tokens, `PRICE_UNITS_PER_USD` to
+the dollar. A model with no prompt or completion price, or a price of
+nothing, is unpriced, so the prices document can fill it in. A cached
+price of nothing is no cached price, and cached tokens are charged in full.
 
 ### NanoGPT
 

@@ -9,11 +9,11 @@ and how to give a price to a model whose provider gives none.
 
 | Models | Their price |
 | --- | --- |
-| OpenRouter, the AI Gateway and NanoGPT | The provider's own catalog |
+| OpenRouter, the AI Gateway, NanoGPT and xAI | The provider's own catalog |
 | Amazon Bedrock | Your Bedrock pricing document, named by `AZATHOTH_BEDROCK_PRICING` ([Connecting Amazon Bedrock](bedrock.md)) |
 | Servers on your own hardware | Your local models document, named by `AZATHOTH_LOCAL_MODELS` ([Running Models on Your Own Hardware](local-models.md)) |
 | Ollama | Free at the margin, unless your local models document prices them |
-| Anthropic, OpenAI, Google, Mistral, xAI, and any other model its provider leaves unpriced | Your prices document, named by `AZATHOTH_MODEL_PRICES` |
+| Anthropic, OpenAI, Google, Mistral, and any other model its provider leaves unpriced | Your prices document, named by `AZATHOTH_MODEL_PRICES` |
 
 A price of zero is free at the margin: the model's hardware is paid for,
 and a call costs nothing more. It is a price, not an unknown one.
