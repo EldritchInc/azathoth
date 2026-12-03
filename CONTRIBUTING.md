@@ -346,12 +346,12 @@ which runs:
 ```bash
 python -m ruff check .
 python -m ruff format --check .
-python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests
+python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts
 python -m pytest
 ```
 
 `mypy` runs in strict mode, configured in `pyproject.toml`, over both
-packages and the tests.
+packages, the tests and CI's own scripts.
 
 The repository expects:
 
