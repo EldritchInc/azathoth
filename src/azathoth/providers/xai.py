@@ -1,12 +1,16 @@
-"""xAI, reached directly (ADR 0148).
+"""xAI, reached directly (ADRs 0148 and 0157).
 
-`XAI_API_KEY` turns xAI on. Its OpenAI-shaped listing, `GET /v1/models`,
-names its models; every one that chats is listed as `xai/<id>`, a text model
-of unknown limits, and those that draw or film are left out. Its models run
-through xAI's OpenAI-shaped chat completions, priced by the prices document
-(ADR 0146), with the tokens xAI read from its cache at the cached rate.
+`XAI_API_KEY` turns xAI on. Its own listing, `GET /v1/language-models`,
+names each model with what it reads, what it answers in, and its prices.
+Every model that answers in text is listed as `xai/<id>`, a model of
+unknown limits that reads images when xAI says it does, at xAI's own
+price. A model xAI gives no price, or a price of nothing, is left
+unpriced, for the prices document to fill in (ADR 0146). Its models run
+through xAI's OpenAI-shaped chat completions, with the tokens xAI read from
+its cache at the cached rate.
 """
 
+from collections.abc import Iterable
 from typing import Final
 
 import httpx
@@ -14,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
-from azathoth.providers.models import ModelModality
+from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
     OpenAICompatibleLanguageModel,
@@ -37,36 +41,96 @@ XAI_TIMEOUT_SECONDS: Final = 600.0
 DISCOVERY_TIMEOUT_SECONDS: Final = 30.0
 """How long the listing is given."""
 
-NOT_CHAT_MARKERS: Final = ("-image", "-imagine", "-video")
-"""Parts of the names of xAI's models that draw or film rather than chat."""
+PRICE_UNITS_PER_USD: Final = 10_000
+"""xAI's prices are in ten-thousandths of a dollar per million tokens: 20000 is $2."""
 
 
 class _Listed(BaseModel):
-    """One model of xAI's listing."""
+    """One model of xAI's language-models listing."""
 
     model_config = ConfigDict(frozen=True)
 
     id: str = Field(min_length=1)
 
+    input_modalities: tuple[str, ...]
+
+    output_modalities: tuple[str, ...]
+
+    prompt_text_token_price: float | None = Field(default=None, ge=0)
+
+    cached_prompt_text_token_price: float | None = Field(default=None, ge=0)
+
+    completion_text_token_price: float | None = Field(default=None, ge=0)
+
 
 class _Listing(BaseModel):
-    """xAI's listing."""
+    """xAI's language-models listing."""
 
     model_config = ConfigDict(frozen=True)
 
-    data: tuple[_Listed, ...]
+    models: tuple[_Listed, ...]
 
 
 def xai_chats(
-    model: str,
+    output_modalities: Iterable[str],
 ) -> bool:
-    """Return whether an xAI model chats in text."""
+    """Return whether an xAI model answers in text, from what its listing says it answers in."""
 
-    return not any(marker in model for marker in NOT_CHAT_MARKERS)
+    return ModelModality.TEXT in output_modalities
+
+
+def _dollars(
+    price: float | None,
+) -> float | None:
+    """Return one of xAI's prices in dollars per million tokens, or None for none or nothing."""
+
+    return price / PRICE_UNITS_PER_USD if price else None
+
+
+def _pricing(
+    listed: _Listed,
+) -> ModelPricing | None:
+    """Return a model's price as xAI gives it, or None when it gives no price or a price of nothing.
+
+    A cached price of nothing is no cached price, and its cached tokens are
+    charged in full.
+    """
+
+    prompt = _dollars(listed.prompt_text_token_price)
+    completion = _dollars(listed.completion_text_token_price)
+
+    if prompt is None or completion is None:
+        return None
+
+    return ModelPricing(
+        input_usd_per_million_tokens=prompt,
+        output_usd_per_million_tokens=completion,
+        cached_input_usd_per_million_tokens=_dollars(listed.cached_prompt_text_token_price),
+    )
+
+
+def _model(
+    listed: _Listed,
+) -> ProviderModel:
+    """Return one model xAI lists, reading images when it says so, at its own price."""
+
+    reads_images = ModelModality.IMAGE in listed.input_modalities
+
+    return ProviderModel(
+        provider=XAI_PROVIDER,
+        model=listed.id,
+        display_name=listed.id,
+        input_modalities=frozenset(
+            {ModelModality.TEXT, ModelModality.IMAGE} if reads_images else {ModelModality.TEXT}
+        ),
+        output_modalities=frozenset({ModelModality.TEXT}),
+        capabilities=frozenset({ModelCapability.VISION}) if reads_images else frozenset(),
+        pricing=_pricing(listed),
+    )
 
 
 class XAIModelDirectory:
-    """Discover the xAI models that chat."""
+    """Discover the xAI models that answer in text, at xAI's own prices."""
 
     def __init__(
         self,
@@ -90,7 +154,7 @@ class XAIModelDirectory:
     async def models(
         self,
     ) -> tuple[ProviderModel, ...]:
-        """Return every model xAI lists that chats.
+        """Return every model xAI lists that answers in text.
 
         Raises:
             ModelDiscoveryError: The listing could not be read.
@@ -103,7 +167,7 @@ class XAIModelDirectory:
                 transport=self._transport,
                 headers={"Authorization": f"Bearer {self._api_key.get_secret_value()}"},
             ) as client:
-                response = await client.get("models")
+                response = await client.get("language-models")
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
@@ -115,16 +179,14 @@ class XAIModelDirectory:
             raise ModelDiscoveryError("xAI returned invalid model listing data.") from exc
 
         return tuple(
-            ProviderModel(provider=XAI_PROVIDER, model=listed.id, display_name=listed.id)
-            for listed in listing.data
-            if xai_chats(listed.id)
+            _model(listed) for listed in listing.models if xai_chats(listed.output_modalities)
         )
 
     async def model(
         self,
         identifier: str,
     ) -> ProviderModel | None:
-        """Return one model xAI lists that chats, or None when it lists none by that name.
+        """Return one model xAI lists that answers in text, or None when it lists none so named.
 
         Raises:
             ModelDiscoveryError: The listing could not be read.

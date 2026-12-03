@@ -1,47 +1,100 @@
-"""Tests for reaching xAI directly (ADR 0148).
+"""Tests for reaching xAI directly (ADRs 0148 and 0157).
 
-xAI is reached through a stand-in that answers `GET /v1/models` and
-`POST /v1/chat/completions` in OpenAI's shape, as xAI's API does.
+xAI is reached through a stand-in that answers `GET /v1/language-models`,
+which names each model with its modalities and prices, and `POST
+/v1/chat/completions` in OpenAI's shape, as xAI's API does. xAI gives a
+price in ten-thousandths of a dollar per million tokens: 20000 is $2.
 """
 
 import asyncio
 import json
+from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
-from pydantic import SecretStr
+from pydantic import JsonValue, SecretStr
 
 from azathoth.providers import (
     XAI_API_KEY_VARIABLE,
     XAI_BASE_URL,
     XAI_PROVIDER,
+    ModelCapability,
     ModelCatalog,
     ModelDiscoveryError,
     ModelMetadata,
     ModelModality,
     ModelPricing,
+    PricedModelDirectory,
     Prompt,
     ProviderModel,
     ProviderModelDirectory,
     XAIIntegration,
     XAIModelDirectory,
     XAIModelRegistryLoader,
+    load_model_prices,
     model_metadata_from_provider_model,
     xai_chats,
 )
 
 KEY = SecretStr("test-xai-key")
 
-LISTED = [
-    "grok-5",
-    "grok-5-fast-reasoning",
-    "grok-code-fast-2",
-    "grok-imagine-image",
-    "grok-imagine-video",
-    "grok-2-image-1212",
+
+def language_model(
+    name: str,
+    *,
+    inputs: tuple[str, ...] = ("text",),
+    outputs: tuple[str, ...] = ("text",),
+    **prices: int,
+) -> dict[str, JsonValue]:
+    """Return one model as xAI's language-models listing gives it."""
+
+    return {
+        "id": name,
+        "fingerprint": "fp_0000000000",
+        "created": 1,
+        "object": "model",
+        "owned_by": "xai",
+        "version": "1.0.0",
+        "input_modalities": list(inputs),
+        "output_modalities": list(outputs),
+        "aliases": [f"{name}-latest"],
+        **prices,
+    }
+
+
+LISTED: list[dict[str, JsonValue]] = [
+    language_model(
+        "grok-5",
+        inputs=("text", "image"),
+        prompt_text_token_price=20000,
+        cached_prompt_text_token_price=5000,
+        prompt_image_token_price=20000,
+        completion_text_token_price=60000,
+        search_price=0,
+    ),
+    language_model(
+        "grok-code-fast-2",
+        prompt_text_token_price=2000,
+        cached_prompt_text_token_price=200,
+        completion_text_token_price=15000,
+    ),
+    language_model(
+        "grok-5-fast-reasoning",
+        prompt_text_token_price=2000,
+        cached_prompt_text_token_price=0,
+        completion_text_token_price=5000,
+    ),
+    language_model("grok-5-preview"),
+    language_model(
+        "grok-5-free",
+        prompt_text_token_price=0,
+        completion_text_token_price=0,
+    ),
+    language_model("grok-imagine-image", outputs=("image",), prompt_text_token_price=2000),
 ]
 
-CHATS = ["grok-5", "grok-5-fast-reasoning", "grok-code-fast-2"]
+CHATS = ["grok-5", "grok-5-fast-reasoning", "grok-5-free", "grok-5-preview", "grok-code-fast-2"]
 
 
 def xai(
@@ -54,20 +107,11 @@ def xai(
     async def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request)
 
-        if request.url.path.endswith("/models"):
+        if request.url.path.endswith("/language-models"):
             if listing is not None:
                 return listing
 
-            return httpx.Response(
-                200,
-                json={
-                    "object": "list",
-                    "data": [
-                        {"id": name, "object": "model", "created": 1, "owned_by": "xai"}
-                        for name in LISTED
-                    ],
-                },
-            )
+            return httpx.Response(200, json={"models": LISTED})
 
         body = json.loads(request.content)
 
@@ -99,18 +143,21 @@ def listed(
     return {found.model: found for found in asyncio.run(directory.models())}
 
 
-@pytest.mark.parametrize("name", CHATS)
-def test_a_grok_model_chats(
-    name: str,
+@pytest.mark.parametrize(
+    ("outputs", "chats"),
+    [
+        (["text"], True),
+        (["text", "image"], True),
+        (["image"], False),
+        (["video"], False),
+        ([], False),
+    ],
+)
+def test_a_model_chats_when_it_answers_in_text(
+    outputs: list[str],
+    chats: bool,
 ) -> None:
-    assert xai_chats(name)
-
-
-@pytest.mark.parametrize("name", sorted(set(LISTED) - set(CHATS)))
-def test_a_model_that_draws_or_films_does_not(
-    name: str,
-) -> None:
-    assert not xai_chats(name)
+    assert xai_chats(outputs) is chats
 
 
 def test_the_directory_is_xais() -> None:
@@ -120,24 +167,86 @@ def test_the_directory_is_xais() -> None:
     assert XAI_BASE_URL == "https://api.x.ai/v1"
 
 
-def test_the_listing_is_read_with_the_key() -> None:
+def test_the_language_models_listing_is_read_with_the_key() -> None:
     seen: list[httpx.Request] = []
 
     listed(seen)
 
     (request,) = seen
 
-    assert str(request.url) == f"{XAI_BASE_URL}/models"
+    assert str(request.url) == f"{XAI_BASE_URL}/language-models"
     assert request.headers["Authorization"] == "Bearer test-xai-key"
 
 
-def test_only_models_that_chat_are_listed_as_text_models_with_no_price_of_their_own() -> None:
+def test_only_models_that_answer_in_text_are_listed() -> None:
     models = listed()
 
     assert sorted(models) == CHATS
     assert models["grok-5"].identifier == "xai/grok-5"
-    assert models["grok-5"].input_modalities == {ModelModality.TEXT}
-    assert all(found.pricing is None for found in models.values())
+    assert models["grok-5"].display_name == "grok-5"
+    assert all(found.output_modalities == {ModelModality.TEXT} for found in models.values())
+
+
+def test_a_model_that_reads_images_says_so() -> None:
+    models = listed()
+
+    assert models["grok-5"].input_modalities == {ModelModality.TEXT, ModelModality.IMAGE}
+    assert models["grok-5"].capabilities == {ModelCapability.VISION}
+    assert models["grok-code-fast-2"].input_modalities == {ModelModality.TEXT}
+    assert models["grok-code-fast-2"].capabilities == frozenset()
+
+
+def test_a_model_is_priced_as_xai_prices_it_in_dollars_per_million_tokens() -> None:
+    models = listed()
+
+    assert models["grok-5"].pricing == ModelPricing(
+        input_usd_per_million_tokens=2.0,
+        output_usd_per_million_tokens=6.0,
+        cached_input_usd_per_million_tokens=0.5,
+    )
+    assert models["grok-code-fast-2"].pricing == ModelPricing(
+        input_usd_per_million_tokens=0.2,
+        output_usd_per_million_tokens=1.5,
+        cached_input_usd_per_million_tokens=0.02,
+    )
+
+
+def test_a_cached_price_of_nothing_charges_cached_tokens_in_full() -> None:
+    assert listed()["grok-5-fast-reasoning"].pricing == ModelPricing(
+        input_usd_per_million_tokens=0.2,
+        output_usd_per_million_tokens=0.5,
+    )
+
+
+@pytest.mark.parametrize("name", ["grok-5-preview", "grok-5-free"])
+def test_a_model_xai_gives_no_price_or_a_price_of_nothing_is_unpriced(
+    name: str,
+) -> None:
+    assert listed()[name].pricing is None
+
+
+def test_the_prices_document_fills_in_only_what_xai_leaves_unpriced(
+    tmp_path: Path,
+) -> None:
+    document: dict[str, Any] = {
+        "version": 1,
+        "models": {
+            name: {"input_usd_per_million_tokens": 9, "output_usd_per_million_tokens": 9}
+            for name in ("xai/grok-5", "xai/grok-5-preview")
+        },
+    }
+    path = tmp_path / "prices.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    directory = PricedModelDirectory(
+        XAIModelDirectory(KEY, transport=xai([])), load_model_prices(path)
+    )
+
+    models = {found.model: found for found in asyncio.run(directory.models())}
+
+    assert models["grok-5"].pricing == listed()["grok-5"].pricing
+    assert models["grok-5-preview"].pricing == ModelPricing(
+        input_usd_per_million_tokens=9.0, output_usd_per_million_tokens=9.0
+    )
 
 
 def test_one_model_is_found_by_its_identifier() -> None:
@@ -146,7 +255,9 @@ def test_one_model_is_found_by_its_identifier() -> None:
     found = asyncio.run(directory.model("grok-5"))
 
     assert found is not None
+    assert found.pricing is not None
     assert asyncio.run(directory.model("grok-imagine-image")) is None
+    assert asyncio.run(directory.model("grok-5-latest")) is None
 
 
 @pytest.mark.parametrize(
@@ -155,8 +266,13 @@ def test_one_model_is_found_by_its_identifier() -> None:
         httpx.Response(400, json={"error": "Incorrect API key provided"}),
         httpx.Response(200, text="<html>bad gateway</html>"),
         httpx.Response(200, json={"object": "list"}),
+        httpx.Response(200, json={"models": [{"id": "grok-5"}]}),
+        httpx.Response(
+            200,
+            json={"models": [language_model("grok-5", prompt_text_token_price=-1)]},
+        ),
     ],
-    ids=["refused", "not json", "no data"],
+    ids=["refused", "not json", "no models", "no modalities", "negative price"],
 )
 def test_a_listing_that_cannot_be_read_is_a_discovery_error(
     listing: httpx.Response,
@@ -165,17 +281,9 @@ def test_a_listing_that_cannot_be_read_is_a_discovery_error(
         listed(listing=listing)
 
 
-def test_a_grok_model_completes_through_chat_completions_with_cached_tokens_priced_apart() -> None:
+def test_a_grok_model_completes_through_chat_completions_at_xais_own_price() -> None:
     seen: list[httpx.Request] = []
-    found = listed()["grok-5"].model_copy(
-        update={
-            "pricing": ModelPricing(
-                input_usd_per_million_tokens=3.0,
-                output_usd_per_million_tokens=15.0,
-                cached_input_usd_per_million_tokens=0.75,
-            )
-        }
-    )
+    found = listed()["grok-5"]
     catalog = ModelCatalog(
         models=(
             model_metadata_from_provider_model(found),
@@ -195,7 +303,7 @@ def test_a_grok_model_completes_through_chat_completions_with_cached_tokens_pric
     assert str(seen[0].url) == f"{XAI_BASE_URL}/chat/completions"
     assert reply.provider == "xai"
     assert reply.cached_prompt_tokens == 800
-    assert reply.estimated_cost_usd == pytest.approx((200 * 3.0 + 800 * 0.75 + 100 * 15.0) / 1e6)
+    assert reply.estimated_cost_usd == pytest.approx((200 * 2.0 + 800 * 0.5 + 100 * 6.0) / 1e6)
 
 
 @pytest.mark.parametrize(
