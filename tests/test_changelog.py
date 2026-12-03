@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.0": range(143, 158),
     "1.6.0": range(134, 143),
     "1.5.0": range(127, 134),
     "1.4.0": range(120, 127),
@@ -39,6 +40,9 @@ record after the newest belongs to `Unreleased`.
 """
 
 NEXT_ADR = max(RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))]) + 1
+
+RELEASE_1_7 = "1.7.0"
+"""The entry that records 1.7."""
 
 RELEASE_1_6 = "1.6.0"
 """The entry that records 1.6."""
@@ -131,7 +135,7 @@ def fenced(
 def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
-    assert releases == ["1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.0", "1.0.0"]
+    assert releases == ["1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.0", "1.0.0"]
     assert releases[: len(RELEASE_DECISIONS)] == list(RELEASE_DECISIONS)
 
     if is_final(__version__):
@@ -209,9 +213,63 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.5") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.6") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
         )
+
+
+def test_1_6s_upgrade_from_1_5_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_6)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.5") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
+        )
+
+
+def test_1_7_says_it_widens_the_models_a_workflow_can_use() -> None:
+    release = " ".join(entry(RELEASE_1_7).split())
+
+    assert "Azathoth 1.7 widens the models a workflow can use" in release
+    assert "So far" not in release
+
+    for section in (
+        "### Providers",
+        "### Models on Your Own Hardware",
+        "### Declared Prices",
+        "### Anthropic",
+        "### Providers Reached Directly",
+        "### Decision Steps",
+        "### Embedding Models",
+        "### Replaying Model Calls",
+        "### Effort as a Model Variant",
+        "### Stopping a Command",
+        "### Contributing",
+        "### Upgrading From 1.6",
+    ):
+        assert f"\n{section}\n" in entry(RELEASE_1_7), section
+
+
+def test_1_7_says_what_an_existing_installation_will_notice() -> None:
+    upgrade = " ".join(entry(RELEASE_1_7).split())
+
+    assert "The database schema moves from version 9 to version 10" in upgrade
+    assert "1.7 of it requires 1.7 of `azathoth-ai`" in upgrade
+    assert "upgrade Azathoth on every machine first" in upgrade
+    assert "Nothing a workflow does changes until you change it" in upgrade
+
+
+def test_1_7_says_it_was_not_deployed_to_aws_because_no_sandbox_was_available() -> None:
+    release = " ".join(entry(RELEASE_1_7).split())
+
+    assert "no sandbox was available, so this release was not deployed" in release
+    assert "moves its database from schema version 9 to version 10" in release
+    assert "replay as production does" in release
+    assert (
+        "is unproven for 1.7.0, as what 1.6.0, 1.5.0, 1.4.0 and 1.3.0 left unproven still is"
+        in release
+    )
+    assert f"]({REPOSITORY}/docs/release-validation.md#9-the-aws-deployment)" in release
 
 
 def test_1_5s_upgrade_from_1_4_still_shows_its_commands() -> None:

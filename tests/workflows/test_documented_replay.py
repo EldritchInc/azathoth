@@ -102,7 +102,7 @@ def test_the_guide_says_what_replay_did_across_workflows_and_how_a_resume_replay
 
 def test_the_changelog_records_adr_0155() -> None:
     changelog = text(ROOT / "CHANGELOG.md")
-    entry = changelog.split("## Unreleased", 1)[1].split("## 1.6", 1)[0]
+    entry = changelog.split("## 1.7.0", 1)[1].split("## 1.6", 1)[0]
     link = (
         "https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/"
         "0155-matching-variants-summing-replay-and-resuming-its-mode.md"

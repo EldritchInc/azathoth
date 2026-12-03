@@ -81,7 +81,7 @@ def test_a_pull_request_is_checked_for_sign_offs_before_it_is_opened() -> None:
 
 def test_the_changelog_records_adr_0156() -> None:
     changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-    entry = changelog.split("\n## Unreleased\n", 1)[1].split("\n## ", 1)[0]
+    entry = changelog.split("\n## 1.7.0\n", 1)[1].split("\n## ", 1)[0]
 
     assert "\n### Contributing\n" in entry
     assert (
