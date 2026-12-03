@@ -178,3 +178,4 @@ requests that made it:
 - [ADR 0153: Replaying Model Calls](0153-replaying-model-calls.md)
 - [ADR 0154: Which Providers an Instance Reaches](0154-which-providers-an-instance-reaches.md)
 - [ADR 0155: Matching Variants, Summing Replay and Resuming Its Mode](0155-matching-variants-summing-replay-and-resuming-its-mode.md)
+- [ADR 0156: Signing Off Every Commit](0156-signing-off-every-commit.md)
