@@ -37,7 +37,23 @@ jobs:
         run: ruff format --check .
 
       - name: Type check
-        run: mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests
+        run: mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts
+
+  # Each commit a pull request brings must be signed off by its author,
+  # certifying the Developer Certificate of Origin. A merge commit and
+  # Dependabot's are not checked; main's own history is not read.
+  sign-off:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check that each commit is signed off
+        run: python3 .github/scripts/check_sign_off.py "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
 
   tests:
     name: tests (${{ matrix.os }}, Python ${{ matrix.python-version }})

@@ -328,6 +328,15 @@ and say what replay saved across every workflow.
   now kills the process and exits with status 143 at once
   ([ADR 0149](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0149-termination-cancels-the-commands-tasks.md)).
 
+### Contributing
+
+- Every commit is signed off by its author, certifying the Developer
+  Certificate of Origin, as `git commit -s` does. CI's `sign-off` job
+  checks each commit a pull request brings and names any that is not;
+  merge commits and Dependabot's are not checked. CONTRIBUTING.md says
+  what signing off certifies and how to fix a commit that missed it
+  ([ADR 0156](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0156-signing-off-every-commit.md)).
+
 ### Upgrading From 1.6
 
 Upgrade, and run `azathoth init` as after every upgrade:

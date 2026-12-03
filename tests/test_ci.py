@@ -4,7 +4,8 @@ A pull request runs the suite on Linux with every Python Azathoth supports,
 and on macOS and Windows with the newest; a push to `main` runs it on every
 platform with every Python, the nine jobs a release is tagged after. The
 `quality` job lints, formats and type-checks, and leaves the tests to the
-matrix. The matrix runs the suite in parallel, one worker for each core;
+matrix. A pull request's `sign-off` job checks that each of its commits is
+signed off by its author. The matrix runs the suite in parallel, one worker for each core;
 the PostgreSQL and image tests, which share a database and an image, run
 one at a time. The workflow is read as text, as the other workflow tests
 read it.
@@ -30,6 +31,15 @@ PLATFORMS = ("ubuntu-latest", "macos-latest", "windows-latest")
 PYTHONS = ("3.11", "3.12", "3.13")
 
 NEWEST = PYTHONS[-1]
+
+TYPE_CHECK = "mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts"
+"""What every gate type-checks: both packages, the tests and CI's own scripts."""
+
+SIGN_OFF = (
+    "run: python3 .github/scripts/check_sign_off.py "
+    '"${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"'
+)
+"""How CI checks that each commit a pull request brings is signed off."""
 
 
 def listed(
@@ -135,8 +145,27 @@ def test_the_quality_job_leaves_the_tests_to_the_matrix() -> None:
 
     assert "run: ruff check ." in quality
     assert "run: ruff format --check ." in quality
-    assert "run: mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests" in quality
+    assert f"run: {TYPE_CHECK}" in quality
     assert "pytest" not in quality
+
+
+def test_every_gate_type_checks_ci_s_own_scripts() -> None:
+    makefile = (PROJECT_ROOT / "Makefile").read_text(encoding="utf-8")
+
+    assert makefile.count(f"python -m {TYPE_CHECK}\n") == 2
+    for document in ("CONTRIBUTING.md", "RELEASING.md"):
+        text = (PROJECT_ROOT / document).read_text(encoding="utf-8")
+
+        assert f"python -m {TYPE_CHECK}\n" in text, document
+
+
+def test_a_pull_request_checks_that_each_of_its_commits_is_signed_off() -> None:
+    sign_off = job("ci.yml", "sign-off")
+
+    assert "if: github.event_name == 'pull_request'" in sign_off
+    assert "fetch-depth: 0" in sign_off
+    assert SIGN_OFF in sign_off
+    assert "pytest" not in sign_off
 
 
 def test_release_validation_says_which_jobs_run_and_which_must_be_green() -> None:

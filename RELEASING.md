@@ -143,7 +143,7 @@ Windows has no `make`, so run the same commands directly:
 ```powershell
 python -m ruff check .
 python -m ruff format --check .
-python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests
+python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts
 python -m pytest
 ```
 

@@ -28,6 +28,9 @@ A change of substance starts from a decision: read the
 first, and expect one to be written or amended with it (see
 [Architecture Decision Records](#architecture-decision-records) below).
 
+Every commit is signed off by its author (see [Signing Off](#signing-off)
+below).
+
 ## Development Environment
 
 Clone the repository, create a virtual environment in it, and install the
@@ -346,12 +349,12 @@ which runs:
 ```bash
 python -m ruff check .
 python -m ruff format --check .
-python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests
+python -m mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts
 python -m pytest
 ```
 
 `mypy` runs in strict mode, configured in `pyproject.toml`, over both
-packages and the tests.
+packages, the tests and CI's own scripts.
 
 The repository expects:
 
@@ -673,6 +676,35 @@ behavior changes into one commit.
 
 Small commits make architectural review and regression isolation easier.
 
+## Signing Off
+
+Every commit is signed off by its author. Signing off certifies the
+[Developer Certificate of Origin](https://developercertificate.org/): that
+you wrote the change, or otherwise have the right to submit it under
+Azathoth's license, and that it may be kept and redistributed with your
+name on it (ADR 0156).
+
+Sign off as you commit, with `-s`, which adds a `Signed-off-by:` line with
+the name and email git knows you by:
+
+```bash
+git commit -s -m "Say what the change does"
+```
+
+The email must be the commit's author's. A commit that missed it is
+signed off by amending it, or every commit of a branch by rebasing it,
+then pushing again:
+
+```bash
+git commit --amend -s --no-edit
+git rebase --signoff main
+git push --force-with-lease
+```
+
+CI's `sign-off` job checks each commit a pull request brings, and names
+any that is not signed off by its author. A merge commit, and
+Dependabot's, are not checked.
+
 ## Before Opening a Pull Request
 
 Run:
@@ -681,6 +713,7 @@ Run:
 python -m ruff check --fix .
 python -m ruff format .
 make check
+python .github/scripts/check_sign_off.py main..HEAD
 ```
 
 Then review the diff for:
