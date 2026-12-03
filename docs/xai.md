@@ -1,7 +1,7 @@
 # Connecting xAI
 
-Azathoth can reach xAI's Grok models directly, with your own xAI API key.
-You price them in a prices document.
+Azathoth can reach xAI's Grok models directly, with your own xAI API key,
+at xAI's own prices.
 
 Each command is shown for the macOS Terminal and for Windows PowerShell.
 Choosing models, the portfolio and judges work as
@@ -37,15 +37,7 @@ To keep it for every new terminal, store it as
 [Connecting OpenRouter](openrouter.md#for-every-new-terminal) shows for
 OpenRouter's key, with `XAI_API_KEY` in its place.
 
-## 3. Price the Models
-
-Price the models you use in a prices document named by
-`AZATHOTH_MODEL_PRICES`, with the prices from xAI's pricing page, as
-[Pricing Models](model-prices.md) describes. xAI caches repeated prompts on
-its own and says how many tokens it read from its cache; give the cached
-price too, and those tokens are charged at it.
-
-## 4. Find and Authorize Models
+## 3. Find and Authorize Models
 
 ```bash
 azathoth model list | grep '^xai/'
@@ -57,10 +49,28 @@ azathoth model list | Select-String -Pattern '^xai/'
 azathoth model authorize xai/<model>
 ```
 
-Every model that chats is listed; those that make images or video are not.
-Azathoth treats each as a text model of unknown limits, so a step that
-requires images, files or a minimum context window is never filled by an
-xAI model reached directly.
+Every model that answers in text is listed; those that make images or
+video are not. A model xAI says reads images can fill a step that requires
+images. xAI's listing gives no model's limits, so a step that requires
+files or a minimum context window is never filled by an xAI model reached
+directly.
+
+## Prices
+
+xAI's own listing gives each model's price, and Azathoth charges it at
+that price. xAI caches repeated prompts on its own and says how many tokens
+it read from its cache; those tokens are charged at the cached rate the
+listing gives, or in full when it gives none.
+
+xAI bills a request whose prompt reaches 200,000 tokens at its long-context
+rates, about twice the others, for every token in it. The listing gives one
+price, so Azathoth estimates such a request at the lower one. Check xAI's
+bill for steps with very long prompts.
+
+A model xAI lists without a price is unpriced, so the optimizer never
+chooses it. Price it in a prices document, as
+[Pricing Models](model-prices.md) describes. A prices document never
+overrides xAI's own price.
 
 ## Effort
 
@@ -75,7 +85,8 @@ Gateway to ask it for one. See [Asking a Model for an Effort](effort.md).
 
 **`xAI model discovery request failed`**: the key was revoked or mistyped.
 
-**A model is never chosen by the optimizer**: price it (step 3).
+**A model is never chosen by the optimizer**: xAI lists it without a
+price. Price it in a prices document (see [Prices](#prices)).
 
 ## Next
 

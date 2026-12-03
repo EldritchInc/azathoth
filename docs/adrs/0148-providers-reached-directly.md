@@ -1,6 +1,6 @@
 # ADR 0148: Providers Reached Directly
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0157
 - Date: 2026-12-01
 
 ## Context
@@ -60,7 +60,8 @@ xAI also has a listing of its own that gives prices. Its units could not be
 confirmed from xAI's documentation, and a price read in the wrong unit
 would mislead the optimizer by a factor of a hundred or more, so xAI's
 models are priced by the prices document until those units are confirmed
-against a real reply.
+against a real reply. ADR 0157 reads that listing, now that its units are
+known.
 
 ## Consequences
 

@@ -135,13 +135,15 @@ and say what replay saved across every workflow.
   Mistral's chat completions, priced by the prices document.
   [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md)
   is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
-- xAI is a provider, on when `XAI_API_KEY` holds a key. Every model its
-  listing names that chats is listed as `xai/<id>`, a text model of unknown
-  limits; those that make images or video are not. They run through xAI's
-  chat completions, priced by the prices document, with the tokens xAI read
-  from its cache at the cached rate.
+- xAI is a provider, on when `XAI_API_KEY` holds a key. Every model its own
+  listing says answers in text is listed as `xai/<id>`, reading images where
+  the listing says it does; those that make images or video are not. Each is
+  priced as the listing prices it, and the prices document fills in a model
+  it leaves unpriced. They run through xAI's chat completions, with the
+  tokens xAI read from its cache at the cached rate.
   [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md)
-  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md)).
+  is the guide ([ADR 0148](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0148-providers-reached-directly.md),
+  [ADR 0157](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0157-pricing-xais-models-from-its-listing.md)).
 - NanoGPT is a provider, on when `NANOGPT_API_KEY` holds a key. Every model
   its detailed listing does not mark unavailable is listed as
   `nanogpt/<id>`, keeping the maker in NanoGPT's identifier, with its

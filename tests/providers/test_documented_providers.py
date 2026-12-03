@@ -156,6 +156,56 @@ def test_the_providers_readme_describes_the_providers_reached_directly() -> None
                 assert f"`{variable}`" in readme, variable
 
 
+def test_the_providers_readme_says_xai_prices_its_models() -> None:
+    readme = " ".join(text(PROVIDERS_README).split())
+
+    for name in (
+        "`GET /v1/language-models`",
+        "`PRICE_UNITS_PER_USD`",
+        "ten-thousandths of a dollar per million tokens",
+        "| xAI | `XAI_API_KEY` | `xai/<id>` | Its own listing |",
+        "ADR 0157",
+    ):
+        assert name in readme, name
+
+    assert "units not yet confirmed" not in readme
+
+
+def test_the_xai_guide_says_xai_prices_its_models() -> None:
+    guide = " ".join(text(PROJECT_ROOT / GUIDES["xai"]).split())
+
+    for name in (
+        "at xAI's own prices",
+        "cached rate",
+        "200,000 tokens",
+        "never overrides",
+        "[Pricing Models](model-prices.md)",
+    ):
+        assert name in guide, name
+
+    assert "Price the Models" not in guide
+    assert "(step 3)" not in guide
+
+
+def test_the_record_of_providers_reached_directly_is_amended_for_xais_prices() -> None:
+    record = text(PROJECT_ROOT / "docs" / "adrs" / "0148-providers-reached-directly.md")
+
+    assert "- Status: Accepted; amended by ADR 0157" in record.splitlines()
+
+
+def test_the_prices_guide_names_xai_among_the_providers_that_price_their_models() -> None:
+    rows = [
+        line
+        for line in text(PROJECT_ROOT / "docs" / "model-prices.md").splitlines()
+        if line.startswith("| ")
+    ]
+    (own,) = [row for row in rows if "The provider's own catalog" in row]
+    (declared,) = [row for row in rows if "`AZATHOTH_MODEL_PRICES`" in row]
+
+    assert "xAI" in own
+    assert "xAI" not in declared
+
+
 def test_the_prices_guide_says_how_a_declared_price_is_used() -> None:
     guide = " ".join(text(PROJECT_ROOT / "docs" / "model-prices.md").split())
 

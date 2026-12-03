@@ -124,7 +124,7 @@ still passes, follow
 | [Connecting OpenAI](https://github.com/EldritchInc/azathoth/blob/main/docs/openai.md) | OpenAI's chat models on your own key, priced in a prices document |
 | [Connecting Google](https://github.com/EldritchInc/azathoth/blob/main/docs/google.md) | Gemini and Gemma on your own Gemini API key, with their limits, priced in a prices document |
 | [Connecting Mistral](https://github.com/EldritchInc/azathoth/blob/main/docs/mistral.md) | Mistral's chat models on your own key, with what each can see and call, priced in a prices document |
-| [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md) | Grok on your own xAI key, priced in a prices document |
+| [Connecting xAI](https://github.com/EldritchInc/azathoth/blob/main/docs/xai.md) | Grok on your own xAI key, at xAI's own prices |
 | [Connecting NanoGPT](https://github.com/EldritchInc/azathoth/blob/main/docs/nanogpt.md) | Many makers' models on your own NanoGPT key, priced from NanoGPT's own listing |
 | [Embedding Texts](https://github.com/EldritchInc/azathoth/blob/main/docs/embeddings.md) | Embedding models from every provider, `azathoth model embed` and `models.embed`, compared with `cosine_similarity` |
 | [Asking a Model for an Effort](https://github.com/EldritchInc/azathoth/blob/main/docs/effort.md) | Each effort a variant of its model, `provider/model@low`: which providers take them, fixing a step on one, and trying several |
