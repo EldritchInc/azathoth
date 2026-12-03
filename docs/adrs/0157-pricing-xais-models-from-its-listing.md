@@ -53,9 +53,8 @@ ten-thousandths of a dollar per million tokens.
   request at the lower one. The xAI guide says so.
 - A price xAI changes is picked up the next time its models are listed, as
   any provider's is.
-- The units rest on xAI's documentation. Azathoth's tests use a stand-in
-  built from it, and the first real listing is checked against xAI's
-  pricing page before 1.7.0 is released.
+- The units rest on xAI's documentation, and Azathoth's tests use a
+  stand-in built from it.
 
 ## Alternatives Considered
 

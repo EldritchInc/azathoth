@@ -6,20 +6,33 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
-## Unreleased
+## 1.7.0
 
-Azathoth 1.7 widens the models a workflow can use. So far, every provider
-plugs into Azathoth the same way; prompt tokens read from or written to a
-provider's cache are priced at their own rates; the Vercel AI Gateway is a
-provider, and so are models on your own hardware, servers you declare in
-one document and Ollama, free at the margin unless you price them; a
-document prices the models a provider does not; Anthropic and five more
-providers are reached directly; a decision step asks a decision model,
-such as Jev, typed questions answered with probabilities; every
-provider's embedding models are listed and run, ready for 1.8's wiki; and
-a model at an effort is a variant of it, named `provider/model@low`; and
-a step can replay its model's recorded answers rather than ask again,
-and say what replay saved across every workflow.
+Azathoth 1.7 widens the models a workflow can use. Every provider plugs
+into Azathoth the same way, and eleven are reached: OpenRouter, Amazon
+Bedrock, the Vercel AI Gateway, servers you run yourself, Ollama,
+Anthropic, OpenAI, Google, Mistral, xAI and NanoGPT. Prompt tokens read
+from or written to a provider's cache are priced at their own rates, and a
+document prices the models a provider does not. A decision step asks a
+decision model, such as Jev, typed questions answered with probabilities.
+Every provider's embedding models are listed and run, ready for 1.8's
+wiki. A model at an effort is a variant of it, named
+`provider/model@low`. A step can replay its model's recorded answers
+rather than ask again, and Azathoth says what replay saved across every
+workflow. The database schema moves from version 9 to version 10, as
+Upgrading From 1.6 below says.
+
+This release changes what the image runs on AWS: the stack's one-off
+`init` task moves its database from schema version 9 to version 10, and
+its workers replay as production does. Release validation requires a
+release that changes what the stack runs to be deployed to an AWS sandbox
+before it ships, and no sandbox was available, so this release was not
+deployed. The template was read, the worker run against botocore's
+`Stubber` and the S3 tools against a stand-in for S3, as for every
+release; what only a real deployment proves, that the stack's workers run
+jobs on real SQS and S3, is unproven for 1.7.0, as what 1.6.0, 1.5.0, 1.4.0
+and 1.3.0 left unproven still is
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
 
 ### Providers
 
