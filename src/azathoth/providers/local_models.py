@@ -22,7 +22,13 @@ from typing import Annotated, Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from azathoth.providers.exceptions import ProviderSetupError
-from azathoth.providers.models import ModelCapability, ModelEffort, ModelModality, ModelPricing
+from azathoth.providers.models import (
+    ModelCapability,
+    ModelEffort,
+    ModelModality,
+    ModelPricing,
+    SortedFrozenSet,
+)
 
 LOCAL_PROVIDER: Final = "local"
 """The provider of every model a local server serves, as in `local/<server>/<model>`."""
@@ -66,10 +72,10 @@ class LocalModel(BaseModel):
     pricing: ModelPricing | None = None
     context_window_tokens: int | None = Field(default=None, gt=0)
     maximum_output_tokens: int | None = Field(default=None, gt=0)
-    input_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
-    output_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
-    capabilities: frozenset[ModelCapability] = frozenset()
-    efforts: frozenset[ModelEffort] = frozenset()
+    input_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
+    output_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
+    capabilities: SortedFrozenSet[ModelCapability] = frozenset()
+    efforts: SortedFrozenSet[ModelEffort] = frozenset()
 
     @property
     def reads_pdfs(

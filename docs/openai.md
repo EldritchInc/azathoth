@@ -74,7 +74,12 @@ azathoth model authorize openai/<model>
 ```
 
 Every model of a family that chats in text is listed. Models that embed,
-speak, transcribe, draw, moderate or stream audio are not.
+speak, transcribe, draw, moderate or stream audio are not, and neither are
+those OpenAI serves only through its Responses API: the `-pro` and `codex`
+models, deep research, computer use and OpenAI's specialized models such as
+`gpt-6-astra-healthcare`. Azathoth reaches OpenAI through chat completions,
+which refuses them. Reach the same models through OpenRouter or the AI
+Gateway to use them.
 
 OpenAI's listing says nothing of what a model can take or how much, so
 Azathoth treats each as a text model of unknown limits. A step that
@@ -104,6 +109,12 @@ terminal (step 2).
 mistyped.
 
 **A model is never chosen by the optimizer**: price it (step 3).
+
+**`The request for model 'openai/…' failed with status 404`**: OpenAI says
+why after it. "Only supported in v1/responses" means OpenAI serves the model
+only through its Responses API, which Azathoth doesn't use. Azathoth leaves
+the families it knows out of the listing; a family OpenAI adds later may be
+listed until Azathoth learns its name. Deauthorize the model meanwhile.
 
 ## Next
 

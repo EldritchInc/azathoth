@@ -6,6 +6,99 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## 1.7.1
+
+Azathoth 1.7.1 fixes what the first users of 1.7.0 found: a model observed
+unchanged was recorded again by every command, child workflows reached only
+OpenRouter and Bedrock, OpenAI's models served only through its Responses
+API were listed though they could never run, and a refused model request
+said only its status.
+
+This release changes what the image runs on AWS: the stack's one-off
+`init` task removes the observations 1.7.0 repeated, and its workers'
+child workflows reach every provider. Release validation requires a
+release that changes what the stack runs to be deployed to an AWS sandbox
+before it ships, and no sandbox was available, so this release was not
+deployed. The template was read, the worker run against botocore's
+`Stubber` and the S3 tools against a stand-in for S3, as for every
+release; what only a real deployment proves, that the stack's workers run
+jobs on real SQS and S3, is unproven for 1.7.1, as what 1.7.0, 1.6.0, 1.5.0,
+1.4.0 and 1.3.0 left unproven still is
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Stable Fingerprints
+
+- Every set a model of Azathoth's holds, a model's modalities, capabilities
+  and efforts and a step's needs among them, is written to JSON sorted.
+  Python orders a set of strings differently in every process, so 1.7.0
+  gave a model observed unchanged a new fingerprint in each one and
+  recorded it again on every command, and gave a step whose needs named two
+  or more efforts, modalities or capabilities a different definition digest
+  in each ([ADR 0158](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0158-stable-sets-child-grants-and-refusal-messages.md)).
+- `azathoth init` removes the provider model observations 1.7.0 repeated,
+  keeping the first of each run of identical ones and every one that
+  recorded a change, and says how many it removed.
+
+### Child Workflows
+
+- `run_workflow`, `loop_workflow` and `map_workflow` grant a child every
+  provider's variables, `AZATHOTH_LOCAL_*` and `AZATHOTH_MODEL_PRICES`, as
+  implementations 1.0.6, 1.1.6 and 1.0.1. In 1.7.0 a child workflow
+  reached only OpenRouter and Bedrock. A local server's key reaches a child
+  when its variable's name starts with `AZATHOTH_LOCAL_` ([ADR 0158](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0158-stable-sets-child-grants-and-refusal-messages.md)).
+
+### OpenAI
+
+- Models OpenAI serves only through its Responses API are not listed: the
+  `-pro` and `codex` models, deep research, computer use and OpenAI's
+  specialized models, as OpenAI's API reference names them. Azathoth reaches
+  OpenAI through chat completions, which refuses them ([ADR 0158](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0158-stable-sets-child-grants-and-refusal-messages.md)).
+
+### Refused Requests
+
+- A refused model, embedding or decision request adds what the provider
+  said, on one line and cut to 300 characters, so a 404 from OpenAI says the
+  model is served only through the Responses API. A message that quotes the
+  request is withheld, so a prompt never reaches an error through it
+  ([ADR 0158](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0158-stable-sets-child-grants-and-refusal-messages.md)).
+
+### Upgrading From 1.7.0
+
+Upgrade, and run `azathoth init`, which removes the provider model
+observations 1.7.0 repeated and installs the composition tools' new
+revisions:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+
+The database schema is unchanged, at version 10. Removing the repeated
+observations frees their space inside an SQLite file without shrinking it.
+To give it back to the disk, once `init` has run, run this once while
+nothing else uses the database, with free space about the size of the
+database:
+
+```bash
+sqlite3 azathoth.db 'VACUUM;'
+```
+
+A PostgreSQL database reuses the space itself.
+
+A workflow whose step's needs name two or more efforts, modalities or
+capabilities gets a new definition digest once: a replay window of scope
+`step` starts afresh for it, and a remote may show it as changed until it
+is pushed. A local server whose key a child workflow should reach needs its
+`api_key_variable` named `AZATHOTH_LOCAL_…`.
+
 ## 1.7.0
 
 Azathoth 1.7 widens the models a workflow can use. Every provider plugs

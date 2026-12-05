@@ -27,6 +27,7 @@ from azathoth.providers.exceptions import ModelExecutionError
 from azathoth.providers.models import ModelModality, ModelPricing
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.pricing import estimated_cost
+from azathoth.providers.refusals import refusal_message
 
 DEFAULT_EMBEDDING_BATCH_SIZE: Final = 256
 """How many texts one request embeds, unless a provider allows another number."""
@@ -245,6 +246,7 @@ class OpenAICompatibleEmbeddingModel:
             raise ModelExecutionError(
                 f"The embedding request for model {self.identifier!r} failed with status "
                 f"{exc.response.status_code}{_what_went_wrong(exc.response)}."
+                f"{refusal_message(exc.response, sent=body)}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ModelExecutionError(

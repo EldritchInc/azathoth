@@ -305,7 +305,8 @@ def test_a_refused_request_names_its_status_and_the_providers_error() -> None:
 
     assert str(raised.value) == (
         "The embedding request for model 'test/openai/text-embedding-3-small' failed with "
-        "status 400: invalid_request_error."
+        "status 400: invalid_request_error. "
+        'The provider said: "This model does not support specifying dimensions."'
     )
 
 

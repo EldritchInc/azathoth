@@ -69,7 +69,9 @@ A server has:
 - `api_key_variable`, when it takes a key: the name of the environment
   variable that holds the key. The key itself is never written in the
   document, and Azathoth refuses a document that holds one, so the
-  document can be shared and committed;
+  document can be shared and committed. Start the name with
+  `AZATHOTH_LOCAL_`, such as `AZATHOTH_LOCAL_STUDIO_KEY`, so child
+  workflows reach the server too (see [Child Workflows](#child-workflows));
 - `timeout_seconds`, how long a model is given to answer: 300 unless you
   say, since local models are often slow.
 
@@ -188,6 +190,15 @@ A model your server loads that embeds, rather than chats, is declared with
 `POST /embeddings`. Ollama's models with the `embedding` capability, such
 as `ollama/nomic-embed-text:latest`, are listed as embedding models on their
 own, free at the margin. See [Embedding Texts](embeddings.md).
+
+## Child Workflows
+
+A child workflow, run by the standard `run_workflow`, `loop_workflow` or
+`map_workflow` tool, reaches the same servers as its parent. The tools grant
+the child `AZATHOTH_OLLAMA`, `OLLAMA_HOST` and every variable whose name
+starts with `AZATHOTH_LOCAL_`, which includes `AZATHOTH_LOCAL_MODELS`. A
+server whose `api_key_variable` starts with `AZATHOTH_LOCAL_` is reached by
+a child too; one whose key is named otherwise is reached by its parent only.
 
 ## Troubleshooting
 

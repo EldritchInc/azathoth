@@ -4,11 +4,14 @@ import asyncio
 import os
 import sys
 from collections.abc import Mapping
+from pathlib import Path
 from uuid import UUID
 
 import pytest
 from pydantic import JsonValue
 
+from azathoth.providers import MODEL_PRICES_VARIABLE
+from azathoth.providers.integration import provider_integrations
 from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
     PROCESS_TOOL_RUNTIME,
@@ -24,6 +27,8 @@ from azathoth.tools.environment import (
     granted,
     process_tool_environment,
 )
+
+PROJECT_ROOT = Path(__file__).parents[2]
 
 TOOL_ID = UUID("4e5f6a7b-8c9d-4e0f-8a1b-3c4d5e6f7a01")
 
@@ -396,12 +401,39 @@ CHILD_GRANTS = (
     "AZATHOTH_BEDROCK",
     "AZATHOTH_BEDROCK_PRICING",
     "AWS_*",
+    "AI_GATEWAY_API_KEY",
+    "AZATHOTH_LOCAL_*",
+    "AZATHOTH_OLLAMA",
+    "OLLAMA_HOST",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "MISTRAL_API_KEY",
+    "XAI_API_KEY",
+    "NANOGPT_API_KEY",
+    "AZATHOTH_MODEL_PRICES",
 )
+
+PROVIDER_SECRETS = {
+    "AI_GATEWAY_API_KEY": "gateway-secret",
+    "AZATHOTH_LOCAL_MODELS": "/etc/azathoth/local-models.json",
+    "AZATHOTH_LOCAL_VLLM_KEY": "local-secret",
+    "AZATHOTH_OLLAMA": "1",
+    "OLLAMA_HOST": "http://127.0.0.1:11434",
+    "ANTHROPIC_API_KEY": "anthropic-secret",
+    "OPENAI_API_KEY": "openai-secret",
+    "GEMINI_API_KEY": "gemini-secret",
+    "MISTRAL_API_KEY": "mistral-secret",
+    "XAI_API_KEY": "xai-secret",
+    "NANOGPT_API_KEY": "nanogpt-secret",
+    "AZATHOTH_MODEL_PRICES": "/etc/azathoth/prices.json",
+}
+"""What each provider added in 1.7 reads, as set for a parent."""
 
 
 @pytest.mark.parametrize(
     ("name", "version"),
-    [("run_workflow", "1.0.5"), ("loop_workflow", "1.1.5"), ("map_workflow", "1.0.0")],
+    [("run_workflow", "1.0.6"), ("loop_workflow", "1.1.6"), ("map_workflow", "1.0.1")],
 )
 def test_the_standard_tools_grant_what_their_child_process_needs(
     name: str,
@@ -446,6 +478,48 @@ def test_the_standard_tools_see_the_database_providers_and_tracing_but_no_other_
         assert environment["AWS_SECRET_ACCESS_KEY"] == "aws-secret"
         assert environment["AWS_CONTAINER_CREDENTIALS_RELATIVE_URI"] == "/v2/credentials/abc"
         assert "DATABASE_URL" not in environment
+
+
+@pytest.mark.parametrize("name", COMPOSITION_TOOLS)
+def test_a_child_workflow_reaches_every_provider_its_parent_does(
+    name: str,
+) -> None:
+    (document,) = (
+        document for document in standard_tool_documents() if document.definition.name == name
+    )
+    (implementation,) = document.implementations
+    needed = [
+        variable for integration in provider_integrations() for variable in integration.variables
+    ]
+
+    for variable in (*needed, MODEL_PRICES_VARIABLE):
+        assert granted(variable, implementation.environment), (name, variable)
+
+    environment = posix(implementation, {**POSIX_ENVIRONMENT, **PROVIDER_SECRETS})
+
+    for variable, value in PROVIDER_SECRETS.items():
+        assert environment[variable] == value, (name, variable)
+
+    assert "DATABASE_URL" not in environment
+
+
+def test_the_standard_library_readme_shows_the_real_grants() -> None:
+    readme = (PROJECT_ROOT / "src" / "azathoth" / "standard" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    shown = "\n".join(f'  "{grant}",' for grant in CHILD_GRANTS).rstrip(",")
+
+    assert f'"environment": [\n{shown}\n]' in readme
+
+
+def test_the_local_models_guide_says_how_a_child_reaches_a_server() -> None:
+    guide = " ".join(
+        (PROJECT_ROOT / "docs" / "local-models.md").read_text(encoding="utf-8").split()
+    )
+
+    assert "## Child Workflows" in guide
+    assert "starts with `AZATHOTH_LOCAL_`" in guide
+    assert "`map_workflow`" in guide
 
 
 def test_the_data_shaping_tools_see_only_the_base_environment() -> None:

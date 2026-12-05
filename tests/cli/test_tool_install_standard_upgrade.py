@@ -8,7 +8,9 @@ Every earlier revision is reconstructed from the Bedrock-era documents, as
 they shipped, checked into `tests/fixtures/standard`, and each reconstruction
 is pinned by its content digest. With resume (ADR 0105) the tools give each
 child an idempotency key; the lineage-era documents they replace are checked
-in beside them.
+in beside them. Azathoth 1.7.1 grants each child every provider's variables,
+so a child workflow reaches every provider its parent does; the documents
+Azathoth 1.7.0 shipped are checked in beside them too.
 """
 
 import re
@@ -36,7 +38,7 @@ BEDROCK_ERA_DOCUMENTS = (
     PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.3.json",
 )
 
-CHILD_GRANTS = (
+RESUME_ERA_GRANTS = (
     "AZATHOTH_DATABASE",
     "OPENROUTER_API_KEY",
     "AZATHOTH_OTEL",
@@ -45,6 +47,25 @@ CHILD_GRANTS = (
     "AZATHOTH_BEDROCK_PRICING",
     "AWS_*",
 )
+"""The grants from lineage (ADR 0104) through Azathoth 1.7.0."""
+
+PROVIDER_GRANTS = (
+    "AI_GATEWAY_API_KEY",
+    "AZATHOTH_LOCAL_*",
+    "AZATHOTH_OLLAMA",
+    "OLLAMA_HOST",
+    "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GEMINI_API_KEY",
+    "MISTRAL_API_KEY",
+    "XAI_API_KEY",
+    "NANOGPT_API_KEY",
+    "AZATHOTH_MODEL_PRICES",
+)
+"""The grants Azathoth 1.7.1 adds, for the providers 1.7 reaches and its prices document."""
+
+CHILD_GRANTS = RESUME_ERA_GRANTS + PROVIDER_GRANTS
+"""The grants the composition tools have now."""
 
 PRE_GRANT_VERSIONS = {"run_workflow": "1.0.0", "loop_workflow": "1.1.0"}
 
@@ -107,6 +128,26 @@ LINEAGE_ERA_DOCUMENTS = (
 
 LINEAGE_ERA_VERSIONS = {"run_workflow": "1.0.4", "loop_workflow": "1.1.4"}
 
+RESUME_ERA_DOCUMENTS = (
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.0.5.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.5.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "map-workflow-1.0.0.json",
+)
+
+RESUME_ERA_VERSIONS = {"run_workflow": "1.0.5", "loop_workflow": "1.1.5", "map_workflow": "1.0.0"}
+
+PROVIDER_ERA_VERSIONS = {"run_workflow": "1.0.6", "loop_workflow": "1.1.6", "map_workflow": "1.0.1"}
+
+#
+# Implementation digests of the composition tools as Azathoth 1.7.0 shipped
+# them, before every provider's grants. The checked-in documents must match.
+#
+RESUME_ERA_IMPLEMENTATION_DIGESTS = {
+    "run_workflow": "f9ba9ab169dddefbe5fec4b600ace1c150515228d2ae3f05e62bc2fc0bf0f59d",
+    "loop_workflow": "855a11ecb5b0d55d8634399a5e70c176b1edfe15c6d3ab316ffc1cc9a5d18383",
+    "map_workflow": "6cbf7e73b154a5fcac032c7f71627aab7050626ad49e905dc9f6c4d35908026d",
+}
+
 #
 # Implementation digests of the standard tools as they shipped with lineage
 # (ADR 0104), before resume. The checked-in documents must match them.
@@ -148,6 +189,24 @@ def bedrock_era_documents() -> tuple[ToolDocument, ...]:
 
     return tuple(
         decode_tool_document(path.read_text(encoding="utf-8")) for path in BEDROCK_ERA_DOCUMENTS
+    )
+
+
+def resume_era_documents() -> tuple[ToolDocument, ...]:
+    """Return the composition tools as Azathoth 1.7.0 shipped them, in installation order."""
+
+    return tuple(
+        decode_tool_document(path.read_text(encoding="utf-8")) for path in RESUME_ERA_DOCUMENTS
+    )
+
+
+def all_composition_documents() -> tuple[ToolDocument, ...]:
+    """Return every standard composition tool, map included, in installation order."""
+
+    return tuple(
+        document
+        for document in standard_tool_documents()
+        if document.definition.name in RESUME_ERA_VERSIONS
     )
 
 
@@ -259,8 +318,9 @@ def test_the_current_revisions_keep_their_ids_and_drop_only_the_depth_grant() ->
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
-        assert implementation.environment == tuple(
-            grant for grant in previous.environment if grant != "AZATHOTH_WORKFLOW_DEPTH"
+        assert implementation.environment == (
+            tuple(grant for grant in previous.environment if grant != "AZATHOTH_WORKFLOW_DEPTH")
+            + PROVIDER_GRANTS
         )
         assert implementation.source is not None
         assert "AZATHOTH_WORKFLOW_DEPTH" not in implementation.source
@@ -423,7 +483,7 @@ def test_the_lineage_era_documents_are_the_ones_that_shipped_with_lineage() -> N
         (implementation,) = document.implementations
 
         assert implementation.version == LINEAGE_ERA_VERSIONS[document.definition.name]
-        assert implementation.environment == CHILD_GRANTS
+        assert implementation.environment == RESUME_ERA_GRANTS
         assert (
             content_digest(implementation)
             == LINEAGE_ERA_IMPLEMENTATION_DIGESTS[document.definition.name]
@@ -438,7 +498,7 @@ def test_the_resume_revisions_keep_their_ids_grants_and_definitions() -> None:
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
-        assert implementation.environment == previous.environment
+        assert implementation.environment == previous.environment + PROVIDER_GRANTS
         assert implementation.timeout_seconds == previous.timeout_seconds
         assert implementation.source is not None
         assert previous.source is not None
@@ -469,6 +529,70 @@ def test_installing_over_lineage_era_tools_appends_the_resume_revisions(
     repository = SQLiteToolRepository(path)
 
     for document in composition_documents():
+        (implementation,) = document.implementations
+
+        assert repository.get_implementation(implementation.id) == implementation
+
+
+def test_the_resume_era_documents_are_the_ones_azathoth_1_7_0_shipped() -> None:
+    documents = resume_era_documents()
+
+    assert [document.definition.name for document in documents] == list(RESUME_ERA_VERSIONS)
+
+    for document in documents:
+        (implementation,) = document.implementations
+
+        assert implementation.version == RESUME_ERA_VERSIONS[document.definition.name]
+        assert implementation.environment == RESUME_ERA_GRANTS
+        assert (
+            content_digest(implementation)
+            == RESUME_ERA_IMPLEMENTATION_DIGESTS[document.definition.name]
+        )
+
+
+def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
+    for current, shipped in zip(all_composition_documents(), resume_era_documents(), strict=True):
+        assert current.definition == shipped.definition
+        assert current.test_cases == shipped.test_cases
+
+        (implementation,) = current.implementations
+        (previous,) = shipped.implementations
+
+        assert implementation.version == PROVIDER_ERA_VERSIONS[current.definition.name]
+        assert (
+            implementation.model_copy(
+                update={"version": previous.version, "environment": previous.environment}
+            )
+            == previous
+        )
+        assert implementation.environment == CHILD_GRANTS
+
+
+def test_installing_over_1_7_0_tools_appends_the_provider_revisions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "azathoth.db"
+
+    configure_database(database=path, monkeypatch=monkeypatch)
+
+    for document in resume_era_documents():
+        source = tmp_path / f"{document.definition.name}.json"
+        source.write_text(encode_tool_document(document), encoding="utf-8")
+
+        assert import_tool(source) == 0
+
+    capsys.readouterr()
+
+    assert install_standard_tools() == 0
+    assert capsys.readouterr().out == UPGRADED.replace(
+        "map_workflow@1.0.0 revision 1.", "map_workflow@1.0.0 revision 2."
+    )
+
+    repository = SQLiteToolRepository(path)
+
+    for document in all_composition_documents():
         (implementation,) = document.implementations
 
         assert repository.get_implementation(implementation.id) == implementation

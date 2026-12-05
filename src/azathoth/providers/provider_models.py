@@ -18,6 +18,7 @@ from azathoth.providers.models import (
     ModelEffort,
     ModelModality,
     ModelPricing,
+    SortedFrozenSet,
 )
 
 
@@ -38,19 +39,19 @@ class ProviderModel(BaseModel):
 
     display_name: str = Field(min_length=1)
 
-    input_modalities: frozenset[ModelModality] = frozenset(
+    input_modalities: SortedFrozenSet[ModelModality] = frozenset(
         {
             ModelModality.TEXT,
         }
     )
 
-    output_modalities: frozenset[ModelModality] = frozenset(
+    output_modalities: SortedFrozenSet[ModelModality] = frozenset(
         {
             ModelModality.TEXT,
         }
     )
 
-    capabilities: frozenset[ModelCapability] = frozenset()
+    capabilities: SortedFrozenSet[ModelCapability] = frozenset()
 
     context_window_tokens: int | None = Field(
         default=None,
@@ -64,7 +65,7 @@ class ProviderModel(BaseModel):
 
     pricing: ModelPricing | None = None
 
-    efforts: frozenset[ModelEffort] = frozenset()
+    efforts: SortedFrozenSet[ModelEffort] = frozenset()
     """The efforts the provider says the model can be asked for (ADR 0152)."""
 
     @model_serializer(mode="wrap")
@@ -89,7 +90,11 @@ class ProviderModel(BaseModel):
 
     @property
     def fingerprint(self) -> str:
-        """Return a stable fingerprint of provider-reported facts."""
+        """Return a fingerprint of provider-reported facts, the same in every process.
+
+        Its sets are written sorted, so a model observed unchanged by another
+        process has the same fingerprint, and is not recorded again.
+        """
 
         payload = self.model_dump_json(
             exclude_none=False,

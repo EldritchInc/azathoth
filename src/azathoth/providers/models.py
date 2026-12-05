@@ -2,12 +2,13 @@
 
 from collections.abc import Iterable
 from enum import StrEnum
-from typing import Any, Self, TypeAlias
+from typing import Annotated, Any, Self, TypeAlias, TypeVar
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PlainSerializer,
     SerializerFunctionWrapHandler,
     model_serializer,
     model_validator,
@@ -15,6 +16,25 @@ from pydantic import (
 
 from azathoth.costs import CostBasis, require_cost_for_basis
 from azathoth.inputs import ContentRef
+
+_Member = TypeVar("_Member")
+
+
+def sorted_members(
+    members: frozenset[Any],
+) -> list[Any]:
+    """Return a set's members sorted by their text, so the set reads the same in every process."""
+
+    return sorted(members, key=str)
+
+
+SortedFrozenSet = Annotated[frozenset[_Member], PlainSerializer(sorted_members, when_used="json")]
+"""A set written to JSON sorted.
+
+Python orders a set of strings by their hashes, which every process seeds
+anew, so a set written as it iterates reads differently in every process, and
+so does any fingerprint or digest made from it. In Python it stays a set.
+"""
 
 
 class ModelModality(StrEnum):
@@ -174,16 +194,16 @@ class ModelMetadata(BaseModel):
     model: str = Field(min_length=1)
     display_name: str = Field(min_length=1)
 
-    input_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
-    output_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
-    capabilities: frozenset[ModelCapability] = frozenset()
+    input_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
+    output_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
+    capabilities: SortedFrozenSet[ModelCapability] = frozenset()
     context_window_tokens: int | None = Field(
         default=None,
         gt=0,
     )
     maximum_output_tokens: int | None = Field(default=None, gt=0)
     pricing: ModelPricing | None = None
-    efforts: frozenset[ModelEffort] = frozenset()
+    efforts: SortedFrozenSet[ModelEffort] = frozenset()
     effort: ModelEffort | None = None
 
     @model_validator(mode="after")
