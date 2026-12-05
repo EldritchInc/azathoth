@@ -535,7 +535,11 @@ provider boundary before invoking the language model.
 Unsupported controls fail explicitly with
 `UnsupportedModelRequestError`.
 
-Provider execution failures use `ModelExecutionError`.
+Provider execution failures use `ModelExecutionError`. A refused request
+names its status, and `refusal_message` adds what the provider said: its
+message on one line, cut to `MESSAGE_LIMIT` characters, or `WITHHELD` in its
+place when it repeats `QUOTED_WINDOW` or more characters of what was sent, so
+a prompt never reaches an error, a run's evidence or a log through it.
 
 The execution abstraction therefore avoids silently ignoring unsupported
 request semantics.
@@ -930,9 +934,13 @@ rate, and is given 600 seconds a call and 30 to list.
 nothing else. `openai_chats` keeps the families that chat, leaving out
 those whose names start with one of `NOT_CHAT_PREFIXES` (embedding, speech,
 transcription, images, moderation and the legacy completion models) or hold
-one of `NOT_CHAT_MARKERS` (realtime, transcription, audio and speech). Each
-is listed as `openai/<id>`, a text model of unknown limits. A model the rule
-misses is listed unpriced, so the optimizer never chooses it.
+one of `NOT_CHAT_MARKERS` (realtime, transcription, audio and speech). It
+also leaves out the families OpenAI serves only through its Responses API,
+which answers a chat completion naming one with a 404: those whose names hold
+a word of `RESPONSES_ONLY_WORDS`, such as `gpt-5-pro` and `gpt-5.3-codex`, or
+one of `RESPONSES_ONLY_MARKERS`, deep research and computer use. Each model
+kept is listed as `openai/<id>`, a text model of unknown limits. A model the
+rule misses is listed unpriced, so the optimizer never chooses it.
 
 ### Google
 

@@ -61,6 +61,21 @@ NOT_CHAT_PREFIXES: Final = (
 NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts")
 """Parts of the names of OpenAI's models that do not chat in text."""
 
+RESPONSES_ONLY_WORDS: Final = frozenset(
+    {"pro", "codex", "cyber", "daybreak", "rosalind", "healthcare", "law"}
+)
+"""Words in the names of OpenAI's families it serves only through its Responses API.
+
+A word is one of the hyphen-separated parts of a name: `gpt-5-pro` and
+`o3-pro-2025-06-10` hold `pro`, `gpt-6-astra` holds none. OpenAI's API
+reference names these models `ResponsesOnlyModel`; chat completions answers
+one with a 404, so Azathoth, which reaches OpenAI through chat completions,
+never lists them.
+"""
+
+RESPONSES_ONLY_MARKERS: Final = ("deep-research", "computer-use")
+"""Parts of the names of OpenAI's other families it serves only through its Responses API."""
+
 
 EMBEDDING_PREFIX: Final = "text-embedding-"
 """The beginning of the names of OpenAI's embedding models."""
@@ -85,10 +100,12 @@ class _Listing(BaseModel):
 def openai_chats(
     model: str,
 ) -> bool:
-    """Return whether an OpenAI model is of a family that chats in text."""
+    """Return whether an OpenAI model is of a family that chats in text through chat completions."""
 
-    return not model.startswith(NOT_CHAT_PREFIXES) and not any(
-        marker in model for marker in NOT_CHAT_MARKERS
+    return (
+        not model.startswith(NOT_CHAT_PREFIXES)
+        and not any(marker in model for marker in (*NOT_CHAT_MARKERS, *RESPONSES_ONLY_MARKERS))
+        and RESPONSES_ONLY_WORDS.isdisjoint(model.split("-"))
     )
 
 
@@ -243,6 +260,8 @@ class OpenAIModelRegistryLoader:
 __all__ = [
     "NOT_CHAT_MARKERS",
     "NOT_CHAT_PREFIXES",
+    "RESPONSES_ONLY_MARKERS",
+    "RESPONSES_ONLY_WORDS",
     "OPENAI_API_KEY_VARIABLE",
     "OPENAI_BASE_URL",
     "OPENAI_PROVIDER",

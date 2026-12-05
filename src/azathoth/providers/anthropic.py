@@ -46,6 +46,7 @@ from azathoth.providers.models import (
 )
 from azathoth.providers.pricing import estimated_cost
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import refusal_message
 from azathoth.providers.registry import LanguageModelRegistry
 
 ANTHROPIC_PROVIDER: Final = "anthropic"
@@ -419,6 +420,7 @@ class AnthropicLanguageModel:
             raise ModelExecutionError(
                 f"The request for model {self.identifier!r} failed with status "
                 f"{exc.response.status_code}{_error_type(exc.response)}."
+                f"{refusal_message(exc.response, sent=body)}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ModelExecutionError(f"The request for model {self.identifier!r} failed.") from exc
