@@ -12,9 +12,9 @@ all, and the document tools read the documents a workflow is given:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
-| `run_workflow`    | 1.0.0   | 1.0.5          | Run a child workflow once (ADR 0084).       |
-| `loop_workflow`   | 1.1.0   | 1.1.5          | Run a child workflow repeatedly (ADR 0090). |
-| `map_workflow`    | 1.0.0   | 1.0.0          | Run a child workflow per item (ADR 0106).   |
+| `run_workflow`    | 1.0.0   | 1.0.6          | Run a child workflow once (ADR 0084).       |
+| `loop_workflow`   | 1.1.0   | 1.1.6          | Run a child workflow repeatedly (ADR 0090). |
+| `map_workflow`    | 1.0.0   | 1.0.1          | Run a child workflow per item (ADR 0106).   |
 | `json_select`     | 1.0.0   | 1.0.0          | Select one value from JSON by path.         |
 | `json_object`     | 1.0.0   | 1.0.0          | Build one object from a step's inputs.      |
 | `json_merge`      | 1.0.0   | 1.0.0          | Deep-merge one object into another.         |
@@ -41,7 +41,8 @@ for document in standard_tool_documents():
 `azathoth workflow invoke` in a child process, so each grants itself the variables it needs (ADR 0099), the
 tracing configuration it needs to continue a trace (ADR 0100), and the
 Bedrock configuration and AWS credentials it needs to run Bedrock models
-(ADR 0103):
+(ADR 0103), and every other provider's variables and the prices document's,
+so a child reaches every provider its parent does:
 
 ```json
 "environment": [
@@ -51,9 +52,24 @@ Bedrock configuration and AWS credentials it needs to run Bedrock models
   "OTEL_*",
   "AZATHOTH_BEDROCK",
   "AZATHOTH_BEDROCK_PRICING",
-  "AWS_*"
+  "AWS_*",
+  "AI_GATEWAY_API_KEY",
+  "AZATHOTH_LOCAL_*",
+  "AZATHOTH_OLLAMA",
+  "OLLAMA_HOST",
+  "ANTHROPIC_API_KEY",
+  "OPENAI_API_KEY",
+  "GEMINI_API_KEY",
+  "MISTRAL_API_KEY",
+  "XAI_API_KEY",
+  "NANOGPT_API_KEY",
+  "AZATHOTH_MODEL_PRICES"
 ]
 ```
+
+`AZATHOTH_LOCAL_*` covers the local models document and any key a local
+server's `api_key_variable` names, when that name starts with
+`AZATHOTH_LOCAL_`.
 
 No other variable outside the base environment reaches them. When their step
 is traced, the engine also gives them its `TRACEPARENT`, which they pass on
@@ -737,7 +753,12 @@ idempotency key of the step attempt that starts it, and a loop's children
 under one key per iteration, the same way, as implementations 1.0.5 and
 1.1.5: a parent that is resumed then reuses the children it already ran,
 and waits for one another process still runs. Their grants, timeouts and
-definitions are unchanged.
+definitions are unchanged. When Azathoth 1.7 reached many more providers,
+the tools did not gain their variables, so a child reached only OpenRouter
+and Bedrock. Azathoth 1.7.1 grants them every provider's variables,
+`AZATHOTH_LOCAL_*` and `AZATHOTH_MODEL_PRICES` the same way, as
+implementations 1.0.6, 1.1.6 and, for `map_workflow`, 1.0.1. Their sources,
+timeouts and definitions are unchanged.
 
 A database from the 1.0 release holds the composition tools 1.0 shipped as
 examples, and `azathoth init` upgrades it as the
@@ -763,8 +784,9 @@ Installed tool read_s3_object@1.0.0 revision 1.
 Installed tool segment_pdf@1.0.0 revision 1.
 ```
 
-A database that already holds a later revision, 1.0.1 to 1.0.4 and 1.1.1 to
-1.1.4, gets 1.0.5 and 1.1.5 as the next revision of each the same way.
+A database that already holds a later revision, 1.0.1 to 1.0.5 and 1.1.1 to
+1.1.5, gets 1.0.6 and 1.1.6 as the next revision of each the same way, and
+one that holds `map_workflow` 1.0.0 gets 1.0.1 as its revision 2.
 
 A tool belongs here when it is pure Python, deterministic, works on Windows,
 needs no network, and has no side effects outside its inputs. There are two
