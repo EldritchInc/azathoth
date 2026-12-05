@@ -8,6 +8,7 @@ from azathoth.providers.models import (
     ModelCapability,
     ModelEffort,
     ModelModality,
+    SortedFrozenSet,
 )
 
 
@@ -22,9 +23,9 @@ class ModelRequirements(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    required_capabilities: frozenset[ModelCapability] = frozenset()
-    required_input_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
-    required_output_modalities: frozenset[ModelModality] = frozenset({ModelModality.TEXT})
+    required_capabilities: SortedFrozenSet[ModelCapability] = frozenset()
+    required_input_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
+    required_output_modalities: SortedFrozenSet[ModelModality] = frozenset({ModelModality.TEXT})
 
     minimum_context_window_tokens: int | None = Field(
         default=None,
@@ -46,7 +47,7 @@ class ModelRequirements(BaseModel):
 
     require_known_pricing: bool = False
 
-    efforts: frozenset[ModelEffort] = frozenset()
+    efforts: SortedFrozenSet[ModelEffort] = frozenset()
 
     @model_serializer(mode="wrap")
     def serialize_without_efforts_it_does_not_ask_for(

@@ -49,3 +49,19 @@ class ProviderModelObservationRepository(Protocol):
         """Return the latest persisted observation for one model."""
 
         ...
+
+    def compact(
+        self,
+    ) -> int:
+        """Remove each observation that repeats the one before it for its model.
+
+        Until 1.7.1 a model's fingerprint changed from one process to the
+        next, so a model observed unchanged was recorded again by every run.
+        The first of each run of identical observations is kept, and an
+        observation that recorded a change is never removed.
+
+        Returns:
+            How many observations were removed.
+        """
+
+        ...

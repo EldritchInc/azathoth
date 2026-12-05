@@ -7,6 +7,7 @@ from azathoth.providers.models import (
     ModelEffort,
     ModelMetadata,
     ModelModality,
+    SortedFrozenSet,
     model_kind,
 )
 from azathoth.providers.requirements import ModelRequirements
@@ -17,10 +18,10 @@ class ModelQuery(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    providers: frozenset[str] = frozenset()
-    required_capabilities: frozenset[ModelCapability] = frozenset()
-    required_input_modalities: frozenset[ModelModality] = frozenset()
-    required_output_modalities: frozenset[ModelModality] = frozenset()
+    providers: SortedFrozenSet[str] = frozenset()
+    required_capabilities: SortedFrozenSet[ModelCapability] = frozenset()
+    required_input_modalities: SortedFrozenSet[ModelModality] = frozenset()
+    required_output_modalities: SortedFrozenSet[ModelModality] = frozenset()
 
     minimum_context_window_tokens: int | None = Field(
         default=None,
@@ -42,7 +43,7 @@ class ModelQuery(BaseModel):
 
     require_known_pricing: bool = False
 
-    efforts: frozenset[ModelEffort] = frozenset()
+    efforts: SortedFrozenSet[ModelEffort] = frozenset()
     """The efforts of which a model must take at least one, when any are named (ADR 0152)."""
 
     def matches(

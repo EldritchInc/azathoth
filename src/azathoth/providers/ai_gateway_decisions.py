@@ -34,6 +34,7 @@ from azathoth.providers.exceptions import ModelExecutionError
 from azathoth.providers.models import ModelPricing
 from azathoth.providers.openai_compatible import OpenAICompatibleConfiguration
 from azathoth.providers.pricing import estimated_cost
+from azathoth.providers.refusals import refusal_message
 
 AI_GATEWAY_DECISIONS_PROVIDER = "ai-gateway"
 """The provider of every decision model the Gateway serves."""
@@ -130,13 +131,16 @@ class AIGatewayDecisionModel:
 
         started_at = perf_counter()
 
+        body = decisions_request(self._model, request)
+
         try:
-            response = await self._send(decisions_request(self._model, request))
+            response = await self._send(body)
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise ModelExecutionError(
                 f"The decision request for model {self.identifier!r} failed with status "
                 f"{exc.response.status_code}{_what_went_wrong(exc.response)}."
+                f"{refusal_message(exc.response, sent=body)}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ModelExecutionError(

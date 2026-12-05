@@ -30,6 +30,7 @@ from azathoth.providers.content import prompt_content_bytes
 from azathoth.providers.exceptions import ModelExecutionError, UnsupportedModelRequestError
 from azathoth.providers.models import ModelEffort, ModelPricing, ModelResponse, Prompt, TextPart
 from azathoth.providers.pricing import estimated_cost
+from azathoth.providers.refusals import refusal_message
 
 
 class OpenAICompatibleConfiguration(BaseModel):
@@ -201,7 +202,7 @@ class OpenAICompatibleLanguageModel:
         except httpx.HTTPStatusError as exc:
             raise ModelExecutionError(
                 f"The request for model {self.identifier!r} failed with status "
-                f"{exc.response.status_code}."
+                f"{exc.response.status_code}.{refusal_message(exc.response, sent=body)}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ModelExecutionError(f"The request for model {self.identifier!r} failed.") from exc

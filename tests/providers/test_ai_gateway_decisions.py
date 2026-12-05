@@ -366,7 +366,8 @@ def test_a_refused_request_names_its_status_and_the_gateways_error() -> None:
 
     assert str(raised.value) == (
         "The decision request for model 'ai-gateway/typesafe-ai/jev' failed with status 400: "
-        "invalid_request_error (input[0].content[1].image_url)."
+        "invalid_request_error (input[0].content[1].image_url). "
+        'The provider said: "Images must be base64-encoded image data URLs."'
     )
 
 

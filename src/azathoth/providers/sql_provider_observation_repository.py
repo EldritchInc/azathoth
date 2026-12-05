@@ -1,8 +1,9 @@
 """Provider model observations, in either database (ADR 0102)."""
 
+from typing import Final
 from uuid import UUID
 
-from azathoth.persistence import Database, IntegrityError, Table, require_text
+from azathoth.persistence import Database, IntegrityError, Session, Table, require_text
 from azathoth.providers.provider_models import (
     ProviderModelObservation,
 )
@@ -44,6 +45,9 @@ PROVIDER_MODEL_OBSERVATION_TABLES = (
     ),
 )
 """The tables provider model observations are kept in."""
+
+REMOVED_PER_STATEMENT: Final = 500
+"""How many repeated observations one statement removes when compacting."""
 
 
 class SqlProviderModelObservationRepository:
@@ -175,6 +179,89 @@ class SqlProviderModelObservationRepository:
 
         return self._deserialize_payload(row[0])
 
+    def compact(
+        self,
+    ) -> int:
+        """Remove each observation that repeats the one before it for its model.
+
+        Until 1.7.1 a model's fingerprint changed from one process to the
+        next, so a model observed unchanged was recorded again by every run.
+        Each model's observations are read in order, their fingerprints
+        recomputed from what they observed, and the first of each run of
+        identical ones kept, with its stored fingerprint brought up to date.
+        One model is read at a time, so a large table is never held in
+        memory at once. An observation that recorded a change is never
+        removed, and compacting again removes nothing.
+
+        Returns:
+            How many observations were removed.
+        """
+
+        removed = 0
+
+        with self._database.transaction(lock="provider_model_observations") as session:
+            identifiers = [
+                require_text(row[0], "A provider model identifier was not text.")
+                for row in session.fetchall(
+                    "SELECT DISTINCT identifier FROM provider_model_observations"
+                )
+            ]
+
+            for identifier in sorted(identifiers):
+                removed += self._compact_model(session, identifier)
+
+        return removed
+
+    def _compact_model(
+        self,
+        session: Session,
+        identifier: str,
+    ) -> int:
+        """Remove one model's repeated observations, and return how many."""
+
+        rows = session.fetchall(
+            """
+            SELECT sequence, fingerprint, payload
+            FROM provider_model_observations
+            WHERE identifier = ?
+            ORDER BY sequence
+            """,
+            (identifier,),
+        )
+        previous: str | None = None
+        repeats: list[int] = []
+
+        for sequence, stored, payload in rows:
+            if not isinstance(sequence, int):
+                raise TypeError("A provider model observation's sequence was not an integer.")
+
+            fingerprint = self._deserialize_payload(payload).fingerprint
+
+            if fingerprint == previous:
+                repeats.append(sequence)
+
+                continue
+
+            previous = fingerprint
+
+            if stored != fingerprint:
+                session.execute(
+                    "UPDATE provider_model_observations SET fingerprint = ? WHERE sequence = ?",
+                    (fingerprint, sequence),
+                )
+
+        removed = 0
+
+        for start in range(0, len(repeats), REMOVED_PER_STATEMENT):
+            batch = repeats[start : start + REMOVED_PER_STATEMENT]
+            placeholders = ", ".join("?" for _ in batch)
+            removed += session.execute(
+                f"DELETE FROM provider_model_observations WHERE sequence IN ({placeholders})",
+                batch,
+            )
+
+        return removed
+
     @staticmethod
     def _deserialize_payload(
         payload: object,
@@ -188,5 +275,6 @@ class SqlProviderModelObservationRepository:
 
 __all__ = [
     "PROVIDER_MODEL_OBSERVATION_TABLES",
+    "REMOVED_PER_STATEMENT",
     "SqlProviderModelObservationRepository",
 ]
