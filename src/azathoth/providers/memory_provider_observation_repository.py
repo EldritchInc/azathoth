@@ -78,6 +78,27 @@ class InMemoryProviderModelObservationRepository:
 
         return observations[-1]
 
+    def compact(
+        self,
+    ) -> int:
+        """Remove each observation that repeats the one before it for its model."""
+
+        previous: dict[str, str] = {}
+        repeats: list[UUID] = []
+
+        for observation in self._observations.values():
+            fingerprint = observation.fingerprint
+
+            if previous.get(observation.identifier) == fingerprint:
+                repeats.append(observation.id)
+            else:
+                previous[observation.identifier] = fingerprint
+
+        for observation_id in repeats:
+            del self._observations[observation_id]
+
+        return len(repeats)
+
 
 def require_provider_model_observation_repository(
     repository: ProviderModelObservationRepository,

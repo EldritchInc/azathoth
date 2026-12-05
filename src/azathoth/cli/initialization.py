@@ -15,7 +15,7 @@ from azathoth.persistence import (
     PostgresLocation,
     SQLiteLocation,
 )
-from azathoth.persistence.repositories import SCHEMA_TABLES, postgres_database
+from azathoth.persistence.repositories import SCHEMA_TABLES, open_repositories, postgres_database
 
 POSTGRES_OUTCOME_MARKS: Final[Mapping[InitializationOutcome, str]] = {
     InitializationOutcome.CREATED: "created",
@@ -52,7 +52,38 @@ def initialize_database() -> int:
     if status != 0:
         return status
 
+    status = _compact_observations(location)
+
+    if status != 0:
+        return status
+
     return install_standard_tools()
+
+
+def _compact_observations(
+    location: SQLiteLocation | PostgresLocation,
+) -> int:
+    """Remove the provider model observations Azathoth 1.7.0 repeated, and say how many.
+
+    Until 1.7.1 a model's fingerprint changed from one process to the next,
+    so a model observed unchanged was recorded again by every run. Nothing is
+    said when nothing repeats.
+    """
+
+    try:
+        removed = open_repositories(location).provider_observations.compact()
+    except Exception as exc:
+        print(
+            f"Unable to compact provider model observations in {location.display()}: {exc}",
+            file=sys.stderr,
+        )
+        return 1
+
+    if removed:
+        noun = "observation" if removed == 1 else "observations"
+        print(f"Removed {removed} repeated provider model {noun}.")
+
+    return 0
 
 
 def _initialize_sqlite(
