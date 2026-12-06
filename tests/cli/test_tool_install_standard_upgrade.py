@@ -10,7 +10,10 @@ is pinned by its content digest. With resume (ADR 0105) the tools give each
 child an idempotency key; the lineage-era documents they replace are checked
 in beside them. Azathoth 1.7.1 grants each child every provider's variables,
 so a child workflow reaches every provider its parent does; the documents
-Azathoth 1.7.0 shipped are checked in beside them too.
+Azathoth 1.7.0 shipped are checked in beside them too. Azathoth 1.8 gives
+`run_workflow` and `loop_workflow` a workflow implementation beside their
+process one, which runs their children in process (ADR 0159); the documents
+Azathoth 1.7.2 shipped are checked in beside them.
 """
 
 import re
@@ -24,12 +27,14 @@ from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
     POSIX_BASE_ENVIRONMENT,
     WINDOWS_BASE_ENVIRONMENT,
+    WORKFLOW_TOOL_RUNTIME,
     SQLiteToolRepository,
     ToolDocument,
     decode_tool_document,
     encode_tool_document,
 )
 from tests.cli.test_tool_import import configure_database
+from tests.standard.harness import process_implementation
 
 PROJECT_ROOT = Path(__file__).parents[2]
 
@@ -138,6 +143,24 @@ RESUME_ERA_VERSIONS = {"run_workflow": "1.0.5", "loop_workflow": "1.1.5", "map_w
 
 PROVIDER_ERA_VERSIONS = {"run_workflow": "1.0.6", "loop_workflow": "1.1.6", "map_workflow": "1.0.1"}
 
+PROVIDER_ERA_DOCUMENTS = (
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.0.6.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.6.json",
+)
+
+#
+# Implementation digests of run_workflow and loop_workflow as Azathoth 1.7.2
+# shipped them, with only a process implementation. The checked-in documents
+# must match them.
+#
+PROVIDER_ERA_IMPLEMENTATION_DIGESTS = {
+    "run_workflow": "7ed0852e757fec1bee54d4f02b419b91f38f8a2202a4058ec10a59311cdc6258",
+    "loop_workflow": "ac7a98424940dc47a1bd7dc39380ca2bfca74163effb4fe8de3c29310b0a24ca",
+}
+
+IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop"}
+"""The operation each composition tool's workflow implementation runs (ADR 0159)."""
+
 #
 # Implementation digests of the composition tools as Azathoth 1.7.0 shipped
 # them, before every provider's grants. The checked-in documents must match.
@@ -208,6 +231,27 @@ def all_composition_documents() -> tuple[ToolDocument, ...]:
         for document in standard_tool_documents()
         if document.definition.name in RESUME_ERA_VERSIONS
     )
+
+
+def provider_era_documents() -> tuple[ToolDocument, ...]:
+    """Return run_workflow and loop_workflow as Azathoth 1.7.2 shipped them."""
+
+    return tuple(
+        decode_tool_document(path.read_text(encoding="utf-8")) for path in PROVIDER_ERA_DOCUMENTS
+    )
+
+
+def assert_installed(
+    path: Path,
+    documents: tuple[ToolDocument, ...],
+) -> None:
+    """Assert that every implementation of these documents is current in the database."""
+
+    repository = SQLiteToolRepository(path)
+
+    for document in documents:
+        for implementation in document.implementations:
+            assert repository.get_implementation(implementation.id) == implementation
 
 
 def lineage_era_documents() -> tuple[ToolDocument, ...]:
@@ -314,7 +358,7 @@ def test_the_current_revisions_keep_their_ids_and_drop_only_the_depth_grant() ->
     for current, shipped in zip(composition_documents(), bedrock_era_documents(), strict=True):
         assert current.definition == shipped.definition
 
-        (implementation,) = current.implementations
+        implementation = process_implementation(current)
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
@@ -346,14 +390,7 @@ def test_installing_over_bedrock_era_tools_appends_the_lineage_revisions(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == UPGRADED
 
-    repository = SQLiteToolRepository(path)
-
-    for document in composition_documents():
-        (implementation,) = document.implementations
-
-        current = repository.get_implementation(implementation.id)
-
-        assert current == implementation
+    assert_installed(path, composition_documents())
 
 
 def test_installing_over_tracing_era_tools_appends_the_bedrock_grants(
@@ -376,16 +413,10 @@ def test_installing_over_tracing_era_tools_appends_the_bedrock_grants(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == UPGRADED
 
-    repository = SQLiteToolRepository(path)
+    assert_installed(path, composition_documents())
 
     for document in composition_documents():
-        (implementation,) = document.implementations
-
-        current = repository.get_implementation(implementation.id)
-
-        assert current is not None
-        assert current.environment == CHILD_GRANTS
-        assert current.version == implementation.version
+        assert process_implementation(document).environment == CHILD_GRANTS
 
 
 def test_the_reconstructed_documents_are_the_ones_azathoth_1_0_shipped() -> None:
@@ -406,16 +437,7 @@ def test_installing_over_pre_grant_tools_appends_the_granted_revisions(
 
     assert capsys.readouterr().out == UPGRADED
 
-    repository = SQLiteToolRepository(database)
-
-    for document in composition_documents():
-        (implementation,) = document.implementations
-
-        current = repository.get_implementation(implementation.id)
-
-        assert current is not None
-        assert current.environment == CHILD_GRANTS
-        assert current.version == implementation.version
+    assert_installed(database, composition_documents())
 
 
 def test_installing_again_after_the_upgrade_writes_nothing(
@@ -494,7 +516,7 @@ def test_the_resume_revisions_keep_their_ids_grants_and_definitions() -> None:
     for current, shipped in zip(composition_documents(), lineage_era_documents(), strict=True):
         assert current.definition == shipped.definition
 
-        (implementation,) = current.implementations
+        implementation = process_implementation(current)
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
@@ -526,12 +548,7 @@ def test_installing_over_lineage_era_tools_appends_the_resume_revisions(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == UPGRADED
 
-    repository = SQLiteToolRepository(path)
-
-    for document in composition_documents():
-        (implementation,) = document.implementations
-
-        assert repository.get_implementation(implementation.id) == implementation
+    assert_installed(path, composition_documents())
 
 
 def test_the_resume_era_documents_are_the_ones_azathoth_1_7_0_shipped() -> None:
@@ -555,7 +572,7 @@ def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
         assert current.definition == shipped.definition
         assert current.test_cases == shipped.test_cases
 
-        (implementation,) = current.implementations
+        implementation = process_implementation(current)
         (previous,) = shipped.implementations
 
         assert implementation.version == PROVIDER_ERA_VERSIONS[current.definition.name]
@@ -590,9 +607,59 @@ def test_installing_over_1_7_0_tools_appends_the_provider_revisions(
         "map_workflow@1.0.0 revision 1.", "map_workflow@1.0.0 revision 2."
     )
 
-    repository = SQLiteToolRepository(path)
+    assert_installed(path, all_composition_documents())
 
-    for document in all_composition_documents():
+
+def test_the_provider_era_documents_are_the_ones_azathoth_1_7_2_shipped() -> None:
+    documents = provider_era_documents()
+
+    assert [document.definition.name for document in documents] == list(IN_PROCESS_OPERATIONS)
+
+    for document in documents:
         (implementation,) = document.implementations
 
-        assert repository.get_implementation(implementation.id) == implementation
+        assert implementation.version == PROVIDER_ERA_VERSIONS[document.definition.name]
+        assert implementation.environment == CHILD_GRANTS
+        assert (
+            content_digest(implementation)
+            == PROVIDER_ERA_IMPLEMENTATION_DIGESTS[document.definition.name]
+        )
+
+
+def test_the_in_process_revisions_add_a_workflow_implementation_and_change_nothing_else() -> None:
+    for current, shipped in zip(composition_documents(), provider_era_documents(), strict=True):
+        assert current.definition == shipped.definition
+        assert current.test_cases == shipped.test_cases
+
+        (previous,) = shipped.implementations
+        process, in_process = current.implementations
+
+        assert process == previous
+        assert in_process.runtime == WORKFLOW_TOOL_RUNTIME
+        assert in_process.entrypoint == IN_PROCESS_OPERATIONS[current.definition.name]
+        assert in_process.timeout_seconds == previous.timeout_seconds
+        assert in_process.environment == ()
+        assert in_process.source is None
+
+
+def test_installing_over_1_7_2_tools_appends_the_in_process_revisions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "azathoth.db"
+
+    configure_database(database=path, monkeypatch=monkeypatch)
+
+    for document in provider_era_documents():
+        source = tmp_path / f"{document.definition.name}.json"
+        source.write_text(encode_tool_document(document), encoding="utf-8")
+
+        assert import_tool(source) == 0
+
+    capsys.readouterr()
+
+    assert install_standard_tools() == 0
+    assert capsys.readouterr().out == UPGRADED
+
+    assert_installed(path, all_composition_documents())

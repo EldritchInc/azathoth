@@ -12,6 +12,7 @@ from azathoth.standard import (
 )
 from azathoth.tools import (
     PROCESS_TOOL_RUNTIME,
+    WORKFLOW_TOOL_RUNTIME,
     ToolDocument,
     decode_tool_document,
     encode_tool_document,
@@ -147,7 +148,9 @@ def test_standard_implementations_keep_their_ids() -> None:
         for implementation in document.implementations
     ] == [
         UUID("c1000000-0000-4000-8000-000000000011"),
+        UUID("c1000000-0000-4000-8000-000000000016"),
         UUID("c1000000-0000-4000-8000-000000000022"),
+        UUID("c1000000-0000-4000-8000-000000000026"),
         UUID("c1000000-0000-4000-8000-000000000044"),
         UUID("c2000000-0000-4000-8000-000000000011"),
         UUID("c2000000-0000-4000-8000-000000000022"),
@@ -164,9 +167,25 @@ def test_standard_implementations_keep_their_ids() -> None:
 
 def test_standard_tools_run_as_python_processes() -> None:
     for document in standard_tool_documents():
+        assert document.implementations[0].runtime == PROCESS_TOOL_RUNTIME
+
         for implementation in document.implementations:
+            if implementation.runtime == WORKFLOW_TOOL_RUNTIME:
+                continue
+
             assert implementation.runtime == PROCESS_TOOL_RUNTIME
             assert implementation.command == ("python",)
+
+
+def test_run_and_loop_also_run_their_children_in_process() -> None:
+    in_process = {
+        document.definition.name: (implementation.entrypoint, implementation.timeout_seconds)
+        for document in standard_tool_documents()
+        for implementation in document.implementations
+        if implementation.runtime == WORKFLOW_TOOL_RUNTIME
+    }
+
+    assert in_process == {"run_workflow": ("run", 60.0), "loop_workflow": ("loop", 86400.0)}
 
 
 def test_only_the_composition_and_s3_tools_grant_themselves_environment_variables() -> None:
@@ -196,6 +215,11 @@ def test_standard_tool_sources_never_import_azathoth(
     for implementation in decode_tool_document(
         (STANDARD_TOOLS / name).read_text(encoding="utf-8")
     ).implementations:
+        if implementation.runtime == WORKFLOW_TOOL_RUNTIME:
+            assert implementation.source is None
+
+            continue
+
         assert implementation.source is not None
         assert "import azathoth" not in implementation.source
         assert "from azathoth" not in implementation.source

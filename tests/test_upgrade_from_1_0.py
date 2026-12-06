@@ -121,6 +121,8 @@ def test_the_1_0_run_workflow_is_upgraded_in_place_with_its_grants(
         == 0
     )
 
-    (implementation,) = json.loads(capsys.readouterr().out)["implementations"]
+    (implementation, in_process) = json.loads(capsys.readouterr().out)["implementations"]
 
+    assert implementation["runtime"] == "process"
     assert "AZATHOTH_DATABASE" in implementation["environment"]
+    assert in_process["runtime"] == "workflow"

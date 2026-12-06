@@ -46,6 +46,7 @@ from azathoth.telemetry.runs import tracing_runner
 from azathoth.tools import (
     ChildWorkflowCall,
     ChildWorkflowError,
+    ChildWorkflowFailedError,
     ChildWorkflowRunningError,
 )
 from azathoth.workflows import (
@@ -127,7 +128,7 @@ class EnvironmentChildWorkflows:
         except ChildWorkflowError:
             raise
         except Exception as exc:
-            raise ChildWorkflowError(f"Child workflow {call.workflow_id} failed: {exc}") from exc
+            raise ChildWorkflowFailedError(call.workflow_id, reason=str(exc)) from exc
 
         return self._job_result(call.workflow_id, job)
 
@@ -277,9 +278,10 @@ class EnvironmentChildWorkflows:
         """Return a finished invocation's result, or raise its failure."""
 
         if isinstance(result, ProductionInvocationFailure):
-            raise ChildWorkflowError(
-                f"Child workflow {workflow_id} invocation {result.invocation_id} failed: "
-                f"{result.message}"
+            raise ChildWorkflowFailedError(
+                workflow_id,
+                invocation_id=result.invocation_id,
+                reason=result.message,
             )
 
         return result.result
@@ -294,16 +296,20 @@ class EnvironmentChildWorkflows:
         if job.status is JobStatus.SUCCEEDED:
             return job.result
 
-        message = job.error.message if job.error is not None else "it did not finish"
-        invocation = f" invocation {job.invocation_id}" if job.invocation_id is not None else ""
+        reason = job.error.message if job.error is not None else "It did not finish."
 
         if job.status is JobStatus.INCOMPLETE and job.invocation_id is not None:
             raise ChildWorkflowRunningError(
-                f"Child workflow {workflow_id}{invocation} is still running: {message}",
+                workflow_id,
                 invocation_id=job.invocation_id,
+                reason=reason,
             )
 
-        raise ChildWorkflowError(f"Child workflow {workflow_id}{invocation} failed: {message}")
+        raise ChildWorkflowFailedError(
+            workflow_id,
+            invocation_id=job.invocation_id,
+            reason=reason,
+        )
 
 
 _ENVIRONMENT = EnvironmentChildWorkflows()

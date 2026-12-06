@@ -24,7 +24,10 @@ WORKFLOW_TOOL_RUNTIME = "workflow"
 WORKFLOW_RUN_OPERATION = "run"
 """The operation that invokes one child workflow and returns its result."""
 
-WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION,)
+WORKFLOW_LOOP_OPERATION = "loop"
+"""The operation that invokes one child workflow until it is done, carrying its state."""
+
+WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION, WORKFLOW_LOOP_OPERATION)
 """The operations a workflow implementation may name as its entrypoint."""
 
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"

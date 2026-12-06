@@ -1,6 +1,8 @@
 """Tests for the workflow runtime: child workflows invoked in their parent's process (ADR 0159)."""
 
 import asyncio
+from collections.abc import Callable
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -19,10 +21,17 @@ from azathoth.tools import (
     WORKFLOW_TOOL_RUNTIME,
     ChildWorkflowCall,
     ChildWorkflowError,
+    ChildWorkflowFailedError,
     ChildWorkflowRunningError,
     ChildWorkflows,
+    ToolDefinition,
     ToolExecutionError,
     ToolImplementation,
+    ToolImplementationCatalog,
+    ToolImplementationResolver,
+    ToolInputSchema,
+    ToolOutputSchema,
+    ToolRequirement,
     UnsupportedToolRuntimeError,
     WorkflowToolExecutor,
     child_idempotency_key,
@@ -160,7 +169,7 @@ def test_workflow_is_a_supported_runtime_with_its_own_executor() -> None:
 def test_a_workflow_implementation_runs_an_operation_and_no_source() -> None:
     found = implementation(timeout_seconds=60.0)
 
-    assert WORKFLOW_OPERATIONS == ("run",)
+    assert WORKFLOW_OPERATIONS == ("run", "loop")
     assert found.entrypoint == "run"
     assert found.source is None
     assert found.model_dump(mode="json") == {
@@ -184,7 +193,8 @@ def test_a_workflow_implementation_runs_an_operation_and_no_source() -> None:
         ),
         (
             {"entrypoint": "fork"},
-            "Workflow tool implementation entrypoint 'fork' names no operation; operations: run.",
+            "Workflow tool implementation entrypoint 'fork' names no operation; operations: run, "
+            "loop.",
         ),
         (
             {"command": ["python"]},
@@ -258,7 +268,7 @@ def test_a_child_at_the_depth_limit_runs() -> None:
 
 
 def test_a_child_another_process_still_runs_is_waited_for() -> None:
-    running = ChildWorkflowRunningError("still running", invocation_id=INVOCATION_ID)
+    running = ChildWorkflowRunningError(CHILD_ID, invocation_id=INVOCATION_ID, reason="Busy.")
     children = Children(running, running, RESULT)
 
     assert execute(children, step=STEP) == RESULT
@@ -286,19 +296,20 @@ def test_a_child_started_outside_a_step_that_times_out_names_no_invocation() -> 
 
 
 def test_a_child_waited_for_past_the_timeout_times_out() -> None:
-    running = ChildWorkflowRunningError("still running", invocation_id=INVOCATION_ID)
+    running = ChildWorkflowRunningError(CHILD_ID, invocation_id=INVOCATION_ID, reason="Busy.")
 
     with pytest.raises(ChildWorkflowError, match="timed out after 0.05 seconds"):
         execute(Children(running), step=STEP, timeout_seconds=0.05)
 
 
 def test_a_failed_child_fails_the_tool_with_its_own_message() -> None:
-    failed = ChildWorkflowError(f"Child workflow {CHILD_ID} invocation {INVOCATION_ID} failed: x")
+    failed = ChildWorkflowFailedError(CHILD_ID, invocation_id=INVOCATION_ID, reason="Broke.")
 
     with pytest.raises(ChildWorkflowError) as raised:
         execute(Children(failed), step=STEP)
 
     assert raised.value is failed
+    assert str(failed) == f"Child workflow {CHILD_ID} invocation {INVOCATION_ID} failed: Broke."
     assert isinstance(raised.value, ToolExecutionError)
 
 
@@ -368,3 +379,338 @@ def test_another_runtime_is_not_the_workflow_executors() -> None:
 
     with pytest.raises(UnsupportedToolRuntimeError):
         asyncio.run(WorkflowToolExecutor(Children()).execute(process, call()))
+
+
+# Loops
+
+
+class Countdown:
+    """A stand-in countdown child: each call takes one off the state until it reaches zero."""
+
+    def __init__(
+        self,
+        *,
+        result: Callable[[int], JsonValue] | None = None,
+        fail: Exception | None = None,
+    ) -> None:
+        self.calls: list[ChildWorkflowCall] = []
+        self._result = result
+        self._fail = fail
+
+    async def invoke(
+        self,
+        call: ChildWorkflowCall,
+    ) -> JsonValue:
+        """Count down once, as the child's declared result."""
+
+        self.calls.append(call)
+
+        if self._fail is not None:
+            raise self._fail
+
+        assert isinstance(call.input, dict)
+
+        state = call.input["state"]
+
+        assert isinstance(state, dict)
+
+        remaining = state["remaining"]
+
+        assert isinstance(remaining, int)
+
+        if self._result is not None:
+            return {"result": self._result(remaining)}
+
+        return {
+            "result": {
+                "state": {"remaining": remaining - 1},
+                "done": remaining == 1,
+                "item": remaining,
+            }
+        }
+
+    def invocation_id(
+        self,
+        idempotency_key: str,
+    ) -> UUID | None:
+        """Return the invocation every key recorded."""
+
+        return INVOCATION_ID
+
+
+def loop(
+    children: ChildWorkflows,
+    *,
+    step: StepLineage | None = STEP,
+    state: JsonValue = None,
+    **settings: JsonValue,
+) -> dict[str, JsonValue]:
+    """Run the loop operation over a child, with settings beside its required ones."""
+
+    inputs: dict[str, JsonValue] = {
+        "settings": {"workflow_id": str(CHILD_ID), "max_iterations": 10, **settings},
+    }
+
+    if state is not None:
+        inputs["state"] = state
+
+    timeout = settings.pop("tool_timeout", None)
+
+    if timeout is not None:
+        assert isinstance(inputs["settings"], dict)
+        inputs["settings"].pop("tool_timeout")
+
+    return execute(
+        children,
+        inputs,
+        step=step,
+        entrypoint="loop",
+        timeout_seconds=86400.0 if timeout is None else timeout,
+    )
+
+
+def loop_refusal(
+    children: ChildWorkflows | None = None,
+    **settings: Any,
+) -> str:
+    """Return why a loop with these settings fails."""
+
+    with pytest.raises(ToolExecutionError) as raised:
+        loop(children or Countdown(), state={"remaining": 3}, **settings)
+
+    return str(raised.value)
+
+
+def test_a_loop_runs_its_child_until_it_is_done() -> None:
+    children = Countdown()
+
+    assert loop(children, state={"remaining": 3}) == {
+        "items": [3, 2, 1],
+        "state": {"remaining": 0},
+        "iterations": 3,
+        "completed": True,
+    }
+    assert [call.input for call in children.calls] == [
+        {"state": {"remaining": 3}, "iteration": 1},
+        {"state": {"remaining": 2}, "iteration": 2},
+        {"state": {"remaining": 1}, "iteration": 3},
+    ]
+
+
+def test_each_iteration_runs_under_a_key_of_its_own_and_the_steps_lineage() -> None:
+    children = Countdown()
+
+    loop(children, state={"remaining": 2})
+
+    assert [call.idempotency_key for call in children.calls] == [
+        child_idempotency_key(STEP, 1),
+        child_idempotency_key(STEP, 2),
+    ]
+    assert child_idempotency_key(STEP, 2) == f"{child_idempotency_key(STEP)}:2"
+    assert {call.lineage for call in children.calls} == {child_lineage(STEP, workflow_id=CHILD_ID)}
+
+
+def test_a_loop_outside_a_step_runs_its_children_without_keys() -> None:
+    children = Countdown()
+
+    loop(children, step=None, state={"remaining": 2})
+
+    assert [call.idempotency_key for call in children.calls] == [None, None]
+
+
+def test_a_loop_stops_at_its_iteration_limit() -> None:
+    assert loop(Countdown(), state={"remaining": 3}, max_iterations=2) == {
+        "items": [3, 2],
+        "state": {"remaining": 1},
+        "iterations": 2,
+        "completed": False,
+    }
+
+
+def test_a_loop_starts_from_its_settings_state_when_the_caller_gives_none() -> None:
+    settings: dict[str, JsonValue] = {
+        "workflow_id": str(CHILD_ID),
+        "max_iterations": 10,
+        "state": {"remaining": 2},
+    }
+
+    def items(
+        inputs: dict[str, JsonValue],
+    ) -> JsonValue:
+        return execute(Countdown(), inputs, entrypoint="loop", timeout_seconds=86400.0)["items"]
+
+    assert items({"settings": settings}) == [2, 1]
+    assert items({"settings": settings, "state": {"remaining": 1}}) == [1]
+
+
+def test_a_child_that_ignores_the_loop_protocol_is_refused() -> None:
+    assert loop_refusal(Countdown(result=lambda remaining: 7)) == (
+        f"Iteration 1: child workflow {CHILD_ID} must return an object with a boolean 'done', "
+        "got 7."
+    )
+
+
+def test_a_failing_iteration_is_named_with_its_invocation() -> None:
+    failed = ChildWorkflowFailedError(
+        CHILD_ID,
+        invocation_id=INVOCATION_ID,
+        reason="The requested workflow is not deployed to production.",
+    )
+
+    assert loop_refusal(Countdown(fail=failed)) == (
+        f"Iteration 1: child workflow {CHILD_ID} invocation {INVOCATION_ID} failed: "
+        "The requested workflow is not deployed to production."
+    )
+
+
+def test_a_loop_child_beyond_the_depth_limit_is_refused_by_the_engine() -> None:
+    children = Countdown()
+
+    with pytest.raises(ToolExecutionError) as raised:
+        loop(
+            children,
+            step=STEP.model_copy(update={"depth": MAX_WORKFLOW_DEPTH}),
+            state={"remaining": 3},
+        )
+
+    assert str(raised.value) == (
+        f"Iteration 1: Workflow {CHILD_ID} would run at depth 9, "
+        "beyond the limit of 8 nested workflows."
+    )
+    assert children.calls == []
+
+
+def test_an_iteration_that_outlives_its_timeout_is_cancelled() -> None:
+    children = Children(hang=True)
+
+    with pytest.raises(ToolExecutionError) as raised:
+        loop(children, state={"remaining": 3}, child_timeout_seconds=0.05)
+
+    assert str(raised.value) == f"Iteration 1: child workflow {CHILD_ID} timed out after 0 seconds."
+    assert children.cancelled
+
+
+@pytest.mark.parametrize(
+    ("settings", "message"),
+    [
+        ({"workflow_id": ""}, "Loop settings must name the child workflow_id."),
+        ({"workflow_id": "not-a-uuid"}, "Loop settings must name the child workflow_id."),
+        ({"max_iterations": 0}, "Loop settings must set max_iterations to a positive integer."),
+        ({"max_iterations": True}, "Loop settings must set max_iterations to a positive integer."),
+        ({"budget_seconds": 0}, "Loop settings must set budget_seconds to a positive number."),
+        ({"budget_seconds": -5}, "Loop settings must set budget_seconds to a positive number."),
+        ({"budget_seconds": True}, "Loop settings must set budget_seconds to a positive number."),
+        ({"budget_seconds": "600"}, "Loop settings must set budget_seconds to a positive number."),
+        (
+            {"child_timeout_seconds": 0},
+            "Loop settings must set child_timeout_seconds to a positive number.",
+        ),
+        (
+            {"budget_seconds": 86341},
+            "Loop budget of 86341 seconds exceeds the tool's timeout of 86400 seconds less a "
+            "60-second margin.",
+        ),
+        (
+            {"budget_seconds": 61, "tool_timeout": 120.0},
+            "Loop budget of 61 seconds exceeds the tool's timeout of 120 seconds less a "
+            "60-second margin.",
+        ),
+    ],
+    ids=[
+        "no-child",
+        "child-not-an-id",
+        "zero-iterations",
+        "boolean-iterations",
+        "zero-budget",
+        "negative-budget",
+        "boolean-budget",
+        "string-budget",
+        "zero-child-timeout",
+        "budget-beyond-timeout",
+        "budget-beyond-shorter-timeout",
+    ],
+)
+def test_loop_settings_are_checked_before_any_child_runs(
+    settings: dict[str, JsonValue],
+    message: str,
+) -> None:
+    children = Countdown()
+
+    assert loop_refusal(children, **settings) == message
+    assert children.calls == []
+
+
+def test_a_loop_runs_within_an_explicit_budget_and_a_shorter_timeout() -> None:
+    assert loop(Countdown(), state={"remaining": 3}, budget_seconds=600)["completed"] is True
+    assert loop(Countdown(), state={"remaining": 3}, tool_timeout=120.0)["completed"] is True
+
+
+def test_a_loop_waits_for_an_iteration_another_process_still_runs() -> None:
+    running = ChildWorkflowRunningError(CHILD_ID, invocation_id=INVOCATION_ID, reason="Busy.")
+    children = Children(running, {"result": {"state": None, "done": True, "item": "x"}})
+
+    assert loop(children, state={"remaining": 1})["items"] == ["x"]
+    assert len(children.calls) == 2
+
+
+# Choosing an implementation
+
+
+def tool_with(
+    *runtimes: str,
+) -> tuple[ToolDefinition, ToolImplementationResolver]:
+    """Return a tool, and a resolver of its implementations on these runtimes, in this order."""
+
+    definition = ToolDefinition(
+        id=TOOL_ID,
+        name="run_child",
+        description="Run a child.",
+        version="1.0.0",
+        input_schema=ToolInputSchema(json_schema={"type": "object"}),
+        output_schema=ToolOutputSchema(json_schema={"type": "object"}),
+    )
+    sources: dict[str, dict[str, object]] = {
+        "process": {"source": "print('{}')", "command": ["python"]},
+        "python": {"source": "def run():\n    return {}\n"},
+        "workflow": {},
+    }
+    implementations = tuple(
+        ToolImplementation.model_validate(
+            {"tool_id": TOOL_ID, "tool_version": "1.0.0", "runtime": runtime, **sources[runtime]}
+        )
+        for runtime in runtimes
+    )
+
+    return definition, ToolImplementationResolver(
+        ToolImplementationCatalog(implementations=implementations)
+    )
+
+
+def runtimes_for(
+    runtime: str | None,
+    *available: str,
+) -> list[str]:
+    """Return the runtimes of the implementations a requirement naming a runtime, or none, gets."""
+
+    definition, resolver = tool_with(*available)
+    requirement = ToolRequirement(name="run_child", version="1.0.0", runtime=runtime)
+
+    return [
+        implementation.runtime
+        for implementation in resolver.resolve_for_requirement(definition, requirement)
+    ]
+
+
+def test_a_step_naming_no_runtime_runs_its_child_in_process_first() -> None:
+    assert runtimes_for(None, "process", "workflow") == ["workflow", "process"]
+    assert runtimes_for(None, "workflow", "process") == ["workflow", "process"]
+
+
+def test_a_step_naming_a_runtime_gets_only_that_runtime() -> None:
+    assert runtimes_for("process", "process", "workflow") == ["process"]
+    assert runtimes_for("workflow", "process", "workflow") == ["workflow"]
+
+
+def test_other_tools_keep_their_implementations_in_order() -> None:
+    assert runtimes_for(None, "python", "process") == ["python", "process"]
+    assert runtimes_for(None, "process", "python") == ["process", "python"]

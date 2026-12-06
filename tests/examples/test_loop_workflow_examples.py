@@ -1,7 +1,15 @@
-"""Tests proving the loop-workflow tool example and its countdown walkthrough."""
+"""Tests proving the loop-workflow tool example and its countdown walkthrough.
+
+Every case of the walkthrough runs twice: with the loop step naming the
+`process` runtime, which runs each child in a process of its own, and naming
+the `workflow` runtime, which runs each child in the loop's process
+(ADR 0159). Both give the same results and report the same failures, word for
+word; only a process reports its failure as its exit.
+"""
 
 import json
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -11,6 +19,7 @@ from azathoth.cli import main
 from azathoth.tools import (
     LINEAGE_ENVIRONMENT_VARIABLE,
     PROCESS_TOOL_RUNTIME,
+    WORKFLOW_TOOL_RUNTIME,
     decode_tool_document,
     encode_tool_document,
 )
@@ -75,6 +84,38 @@ EXAMPLE_SETTINGS: JsonValue = {
 STARTING_STATE = '{"remaining": 3}'
 
 
+@pytest.fixture(params=[PROCESS_TOOL_RUNTIME, WORKFLOW_TOOL_RUNTIME])
+def runtime(
+    request: pytest.FixtureRequest,
+) -> str:
+    """Return the runtime the loop step names: children in processes of their own, or not."""
+
+    chosen: str = request.param
+
+    return chosen
+
+
+def failure_prefix(
+    runtime: str,
+) -> str:
+    """Return what a failure of the loop step is quoted after, for the runtime it names."""
+
+    return f"{TOOL_FAILURE_PREFIX} 1: " if runtime == PROCESS_TOOL_RUNTIME else ""
+
+
+def loop_workflow_document(
+    runtime: str,
+) -> dict[str, JsonValue]:
+    """Return the loop example as a JSON object, its step naming the given runtime."""
+
+    document = json.loads(LOOP_WORKFLOW_DOCUMENT.read_text(encoding="utf-8"))
+    document["steps"][0]["specification"]["requirement"]["runtime"] = runtime
+
+    loaded: dict[str, JsonValue] = document
+
+    return loaded
+
+
 def loop_settings(
     workflow_id: UUID = COUNTDOWN_WORKFLOW_ID,
     *,
@@ -101,10 +142,12 @@ def import_loop_with_settings(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     settings: dict[str, JsonValue],
+    *,
+    runtime: str = PROCESS_TOOL_RUNTIME,
 ) -> None:
     """Import a revision of the loop example whose constant settings are replaced."""
 
-    document = json.loads(LOOP_WORKFLOW_DOCUMENT.read_text(encoding="utf-8"))
+    document: dict[str, Any] = loop_workflow_document(runtime)
 
     (binding,) = (
         binding for binding in document["steps"][0]["inputs"] if binding["name"] == "settings"
@@ -121,11 +164,16 @@ def import_loop_tool_with_timeout(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     timeout_seconds: float,
+    *,
+    runtime: str = PROCESS_TOOL_RUNTIME,
 ) -> None:
-    """Import a revision of the loop tool that declares a shorter timeout."""
+    """Import a revision of the loop tool whose implementation on one runtime times out sooner."""
 
     document = json.loads(LOOP_TOOL_DOCUMENT.read_text(encoding="utf-8"))
-    document["implementations"][0]["timeout_seconds"] = timeout_seconds
+
+    for implementation in document["implementations"]:
+        if implementation["runtime"] == runtime:
+            implementation["timeout_seconds"] = timeout_seconds
 
     revision = tmp_path / "loop-workflow-short.json"
     revision.write_text(json.dumps(document), encoding="utf-8")
@@ -139,6 +187,7 @@ def configure_loop_walkthrough(
     capsys: pytest.CaptureFixture[str],
     *,
     promote_child: bool = True,
+    runtime: str = PROCESS_TOOL_RUNTIME,
 ) -> Path:
     """Import the loop examples into an isolated database and return it.
 
@@ -158,7 +207,10 @@ def configure_loop_walkthrough(
     run_cli(capsys, "tool", "import", str(COUNTDOWN_TOOL_DOCUMENT))
     run_cli(capsys, "tool", "install-standard")
     run_cli(capsys, "workflow", "import", str(COUNTDOWN_WORKFLOW_DOCUMENT))
-    run_cli(capsys, "workflow", "import", str(LOOP_WORKFLOW_DOCUMENT))
+    loop = tmp_path / "loop-countdown.json"
+    loop.write_text(json.dumps(loop_workflow_document(runtime)), encoding="utf-8")
+
+    run_cli(capsys, "workflow", "import", str(loop))
 
     if promote_child:
         run_cli(capsys, "workflow", "promote", str(COUNTDOWN_WORKFLOW_ID))
@@ -317,6 +369,7 @@ def loop_tool_1_0() -> str:
     document = json.loads(LOOP_TOOL_DOCUMENT.read_text(encoding="utf-8"))
 
     document["definition"]["version"] = "1.0.0"
+    document["implementations"] = document["implementations"][:1]
     document["implementations"][0]["id"] = str(LOOP_1_0_IMPLEMENTATION_ID)
     document["implementations"][0]["tool_version"] = "1.0.0"
     document["implementations"][0]["version"] = "1.0.0"
@@ -390,8 +443,9 @@ def test_loop_runs_the_child_until_it_is_done(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
@@ -407,8 +461,9 @@ def test_loop_starts_from_the_state_the_caller_supplies(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
     status, output, errors = run_loop(capsys, '{"remaining": 5}')
 
@@ -419,9 +474,10 @@ def test_loop_stops_at_its_iteration_limit(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
-    import_loop_with_settings(tmp_path, capsys, loop_settings(max_iterations=2))
+    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
+    import_loop_with_settings(tmp_path, capsys, loop_settings(max_iterations=2), runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
@@ -437,14 +493,15 @@ def test_loop_reports_the_failing_iteration_and_invocation(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, promote_child=False)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, promote_child=False, runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Iteration 1: child workflow {COUNTDOWN_WORKFLOW_ID} invocation "
+        f"{failure_prefix(runtime)}Iteration 1: child workflow {COUNTDOWN_WORKFLOW_ID} invocation "
     ) in errors
     assert " failed: The requested workflow is not deployed to production." in errors
 
@@ -453,16 +510,17 @@ def test_loop_rejects_a_child_that_ignores_the_loop_protocol(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
     import_seven_child(tmp_path, capsys)
-    import_loop_with_settings(tmp_path, capsys, loop_settings(SEVEN_WORKFLOW_ID))
+    import_loop_with_settings(tmp_path, capsys, loop_settings(SEVEN_WORKFLOW_ID), runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Iteration 1: child workflow {SEVEN_WORKFLOW_ID} must return "
+        f"{failure_prefix(runtime)}Iteration 1: child workflow {SEVEN_WORKFLOW_ID} must return "
         "an object with a boolean 'done', got 7."
     ) in errors
 
@@ -471,16 +529,17 @@ def test_loop_rejects_settings_without_a_positive_iteration_limit(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
-    import_loop_with_settings(tmp_path, capsys, loop_settings(max_iterations=0))
+    import_loop_with_settings(tmp_path, capsys, loop_settings(max_iterations=0), runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Loop settings must set max_iterations to a positive integer."
+        f"{failure_prefix(runtime)}Loop settings must set max_iterations to a positive integer."
     ) in errors
 
 
@@ -488,8 +547,9 @@ def test_a_loop_child_beyond_the_depth_limit_is_refused_by_the_engine(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
     #
     # The loop runs at depth 8, so its first child would run at depth 9.
@@ -500,7 +560,7 @@ def test_a_loop_child_beyond_the_depth_limit_is_refused_by_the_engine(
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Iteration 1: Workflow {COUNTDOWN_WORKFLOW_ID} would run at "
+        f"{failure_prefix(runtime)}Iteration 1: Workflow {COUNTDOWN_WORKFLOW_ID} would run at "
         "depth 9, beyond the limit of 8 nested workflows."
     ) in errors
 
@@ -509,8 +569,9 @@ def test_the_retired_depth_variable_no_longer_limits_a_loop(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
     monkeypatch.setenv(RETIRED_DEPTH_VARIABLE, "8")
 
@@ -521,10 +582,11 @@ def test_loop_runs_within_an_explicit_budget(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
-    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=600))
+    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=600), runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
@@ -545,16 +607,19 @@ def test_loop_rejects_a_budget_that_is_not_a_positive_number(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     budget: JsonValue,
+    runtime: str,
 ) -> None:
-    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    database = configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
-    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=budget))
+    import_loop_with_settings(
+        tmp_path, capsys, loop_settings(budget_seconds=budget), runtime=runtime
+    )
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Loop settings must set budget_seconds to a positive number."
+        f"{failure_prefix(runtime)}Loop settings must set budget_seconds to a positive number."
     ) in errors
     assert SQLiteWorkflowRunRepository(database).runs_for_workflow(COUNTDOWN_WORKFLOW_ID) == ()
 
@@ -563,16 +628,19 @@ def test_loop_rejects_a_budget_beyond_its_timeout(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
 
-    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=86341))
+    import_loop_with_settings(
+        tmp_path, capsys, loop_settings(budget_seconds=86341), runtime=runtime
+    )
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Loop budget of 86341 seconds exceeds the tool's timeout "
+        f"{failure_prefix(runtime)}Loop budget of 86341 seconds exceeds the tool's timeout "
         "of 86400 seconds less a 60-second margin."
     ) in errors
 
@@ -581,17 +649,18 @@ def test_loop_budget_is_bounded_by_the_timeout_it_is_given(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
-    import_loop_tool_with_timeout(tmp_path, capsys, 120)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
+    import_loop_tool_with_timeout(tmp_path, capsys, 120, runtime=runtime)
 
-    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=61))
+    import_loop_with_settings(tmp_path, capsys, loop_settings(budget_seconds=61), runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 
     assert (status, output) == (1, "")
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Loop budget of 61 seconds exceeds the tool's timeout "
+        f"{failure_prefix(runtime)}Loop budget of 61 seconds exceeds the tool's timeout "
         "of 120 seconds less a 60-second margin."
     ) in errors
 
@@ -600,9 +669,10 @@ def test_loop_default_budget_fits_a_shorter_timeout(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_loop_walkthrough(monkeypatch, tmp_path, capsys)
-    import_loop_tool_with_timeout(tmp_path, capsys, 120)
+    configure_loop_walkthrough(monkeypatch, tmp_path, capsys, runtime=runtime)
+    import_loop_tool_with_timeout(tmp_path, capsys, 120, runtime=runtime)
 
     status, output, errors = run_loop(capsys)
 

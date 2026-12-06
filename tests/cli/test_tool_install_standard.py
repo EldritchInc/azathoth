@@ -330,7 +330,7 @@ def test_install_fails_when_another_tool_holds_a_standard_implementation_id(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run = standard_document("run_workflow")
-    (implementation,) = run.implementations
+    implementation = run.implementations[0]
 
     SQLiteToolRepository(database).save_document(
         ToolDocument(

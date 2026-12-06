@@ -32,6 +32,7 @@ from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import LanguageModelRegistry, ModelCatalog
 from azathoth.tools import (
     LINEAGE_ENVIRONMENT_VARIABLE,
+    PROCESS_TOOL_RUNTIME,
     WORKFLOW_TOOL_RUNTIME,
     ChildWorkflowError,
     ToolImplementation,
@@ -548,3 +549,80 @@ def test_a_grandchild_runs_in_the_same_process_one_level_deeper(
 
     assert lineage is not None
     assert lineage.depth == 2
+
+
+# The standard composition tools
+
+
+def standard_parent(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    runtime: str | None,
+) -> None:
+    """Import a parent whose step runs the standard `run_workflow`, naming a runtime or none."""
+
+    step = tool_step(
+        str(PARENT_STEP_ID),
+        "run_workflow",
+        PROCESS_TOOL_RUNTIME,
+        input_name="call",
+        output="count",
+        path="result",
+    )
+    step["specification"]["requirement"]["runtime"] = runtime
+
+    run_cli(capsys, "tool", "install-standard")
+    run_cli(
+        capsys,
+        "workflow",
+        "import",
+        write(tmp_path, "standard-parent.json", workflow(PARENT_ID, step, "count")),
+    )
+
+
+def test_a_step_naming_no_runtime_runs_the_standard_tools_child_in_process(
+    database: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_cli(capsys, "workflow", "promote", str(CHILD_ID))
+    standard_parent(tmp_path, capsys, None)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", no_process)
+    monkeypatch.setattr(subprocess, "Popen", no_process)
+
+    assert run_parent(capsys) == (0, "7\n", "")
+
+    (parent,) = open_repositories(database).runs.runs_for_workflow(PARENT_ID)
+    (tool,) = parent.steps[0].execution.resources if parent.steps[0].execution else ()
+
+    assert tool.attributes["runtime"] == WORKFLOW_TOOL_RUNTIME
+
+
+def test_a_step_naming_the_process_runtime_runs_its_child_in_a_process(
+    database: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_cli(capsys, "workflow", "promote", str(CHILD_ID))
+    standard_parent(tmp_path, capsys, PROCESS_TOOL_RUNTIME)
+
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+
+    started: list[object] = []
+    start = asyncio.create_subprocess_exec
+
+    async def counted(
+        *arguments: Any,
+        **keywords: Any,
+    ) -> asyncio.subprocess.Process:
+        started.append(arguments[0])
+
+        return await start(*arguments, **keywords)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", counted)
+
+    assert run_parent(capsys) == (0, "7\n", "")
+    assert len(started) == 1

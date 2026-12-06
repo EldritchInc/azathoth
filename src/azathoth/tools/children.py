@@ -1,14 +1,23 @@
 """Child workflows run in their parent's process (ADR 0159).
 
 A `workflow` implementation runs no source. Its entrypoint names an operation
-of the engine's, and `run` invokes one deployed workflow as a child and gives
-back its result. The child is invoked as `azathoth workflow invoke` invokes
-it: it runs its promoted production state, records its own invocation and
-run, and records the lineage of the step that started it (ADR 0104). It is
-invoked under the idempotency key of that step's attempt (ADR 0105), so a
-parent that is resumed reuses the child it already ran. Nothing starts a
-process, and the child reaches every provider its parent's environment turns
-on, with no environment to grant.
+of the engine's:
+
+- `run` invokes one deployed workflow as a child and gives back its result;
+- `loop` invokes one repeatedly, carrying its state from each call to the
+  next, until it says it is done.
+
+Each child is invoked as `azathoth workflow invoke` invokes it: it runs its
+promoted production state, records its own invocation and run, and records
+the lineage of the step that started it (ADR 0104). It is invoked under the
+idempotency key of that step's attempt, and of its iteration in a loop
+(ADR 0105), so a parent that is resumed reuses the children it already ran.
+Nothing starts a process, and a child reaches every provider its parent's
+environment turns on, with no environment to grant.
+
+The operations take the inputs, give the outputs and report the failures of
+the process implementations they replace, word for word, except that a
+failure is no longer quoted as a process's exit.
 
 What invokes a child is a `ChildWorkflows`. The one made current for the work
 inside `providing_child_workflows` is used; otherwise, the one Azathoth's own
@@ -17,12 +26,13 @@ environment configures, as a child process would have found it.
 
 import asyncio
 import importlib
+import json
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Final, Protocol
+from typing import Final, Protocol, TypeGuard
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -40,6 +50,7 @@ from azathoth.tools.exceptions import (
     UnsupportedToolRuntimeError,
 )
 from azathoth.tools.implementation import (
+    WORKFLOW_LOOP_OPERATION,
     WORKFLOW_RUN_OPERATION,
     WORKFLOW_TOOL_RUNTIME,
     ToolImplementation,
@@ -51,6 +62,18 @@ CHILD_WAIT_SECONDS: Final = 1.0
 ENVIRONMENT_CHILD_WORKFLOWS_MODULE: Final = "azathoth.cli.children"
 """The module that composes the child workflows Azathoth's environment configures."""
 
+LOOP_DECLARED_TIMEOUT_SECONDS: Final = 86400.0
+"""The timeout a loop is bounded by when its implementation declares none."""
+
+LOOP_MARGIN_SECONDS: Final = 60.0
+"""How much of a loop's timeout its budget leaves unused (ADR 0093)."""
+
+LOOP_DEFAULT_BUDGET_SECONDS: Final = 7140.0
+"""A loop's budget when its settings give none, or less when its timeout is shorter."""
+
+LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS: Final = 600.0
+"""How long one iteration's child may run when the settings do not say."""
+
 _OUTPUT_ADAPTER = TypeAdapter(dict[str, JsonValue])
 
 
@@ -58,16 +81,56 @@ class ChildWorkflowError(ToolExecutionError):
     """Raised when a child workflow cannot be invoked, or did not succeed."""
 
 
+class ChildWorkflowFailedError(ChildWorkflowError):
+    """Raised when a child workflow was invoked and failed, or could not be invoked.
+
+    `reason` is why, and `invocation_id` the invocation it recorded, when it
+    recorded one.
+    """
+
+    def __init__(
+        self,
+        workflow_id: UUID,
+        *,
+        reason: str,
+        invocation_id: UUID | None = None,
+    ) -> None:
+        invocation = f" invocation {invocation_id}" if invocation_id is not None else ""
+
+        super().__init__(f"Child workflow {workflow_id}{invocation} failed: {reason}")
+
+        self.workflow_id = workflow_id
+        self.invocation_id = invocation_id
+        self.reason = reason
+
+
 class ChildWorkflowRunningError(ChildWorkflowError):
     """Raised when another process still runs the child an idempotency key names."""
 
     def __init__(
         self,
-        message: str,
+        workflow_id: UUID,
         *,
         invocation_id: UUID,
+        reason: str,
     ) -> None:
-        super().__init__(message)
+        super().__init__(
+            f"Child workflow {workflow_id} invocation {invocation_id} is still running: {reason}"
+        )
+
+        self.workflow_id = workflow_id
+        self.invocation_id = invocation_id
+        self.reason = reason
+
+
+class _ChildTimedOutError(Exception):
+    """Raised inside an operation when a child outlived its time."""
+
+    def __init__(
+        self,
+        invocation_id: UUID | None,
+    ) -> None:
+        super().__init__()
         self.invocation_id = invocation_id
 
 
@@ -96,7 +159,8 @@ class ChildWorkflows(Protocol):
         Raises:
             ChildWorkflowRunningError: Another process still runs the
                 invocation the call's key names.
-            ChildWorkflowError: The child could not be invoked, or failed.
+            ChildWorkflowFailedError: The child could not be invoked, or
+                failed.
         """
 
         ...
@@ -154,10 +218,24 @@ def environment_child_workflows() -> ChildWorkflows:
 
 def child_idempotency_key(
     step: StepLineage,
+    iteration: int | None = None,
 ) -> str:
-    """Return the key a step attempt's child is invoked under (ADR 0105)."""
+    """Return the key a step attempt's child is invoked under (ADR 0105).
 
-    return f"azathoth:{step.step.run_id}:{step.step.step_id}:{step.step.attempt}"
+    A loop's child is keyed by its iteration too.
+    """
+
+    key = f"azathoth:{step.step.run_id}:{step.step.step_id}:{step.step.attempt}"
+
+    return key if iteration is None else f"{key}:{iteration}"
+
+
+def _is_number(
+    value: JsonValue,
+) -> TypeGuard[int | float]:
+    """Return whether a JSON value is a number, and not a boolean."""
+
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 class WorkflowToolExecutor:
@@ -166,8 +244,8 @@ class WorkflowToolExecutor:
     A child started by a step records that step's lineage, one level deeper,
     and is invoked under its attempt's key; one that would be nested beyond
     the limit is refused before anything is recorded. A child another
-    process still runs is waited for. The implementation's timeout bounds
-    the whole call, and a child still running when it passes is cancelled.
+    process still runs is waited for. A child still running when its time
+    passes is cancelled.
     """
 
     def __init__(
@@ -188,11 +266,14 @@ class WorkflowToolExecutor:
     ) -> dict[str, JsonValue]:
         """Run the operation the implementation names with structured inputs.
 
+        The implementation's timeout bounds the whole operation.
+
         Raises:
             UnsupportedToolRuntimeError: The implementation is not a workflow
                 implementation.
-            ToolExecutionError: The call is not well formed, or the child
-                was refused, failed, timed out or gave no JSON object.
+            ToolExecutionError: The inputs are not what the operation takes,
+                or a child was refused, failed, timed out or gave what the
+                operation cannot use.
         """
 
         if implementation.runtime != WORKFLOW_TOOL_RUNTIME:
@@ -200,38 +281,234 @@ class WorkflowToolExecutor:
                 "WorkflowToolExecutor only supports the 'workflow' runtime."
             )
 
-        if implementation.entrypoint != WORKFLOW_RUN_OPERATION:
-            raise ToolExecutionError(
-                f"Tool implementation {implementation.id} names operation "
-                f"{implementation.entrypoint!r}, which Azathoth does not run."
-            )
+        if implementation.entrypoint == WORKFLOW_RUN_OPERATION:
+            return await self._run(implementation, inputs)
 
-        workflow_id, child_input = self._call(implementation, inputs)
+        if implementation.entrypoint == WORKFLOW_LOOP_OPERATION:
+            try:
+                async with asyncio.timeout(implementation.timeout_seconds):
+                    return await self._loop(implementation, inputs)
+            except TimeoutError as exc:
+                assert implementation.timeout_seconds is not None
 
-        return self._decode_output(
-            implementation,
-            await self.invoke(
-                workflow_id,
-                child_input,
-                timeout_seconds=implementation.timeout_seconds,
-            ),
+                raise ToolExecutionError(
+                    f"Tool implementation {implementation.id} timed out after "
+                    f"{implementation.timeout_seconds:g} seconds."
+                ) from exc
+
+        raise ToolExecutionError(
+            f"Tool implementation {implementation.id} names operation "
+            f"{implementation.entrypoint!r}, which Azathoth does not run."
         )
 
-    async def invoke(
+    async def _run(
+        self,
+        implementation: ToolImplementation,
+        inputs: dict[str, JsonValue],
+    ) -> dict[str, JsonValue]:
+        """Invoke one child and return its result, as `run_workflow` does."""
+
+        call = inputs.get("call")
+
+        if not isinstance(call, dict) or "input" not in call:
+            raise ToolExecutionError(
+                f"Tool implementation {implementation.id} was called without a call naming "
+                "a workflow_id and an input."
+            )
+
+        workflow_id = call.get("workflow_id")
+
+        try:
+            child_id = UUID(str(workflow_id))
+        except ValueError as exc:
+            raise ChildWorkflowError(
+                f"Child workflow {workflow_id!r} is not a workflow ID."
+            ) from exc
+
+        timeout = implementation.timeout_seconds
+
+        try:
+            result = await self._invoke(child_id, call["input"], timeout_seconds=timeout)
+        except _ChildTimedOutError as exc:
+            invocation = f" invocation {exc.invocation_id}" if exc.invocation_id else ""
+
+            assert timeout is not None
+
+            raise ChildWorkflowError(
+                f"Child workflow {child_id}{invocation} timed out after {timeout:g} seconds."
+            ) from exc
+
+        try:
+            return _OUTPUT_ADAPTER.validate_python(result)
+        except ValidationError as exc:
+            raise ToolExecutionError(
+                f"Tool implementation {implementation.id} produced invalid output."
+            ) from exc
+
+    async def _loop(
+        self,
+        implementation: ToolImplementation,
+        inputs: dict[str, JsonValue],
+    ) -> dict[str, JsonValue]:
+        """Invoke a child until it is done, carrying its state, as `loop_workflow` does.
+
+        The child receives `{"state": <state>, "iteration": <n>}` and must
+        return `{"state": <next state>, "done": <bool>, "item": <optional>}`.
+        The loop stops when the child is done, or after `max_iterations`
+        calls, and runs for at most `budget_seconds` (ADR 0093).
+        """
+
+        settings = inputs.get("settings")
+
+        if not isinstance(settings, dict):
+            settings = {}
+
+        workflow_id = self._loop_child(settings.get("workflow_id"))
+        max_iterations = settings.get("max_iterations")
+
+        if not isinstance(max_iterations, int) or isinstance(max_iterations, bool):
+            raise ToolExecutionError("Loop settings must set max_iterations to a positive integer.")
+
+        if max_iterations < 1:
+            raise ToolExecutionError("Loop settings must set max_iterations to a positive integer.")
+
+        child_timeout = settings.get("child_timeout_seconds", LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS)
+
+        if not _is_number(child_timeout) or child_timeout <= 0:
+            raise ToolExecutionError(
+                "Loop settings must set child_timeout_seconds to a positive number."
+            )
+
+        budget = self._loop_budget(implementation, settings.get("budget_seconds"))
+        state = inputs["state"] if "state" in inputs else settings.get("state")
+        deadline = time.monotonic() + budget
+        items: list[JsonValue] = []
+        completed = False
+        iteration = 0
+
+        while iteration < max_iterations and not completed:
+            iteration += 1
+            remaining = deadline - time.monotonic()
+
+            if remaining <= 0:
+                raise ToolExecutionError(
+                    f"Loop over child workflow {workflow_id} ran out of time "
+                    f"after {iteration - 1} iterations."
+                )
+
+            timeout = min(float(child_timeout), remaining)
+            value = await self._iteration(workflow_id, iteration, state, timeout)
+
+            if not isinstance(value, dict) or not isinstance(value.get("done"), bool):
+                raise ToolExecutionError(
+                    f"Iteration {iteration}: child workflow {workflow_id} must return an object "
+                    f"with a boolean 'done', got {json.dumps(value)}."
+                )
+
+            state = value.get("state")
+            completed = bool(value["done"])
+
+            if "item" in value:
+                items.append(value["item"])
+
+        return {"items": items, "state": state, "iterations": iteration, "completed": completed}
+
+    async def _iteration(
+        self,
+        workflow_id: UUID,
+        iteration: int,
+        state: JsonValue,
+        timeout: float,
+    ) -> JsonValue:
+        """Invoke one iteration's child, returning the value of its declared result."""
+
+        prefix = f"Iteration {iteration}: "
+
+        try:
+            result = await self._invoke(
+                workflow_id,
+                {"state": state, "iteration": iteration},
+                timeout_seconds=timeout,
+                iteration=iteration,
+            )
+        except _ChildTimedOutError as exc:
+            raise ToolExecutionError(
+                f"{prefix}child workflow {workflow_id} timed out after {timeout:.0f} seconds."
+            ) from exc
+        except ChildWorkflowFailedError as exc:
+            invocation = f" invocation {exc.invocation_id}" if exc.invocation_id else ""
+
+            raise ToolExecutionError(
+                f"{prefix}child workflow {workflow_id}{invocation} failed: {exc.reason}"
+            ) from exc
+        except ChildWorkflowError as exc:
+            raise ToolExecutionError(f"{prefix}{exc}") from exc
+
+        return result.get("result") if isinstance(result, dict) else None
+
+    @staticmethod
+    def _loop_child(
+        workflow_id: JsonValue,
+    ) -> UUID:
+        """Return the child a loop's settings name."""
+
+        try:
+            if isinstance(workflow_id, str) and workflow_id:
+                return UUID(workflow_id)
+        except ValueError:
+            pass
+
+        raise ToolExecutionError("Loop settings must name the child workflow_id.")
+
+    @staticmethod
+    def _loop_budget(
+        implementation: ToolImplementation,
+        budget: JsonValue,
+    ) -> float:
+        """Return how long a loop may run, within its timeout less a margin (ADR 0093)."""
+
+        timeout = (
+            implementation.timeout_seconds
+            if implementation.timeout_seconds is not None
+            else LOOP_DECLARED_TIMEOUT_SECONDS
+        )
+        ceiling = timeout - LOOP_MARGIN_SECONDS
+
+        if budget is None:
+            return min(LOOP_DEFAULT_BUDGET_SECONDS, ceiling)
+
+        if not _is_number(budget) or budget <= 0:
+            raise ToolExecutionError("Loop settings must set budget_seconds to a positive number.")
+
+        seconds = float(budget)
+
+        if seconds > ceiling:
+            raise ToolExecutionError(
+                f"Loop budget of {seconds:g} seconds exceeds the tool's timeout of "
+                f"{timeout:g} seconds less a {LOOP_MARGIN_SECONDS:.0f}-second margin."
+            )
+
+        return seconds
+
+    async def _invoke(
         self,
         workflow_id: UUID,
         child_input: JsonValue,
         *,
         timeout_seconds: float | None,
+        iteration: int | None = None,
     ) -> JsonValue:
         """Invoke one child from the running step, and return its result.
 
         Raises:
-            ToolExecutionError: The child was refused, failed or timed out.
+            ChildWorkflowError: The child would be nested too deeply, or was
+                refused or failed.
+            _ChildTimedOutError: The child outlived its time, and was
+                cancelled.
         """
 
         step = active_step_lineage()
-        key = child_idempotency_key(step) if step is not None else None
+        key = child_idempotency_key(step, iteration) if step is not None else None
 
         try:
             lineage = child_lineage(step, workflow_id=workflow_id) if step is not None else None
@@ -250,14 +527,8 @@ class WorkflowToolExecutor:
             async with asyncio.timeout(timeout_seconds):
                 return await self._until_finished(children, call)
         except TimeoutError as exc:
-            invocation_id = children.invocation_id(key) if key is not None else None
-            invocation = f" invocation {invocation_id}" if invocation_id is not None else ""
-
-            assert timeout_seconds is not None
-
-            raise ChildWorkflowError(
-                f"Child workflow {workflow_id}{invocation} timed out after "
-                f"{timeout_seconds:g} seconds."
+            raise _ChildTimedOutError(
+                children.invocation_id(key) if key is not None else None
             ) from exc
 
     async def _until_finished(
@@ -276,50 +547,17 @@ class WorkflowToolExecutor:
                 waited = time.monotonic() - started
                 await asyncio.sleep(max(self._wait_seconds - waited, 0.0))
 
-    @staticmethod
-    def _call(
-        implementation: ToolImplementation,
-        inputs: dict[str, JsonValue],
-    ) -> tuple[UUID, JsonValue]:
-        """Return the workflow and the input a `run` call names."""
-
-        call = inputs.get("call")
-
-        if not isinstance(call, dict) or "input" not in call:
-            raise ToolExecutionError(
-                f"Tool implementation {implementation.id} was called without a call naming "
-                "a workflow_id and an input."
-            )
-
-        workflow_id = call.get("workflow_id")
-
-        try:
-            return UUID(str(workflow_id)), call["input"]
-        except ValueError as exc:
-            raise ChildWorkflowError(
-                f"Child workflow {workflow_id!r} is not a workflow ID."
-            ) from exc
-
-    @staticmethod
-    def _decode_output(
-        implementation: ToolImplementation,
-        result: JsonValue,
-    ) -> dict[str, JsonValue]:
-        """Return a child's result, which must be a JSON object."""
-
-        try:
-            return _OUTPUT_ADAPTER.validate_python(result)
-        except ValidationError as exc:
-            raise ToolExecutionError(
-                f"Tool implementation {implementation.id} produced invalid output."
-            ) from exc
-
 
 __all__ = [
     "CHILD_WAIT_SECONDS",
     "ENVIRONMENT_CHILD_WORKFLOWS_MODULE",
+    "LOOP_DECLARED_TIMEOUT_SECONDS",
+    "LOOP_DEFAULT_BUDGET_SECONDS",
+    "LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS",
+    "LOOP_MARGIN_SECONDS",
     "ChildWorkflowCall",
     "ChildWorkflowError",
+    "ChildWorkflowFailedError",
     "ChildWorkflowRunningError",
     "ChildWorkflows",
     "WorkflowToolExecutor",

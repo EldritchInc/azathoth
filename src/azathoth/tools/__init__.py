@@ -4,8 +4,13 @@ from azathoth.tools.catalog import ToolCatalog
 from azathoth.tools.catalog_loader import ToolCatalogLoader
 from azathoth.tools.children import (
     CHILD_WAIT_SECONDS,
+    LOOP_DECLARED_TIMEOUT_SECONDS,
+    LOOP_DEFAULT_BUDGET_SECONDS,
+    LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS,
+    LOOP_MARGIN_SECONDS,
     ChildWorkflowCall,
     ChildWorkflowError,
+    ChildWorkflowFailedError,
     ChildWorkflowRunningError,
     ChildWorkflows,
     WorkflowToolExecutor,
@@ -74,6 +79,7 @@ from azathoth.tools.implementation import (
     TRACE_CONTEXT_ENVIRONMENT_VARIABLES,
     TRACEPARENT_ENVIRONMENT_VARIABLE,
     TRACESTATE_ENVIRONMENT_VARIABLE,
+    WORKFLOW_LOOP_OPERATION,
     WORKFLOW_OPERATIONS,
     WORKFLOW_RUN_OPERATION,
     WORKFLOW_TOOL_RUNTIME,
@@ -122,10 +128,16 @@ from azathoth.tools.verifier import ToolVerifier
 
 __all__ = [
     "CHILD_WAIT_SECONDS",
+    "LOOP_DECLARED_TIMEOUT_SECONDS",
+    "LOOP_DEFAULT_BUDGET_SECONDS",
+    "LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS",
+    "LOOP_MARGIN_SECONDS",
     "ChildWorkflowCall",
     "ChildWorkflowError",
+    "ChildWorkflowFailedError",
     "ChildWorkflowRunningError",
     "ChildWorkflows",
+    "WORKFLOW_LOOP_OPERATION",
     "WORKFLOW_OPERATIONS",
     "WORKFLOW_RUN_OPERATION",
     "WORKFLOW_TOOL_RUNTIME",
