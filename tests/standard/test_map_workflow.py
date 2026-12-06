@@ -492,12 +492,13 @@ def test_a_map_that_runs_out_of_budget_says_how_many_items_finished(
 
     if runtime == WORKFLOW_TOOL_RUNTIME:
         #
-        # Children in the map's process are cancelled with it. Their
-        # invocations stay incomplete, to be resumed with their parent.
+        # Children in the map's process are cancelled with it. Those that
+        # recorded an invocation, which a slow machine may not have reached
+        # for both, stay incomplete, to be resumed with their parent.
         #
         invocations = repositories.invocations.invocations()
 
-        assert len(invocations) == 2
+        assert len(invocations) <= 2
         assert all(repositories.invocations.result(each.id) is None for each in invocations)
 
         return

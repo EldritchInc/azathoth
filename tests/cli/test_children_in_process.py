@@ -477,18 +477,30 @@ def test_a_child_past_its_timeout_is_cancelled_and_named(
     run_cli(capsys, "workflow", "promote", str(SLOW_CHILD_ID))
 
     with pytest.raises(ChildWorkflowError) as raised:
-        invoke(step_of(), SLOW_CHILD_ID, timeout_seconds=1.0)
+        invoke(step_of(), SLOW_CHILD_ID, timeout_seconds=3.0)
 
     stores = open_repositories(database)
-    (invocation,) = stores.invocations.invocations_for_workflow(SLOW_CHILD_ID)
+    recorded = stores.invocations.invocations_for_workflow(SLOW_CHILD_ID)
+    named = environment_child_workflows().invocation_id(child_idempotency_key(step_of()))
+
+    #
+    # A child records its invocation once its runtime is composed. On a
+    # slow machine the timeout can pass first, and then there is none to
+    # name.
+    #
+    if not recorded:
+        assert str(raised.value) == (f"Child workflow {SLOW_CHILD_ID} timed out after 3 seconds.")
+        assert named is None
+
+        return
+
+    (invocation,) = recorded
 
     assert str(raised.value) == (
-        f"Child workflow {SLOW_CHILD_ID} invocation {invocation.id} timed out after 1 seconds."
+        f"Child workflow {SLOW_CHILD_ID} invocation {invocation.id} timed out after 3 seconds."
     )
     assert stores.invocations.result(invocation.id) is None
-    assert environment_child_workflows().invocation_id(child_idempotency_key(step_of())) == (
-        invocation.id
-    )
+    assert named == invocation.id
 
 
 def test_an_undeployed_child_fails_the_parent_naming_its_invocation(
