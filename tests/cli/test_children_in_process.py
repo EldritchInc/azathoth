@@ -7,6 +7,7 @@ have invoked it in a process of its own.
 
 import asyncio
 import json
+import re
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
@@ -30,6 +31,7 @@ from azathoth.context import (
 )
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import LanguageModelRegistry, ModelCatalog
+from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
     LINEAGE_ENVIRONMENT_VARIABLE,
     PROCESS_TOOL_RUNTIME,
@@ -726,3 +728,123 @@ def test_a_map_over_a_hundred_items_starts_no_process(
 
     assert keys == {f"azathoth:{parent.id}:{MAP_STEP_ID}:1:{index}" for index in range(100)}
     assert len(stores.run_children.children_of(parent.id)) == 100
+
+
+# Tracing
+
+
+def test_a_child_in_process_is_traced_under_the_step_that_started_it(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pytest.importorskip("opentelemetry.sdk")
+
+    from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+    from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from azathoth.telemetry import use_telemetry
+    from azathoth.telemetry.sdk import sdk_telemetry
+
+    run_cli(capsys, "workflow", "promote", str(CHILD_ID))
+
+    exporter = InMemorySpanExporter()
+    telemetry = sdk_telemetry({}, processor=SimpleSpanProcessor(exporter))
+    previous = use_telemetry(telemetry)
+
+    try:
+        run = telemetry.start_span("azathoth.run")
+        step = telemetry.start_span("azathoth.step", parent=run)
+        token = telemetry.activate(step)
+
+        try:
+            invoke(step_of())
+        finally:
+            telemetry.deactivate(token)
+
+        step.end()
+        run.end()
+    finally:
+        use_telemetry(previous)
+        telemetry.shutdown()
+
+    spans = exporter.get_finished_spans()
+    (root,) = (span for span in spans if span.parent is None)
+    (parent_step,) = (
+        span
+        for span in spans
+        if span.name == "azathoth.step"
+        and span.parent is not None
+        and span.parent.span_id == root.context.span_id
+    )
+    (invocation,) = (span for span in spans if span.name == "azathoth.invocation")
+
+    assert root.name == "azathoth.run"
+    assert invocation.parent is not None
+    assert invocation.parent.span_id == parent_step.context.span_id
+    assert {span.context.trace_id for span in spans} == {root.context.trace_id}
+    assert any(span.name == "azathoth.run" and span is not root for span in spans), (
+        "the child's own run is traced too"
+    )
+
+
+# Documentation
+
+PROJECT_ROOT = Path(__file__).parents[2]
+
+ADR = PROJECT_ROOT / "docs" / "adrs" / "0159-run-child-workflows-in-their-parents-process.md"
+
+
+def refusal_of(
+    **fields: object,
+) -> str:
+    """Return the refusal of a tool implementation with these fields."""
+
+    try:
+        ToolImplementation.model_validate(
+            {"tool_id": RUN_CHILD_TOOL_ID, "tool_version": "1.0.0", **fields}
+        )
+    except ValueError as error:
+        message = str(error).splitlines()[1].strip()
+
+        return message.removeprefix("Value error, ").split(" [type=")[0]
+
+    raise AssertionError("The implementation was not refused.")
+
+
+def test_the_adr_and_the_changelog_quote_the_refusals_that_changed() -> None:
+    refusals = (
+        refusal_of(runtime="python", source="def run():\n    return {}\n", timeout_seconds=5.0),
+        refusal_of(runtime="python"),
+    )
+    adr = " ".join(ADR.read_text(encoding="utf-8").split())
+    changelog = " ".join((PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split())
+
+    assert refusals == (
+        "Only process, MCP and workflow tool implementations may declare a timeout.",
+        "Tool implementations other than MCP and workflow ones must declare a source.",
+    )
+
+    for refusal in refusals:
+        assert f'"{refusal}"' in adr, refusal
+        assert f'"{refusal}"' in changelog, refusal
+
+
+def test_the_standard_readme_lists_each_composition_tools_implementations() -> None:
+    readme = (PROJECT_ROOT / "src" / "azathoth" / "standard" / "README.md").read_text(
+        encoding="utf-8"
+    )
+
+    for document in standard_tool_documents():
+        if document.definition.name not in ("run_workflow", "loop_workflow", "map_workflow"):
+            continue
+
+        for implementation in document.implementations:
+            row = (
+                rf"^\| `{document.definition.name}` +\| `{implementation.runtime}` +"
+                rf"\| {re.escape(implementation.version)} +\|"
+            )
+
+            assert re.search(row, readme, re.MULTILINE), (
+                document.definition.name,
+                implementation.runtime,
+            )

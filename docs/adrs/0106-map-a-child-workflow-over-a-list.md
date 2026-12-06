@@ -1,6 +1,6 @@
 # ADR 0106: Map a Child Workflow Over a List
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0159
 - Date: 2026-11-02
 - Decided in: #124
 

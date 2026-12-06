@@ -261,11 +261,14 @@ document. See [Running in a Container](container.md#bedrock).
 
 ## Child Workflows
 
-A child workflow, run by the standard `run_workflow` or `loop_workflow`
-tool, uses its parent's Bedrock configuration. The tools grant the child
-`AZATHOTH_BEDROCK`, `AZATHOTH_BEDROCK_PRICING` and every `AWS_*` variable,
-which includes any AWS credentials in the environment. A tool of your own that
-runs `azathoth` grants them too.
+A child workflow, run by the standard `run_workflow`, `loop_workflow` or
+`map_workflow` tool, uses its parent's Bedrock configuration. A child run in
+its parent's process, as a step that names no runtime runs it, needs nothing
+more. For a child run in a process of its own, as a step that names the
+`process` runtime runs it, the tools grant the child `AZATHOTH_BEDROCK`,
+`AZATHOTH_BEDROCK_PRICING` and every `AWS_*` variable, which includes any
+AWS credentials in the environment. A tool of your own that runs `azathoth`
+grants them too.
 
 ## Troubleshooting
 
