@@ -27,6 +27,7 @@ from azathoth.tools.environment import (
     granted,
     process_tool_environment,
 )
+from tests.standard.harness import process_implementation
 
 PROJECT_ROOT = Path(__file__).parents[2]
 
@@ -443,7 +444,7 @@ def test_the_standard_tools_grant_what_their_child_process_needs(
         document for document in standard_tool_documents() if document.definition.name == name
     )
 
-    (implementation,) = document.implementations
+    implementation = process_implementation(document)
 
     assert implementation.environment == CHILD_GRANTS
     assert implementation.version == version
@@ -463,7 +464,7 @@ def test_the_standard_tools_see_the_database_providers_and_tracing_but_no_other_
         if document.definition.name not in COMPOSITION_TOOLS:
             continue
 
-        (implementation,) = document.implementations
+        implementation = process_implementation(document)
 
         environment = posix(implementation, environ)
 
@@ -487,7 +488,7 @@ def test_a_child_workflow_reaches_every_provider_its_parent_does(
     (document,) = (
         document for document in standard_tool_documents() if document.definition.name == name
     )
-    (implementation,) = document.implementations
+    implementation = process_implementation(document)
     needed = [
         variable for integration in provider_integrations() for variable in integration.variables
     ]

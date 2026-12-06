@@ -14,6 +14,7 @@ from azathoth.providers import (
     ModelModality,
 )
 from azathoth.standard import standard_tool_documents
+from tests.standard.harness import process_implementation
 
 PROJECT_ROOT = Path(__file__).parents[2]
 
@@ -118,7 +119,7 @@ def test_the_guide_names_the_grants_the_standard_tools_really_have() -> None:
         if document.definition.name not in COMPOSITION_TOOLS:
             continue
 
-        (implementation,) = document.implementations
+        implementation = process_implementation(document)
 
         for grant in BEDROCK_GRANTS:
             assert grant in implementation.environment, (document.definition.name, grant)

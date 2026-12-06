@@ -67,6 +67,15 @@
         "NANOGPT_API_KEY",
         "AZATHOTH_MODEL_PRICES"
       ]
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000016",
+      "tool_id": "c1000000-0000-4000-8000-000000000001",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "workflow",
+      "entrypoint": "run",
+      "timeout_seconds": 60.0
     }
   ],
   "test_cases": []

@@ -4,6 +4,7 @@ from collections.abc import Mapping
 
 from pydantic import JsonValue
 
+from azathoth.tools.children import WorkflowToolExecutor
 from azathoth.tools.exceptions import UnsupportedToolRuntimeError
 from azathoth.tools.execution import (
     PYTHON_TOOL_RUNTIME,
@@ -11,6 +12,7 @@ from azathoth.tools.execution import (
 )
 from azathoth.tools.implementation import (
     PROCESS_TOOL_RUNTIME,
+    WORKFLOW_TOOL_RUNTIME,
     ToolImplementation,
 )
 from azathoth.tools.mcp_binding import MCP_TOOL_RUNTIME
@@ -26,6 +28,7 @@ def default_tool_executors() -> dict[str, ToolExecutor]:
         MCP_TOOL_RUNTIME: McpToolExecutor(),
         PROCESS_TOOL_RUNTIME: ProcessToolExecutor(),
         PYTHON_TOOL_RUNTIME: PythonToolExecutor(),
+        WORKFLOW_TOOL_RUNTIME: WorkflowToolExecutor(),
     }
 
 

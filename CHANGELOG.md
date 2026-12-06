@@ -6,6 +6,39 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## Unreleased
+
+Azathoth 1.8 runs child workflows in their parent's process. A map of 100
+items started 100 processes, each loading Azathoth and asking every provider
+for its models; it now starts none, and asks each provider once.
+
+### Child Workflows
+
+- A fourth tool runtime, `workflow`, invokes child workflows in the
+  parent's process ([ADR 0159](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0159-run-child-workflows-in-their-parents-process.md)). A child is invoked as
+  `azathoth workflow invoke` would invoke it: it runs its promoted
+  production state, records its own invocation, run and lineage, runs under
+  its step attempt's key, and is refused beyond 8 levels. It reaches every
+  provider its parent does, with nothing to grant.
+- `run_workflow`, `loop_workflow` and `map_workflow` each gain a workflow
+  implementation beside their process one. They take the same inputs, give
+  the same outputs and report the same failures, word for word.
+- A step that names no runtime runs its children in process. The editor
+  writes steps that way, so steps written with 1.7's editor run their
+  children in process too, once `azathoth init` installs the new tools. A
+  step that names `process`, as every example does, keeps a process for
+  each child.
+- A map in process whose budget runs out cancels the children still
+  running, rather than leaving them to finish; they are resumed with their
+  parent.
+- Two refusals read differently: "Only process, MCP and workflow tool
+  implementations may declare a timeout." and "Tool implementations other
+  than MCP and workflow ones must declare a source." The supported runtimes
+  are `mcp, process, python, workflow`.
+- `loop_workflow` in process refuses a `child_timeout_seconds` that is not
+  a positive number, as `map_workflow` does. Its process implementation
+  failed on one as it started.
+
 ## 1.7.2
 
 Azathoth 1.7.2 says why a provider refused to list its models. A refused

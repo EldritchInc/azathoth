@@ -37,12 +37,42 @@ for document in standard_tool_documents():
 
 ## The Composition Tools
 
-`run_workflow`, `loop_workflow` and `map_workflow` run
-`azathoth workflow invoke` in a child process, so each grants itself the variables it needs (ADR 0099), the
-tracing configuration it needs to continue a trace (ADR 0100), and the
-Bedrock configuration and AWS credentials it needs to run Bedrock models
-(ADR 0103), and every other provider's variables and the prices document's,
-so a child reaches every provider its parent does:
+`run_workflow`, `loop_workflow` and `map_workflow` each have two
+implementations (ADR 0159):
+
+| Tool            | Runtime    | Implementation | Runs each child                       |
+| --------------- | ---------- | -------------- | ------------------------------------- |
+| `run_workflow`  | `process`  | 1.0.6          | in a process of its own               |
+| `run_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `run`     |
+| `loop_workflow` | `process`  | 1.1.6          | in a process of its own               |
+| `loop_workflow` | `workflow` | 1.0.0          | in its parent's process, as `loop`    |
+| `map_workflow`  | `process`  | 1.0.1          | in a process of its own               |
+| `map_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `map`     |
+
+A step chooses by the runtime its requirement names. One that names none,
+as the editor writes a new step, runs its children in its own process; one
+that names `process` gives each child a process of its own:
+
+```json
+"requirement": {
+  "name": "map_workflow",
+  "version": "1.0.0",
+  "runtime": "process"
+}
+```
+
+Both take the same inputs, give the same outputs and report the same
+failures, word for word. A failure in a process is quoted after
+`Tool implementation <ID> exited with status 1:`; one in process is not.
+
+A child in its parent's process reaches everything its parent does, so its
+implementation grants nothing. A child in a process of its own runs
+`azathoth workflow invoke`, so its implementation grants itself the
+variables it needs (ADR 0099), the tracing configuration it needs to
+continue a trace (ADR 0100), and the Bedrock configuration and AWS
+credentials it needs to run Bedrock models (ADR 0103), and every other
+provider's variables and the prices document's, so a child reaches every
+provider its parent does:
 
 ```json
 "environment": [
@@ -71,9 +101,9 @@ so a child reaches every provider its parent does:
 server's `api_key_variable` names, when that name starts with
 `AZATHOTH_LOCAL_`.
 
-No other variable outside the base environment reaches them. When their step
-is traced, the engine also gives them its `TRACEPARENT`, which they pass on
-to the child. It always gives them their step's `AZATHOTH_LINEAGE`, which
+No other variable outside the base environment reaches a child process.
+When their step is traced, the engine also gives them its `TRACEPARENT`,
+which they pass on to the child. It always gives them their step's `AZATHOTH_LINEAGE`, which
 they pass on too, so each child records the step and run that started it,
 and the engine refuses one nested more than 8 levels deep (ADR 0104). The
 tools count no depth of their own. They write their errors, including the
@@ -126,8 +156,10 @@ Item <INDEX> of <COUNT>: child workflow <WORKFLOW_ID> invocation <INVOCATION_ID>
 Item <INDEX> of <COUNT>: child workflow <WORKFLOW_ID> timed out after <SECONDS> seconds. (<FAILED> of <COUNT> items failed).
 ```
 
-A map that runs out of its budget stops waiting, and leaves the children
-still running to finish on their own runs, under their keys:
+A map that runs out of its budget stops waiting. In processes, it leaves
+the children still running to finish on their own runs, under their keys;
+in process, it cancels them, and their invocations stay incomplete until
+their parent is resumed (ADR 0159):
 
 ```text
 Map over child workflow <WORKFLOW_ID> ran out of time after <FINISHED> of <COUNT> items finished.

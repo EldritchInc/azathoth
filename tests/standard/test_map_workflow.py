@@ -4,8 +4,16 @@ Each test deploys a small child workflow whose one step runs a probe tool.
 The probe echoes its item, can sleep, fail, or record when it ran, so the
 tests see order, concurrency and failures as real child processes produce
 them.
+
+Every case runs twice: with the map's process implementation, which runs
+each child in a process of its own, and with its workflow implementation,
+which runs each child in the map's process (ADR 0159). Both give the same
+results and report the same failures, word for word. They differ only when
+the budget runs out: a process leaves its children to finish, and the map
+in process cancels its own.
 """
 
+import asyncio
 import json
 import re
 import time
@@ -17,9 +25,74 @@ from pydantic import JsonValue
 
 from azathoth.cli import main
 from azathoth.persistence.repositories import open_repositories
-from azathoth.tools import LINEAGE_ENVIRONMENT_VARIABLE
+from azathoth.tools import (
+    LINEAGE_ENVIRONMENT_VARIABLE,
+    PROCESS_TOOL_RUNTIME,
+    WORKFLOW_TOOL_RUNTIME,
+    ToolExecutionError,
+    ToolImplementation,
+    WorkflowToolExecutor,
+)
 from tests.examples.test_word_count_benchmark_examples import configure_walkthrough, run_cli
 from tests.standard.harness import run_standard_tool, standard_document, standard_tool_failure
+
+
+@pytest.fixture(params=[PROCESS_TOOL_RUNTIME, WORKFLOW_TOOL_RUNTIME])
+def runtime(
+    request: pytest.FixtureRequest,
+) -> str:
+    """Return the runtime the map runs on: children in processes of their own, or not."""
+
+    chosen: str = request.param
+
+    return chosen
+
+
+def in_process_map() -> ToolImplementation:
+    """Return the map's workflow implementation, which runs its children in process."""
+
+    (implementation,) = (
+        implementation
+        for implementation in standard_document("map_workflow").implementations
+        if implementation.runtime == WORKFLOW_TOOL_RUNTIME
+    )
+
+    return implementation
+
+
+def run_map(
+    runtime: str,
+    inputs: dict[str, JsonValue],
+) -> dict[str, JsonValue]:
+    """Run the map on a runtime, outside any step, and return its output."""
+
+    if runtime == PROCESS_TOOL_RUNTIME:
+        return run_standard_tool("map_workflow", inputs)
+
+    return asyncio.run(WorkflowToolExecutor().execute(in_process_map(), inputs))
+
+
+def map_failure(
+    runtime: str,
+    inputs: dict[str, JsonValue],
+) -> str:
+    """Run a map that must fail on a runtime, and return its own message.
+
+    A process must exit with status 1.
+    """
+
+    if runtime == PROCESS_TOOL_RUNTIME:
+        status, message = standard_tool_failure("map_workflow", inputs)
+
+        assert status == 1
+
+        return message
+
+    with pytest.raises(ToolExecutionError) as raised:
+        run_map(runtime, inputs)
+
+    return str(raised.value)
+
 
 PROBE_TOOL_ID = "c1a00000-0000-4000-8000-000000000001"
 
@@ -157,6 +230,7 @@ def child_workflow() -> dict[str, object]:
 
 def parent_workflow(
     settings: dict[str, JsonValue],
+    runtime: str = PROCESS_TOOL_RUNTIME,
 ) -> dict[str, object]:
     """Return a parent that maps the child over the list it is given."""
 
@@ -170,7 +244,7 @@ def parent_workflow(
         "steps": [
             step_document(
                 MAP_STEP_ID,
-                {"name": "map_workflow", "version": "1.0.0", "runtime": "process"},
+                {"name": "map_workflow", "version": "1.0.0", "runtime": runtime},
                 [
                     {"name": "settings", "source": {"value": settings}},
                     {"name": "items", "source": WORKFLOW_INPUT},
@@ -236,12 +310,13 @@ def settings(
 
 
 def map_items(
+    runtime: str,
     items: list[JsonValue],
     **overrides: JsonValue,
 ) -> dict[str, JsonValue]:
-    """Run the map tool over the items, outside any step, and return its output."""
+    """Run the map tool over the items on a runtime, outside any step, and return its output."""
 
-    return run_standard_tool("map_workflow", {"settings": settings(**overrides), "items": items})
+    return run_map(runtime, {"settings": settings(**overrides), "items": items})
 
 
 def echoed(
@@ -265,13 +340,15 @@ def invocation_count(
 
 def test_results_come_back_in_item_order_whatever_order_children_finish_in(
     database: Path,
+    runtime: str,
 ) -> None:
     output = map_items(
+        runtime,
         [
             {"value": "slowest", "sleep": 0.8},
             {"value": "fastest"},
             {"value": "middle", "sleep": 0.4},
-        ]
+        ],
     )
 
     assert output == {"results": echoed("slowest", "fastest", "middle"), "count": 3}
@@ -279,8 +356,9 @@ def test_results_come_back_in_item_order_whatever_order_children_finish_in(
 
 def test_each_child_receives_its_item_and_its_index(
     database: Path,
+    runtime: str,
 ) -> None:
-    map_items([{"value": "a"}, {"value": "b"}])
+    map_items(runtime, [{"value": "a"}, {"value": "b"}])
 
     inputs = sorted(
         (
@@ -298,8 +376,9 @@ def test_each_child_receives_its_item_and_its_index(
 
 def test_an_empty_list_invokes_nothing(
     database: Path,
+    runtime: str,
 ) -> None:
-    assert map_items([]) == {"results": [], "count": 0}
+    assert map_items(runtime, []) == {"results": [], "count": 0}
     assert invocation_count(database) == 0
 
 
@@ -325,6 +404,7 @@ def test_no_more_than_max_concurrency_children_run_at_once(
     database: Path,
     tmp_path: Path,
     concurrency: int,
+    runtime: str,
 ) -> None:
     probe = tmp_path / f"probe-{concurrency}"
     probe.mkdir()
@@ -336,6 +416,7 @@ def test_no_more_than_max_concurrency_children_run_at_once(
     # and one that ran more would overlap more.
     #
     output = map_items(
+        runtime,
         [
             {"value": index, "sleep": 0.2, "probe": str(probe), "barrier": concurrency}
             for index in range(6)
@@ -349,8 +430,9 @@ def test_no_more_than_max_concurrency_children_run_at_once(
 
 def test_eight_children_write_to_one_sqlite_file_at_once(
     database: Path,
+    runtime: str,
 ) -> None:
-    output = map_items([{"value": index} for index in range(8)], max_concurrency=8)
+    output = map_items(runtime, [{"value": index} for index in range(8)], max_concurrency=8)
 
     assert output == {"results": echoed(*range(8)), "count": 8}
     assert invocation_count(database) == 8
@@ -361,14 +443,12 @@ def test_eight_children_write_to_one_sqlite_file_at_once(
 
 def test_every_item_runs_and_the_first_failure_is_named_with_how_many_failed(
     database: Path,
+    runtime: str,
 ) -> None:
     items: list[JsonValue] = [{"value": index, "fail": index in (1, 3)} for index in range(5)]
 
-    status, message = standard_tool_failure(
-        "map_workflow", {"settings": settings(), "items": items}
-    )
+    message = map_failure(runtime, {"settings": settings(), "items": items})
 
-    assert status == 1
     assert re.fullmatch(
         rf"Item 1 of 5: child workflow {CHILD_WORKFLOW_ID} invocation [0-9a-f-]{{36}} failed: "
         r"Production workflow execution failed\. \(2 of 5 items failed\)\.",
@@ -379,39 +459,53 @@ def test_every_item_runs_and_the_first_failure_is_named_with_how_many_failed(
 
 def test_a_child_that_outlasts_its_timeout_fails_its_item(
     database: Path,
+    runtime: str,
 ) -> None:
-    status, message = standard_tool_failure(
-        "map_workflow",
+    message = map_failure(
+        runtime,
         {"settings": settings(child_timeout_seconds=1), "items": [{"value": 0, "sleep": 5}]},
     )
 
-    assert (status, message) == (
-        1,
+    assert message == (
         f"Item 0 of 1: child workflow {CHILD_WORKFLOW_ID} timed out after 1 seconds. "
-        "(1 of 1 items failed).",
+        "(1 of 1 items failed)."
     )
 
 
-def test_a_map_that_runs_out_of_budget_leaves_its_children_to_finish(
+def test_a_map_that_runs_out_of_budget_says_how_many_items_finished(
     database: Path,
+    runtime: str,
 ) -> None:
-    status, message = standard_tool_failure(
-        "map_workflow",
+    message = map_failure(
+        runtime,
         {
             "settings": settings(budget_seconds=1),
             "items": [{"value": 0, "sleep": 3}, {"value": 1, "sleep": 3}],
         },
     )
 
-    assert (status, message) == (
-        1,
-        f"Map over child workflow {CHILD_WORKFLOW_ID} ran out of time after 0 of 2 items finished.",
+    assert message == (
+        f"Map over child workflow {CHILD_WORKFLOW_ID} ran out of time after 0 of 2 items finished."
     )
 
-    #
-    # Both children were already running, and finish under their own runs.
-    #
     repositories = open_repositories(database)
+
+    if runtime == WORKFLOW_TOOL_RUNTIME:
+        #
+        # Children in the map's process are cancelled with it. Those that
+        # recorded an invocation, which a slow machine may not have reached
+        # for both, stay incomplete, to be resumed with their parent.
+        #
+        invocations = repositories.invocations.invocations()
+
+        assert len(invocations) <= 2
+        assert all(repositories.invocations.result(each.id) is None for each in invocations)
+
+        return
+
+    #
+    # Both child processes were already running, and finish under their own runs.
+    #
     deadline = time.monotonic() + 30
 
     while True:
@@ -493,12 +587,9 @@ def test_settings_that_cannot_be_used_are_refused_before_any_child_runs(
     overrides: dict[str, JsonValue],
     items: list[JsonValue],
     message: str,
+    runtime: str,
 ) -> None:
-    status, detail = standard_tool_failure(
-        "map_workflow", {"settings": settings(**overrides), "items": items}
-    )
-
-    assert (status, detail) == (1, message)
+    assert map_failure(runtime, {"settings": settings(**overrides), "items": items}) == message
     assert invocation_count(database) == 0
 
 
@@ -509,8 +600,11 @@ def test_a_mapping_step_invokes_each_item_under_its_own_key(
     database: Path,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    import_document(capsys, tmp_path, "workflow", parent_workflow(settings(max_concurrency=2)))
+    import_document(
+        capsys, tmp_path, "workflow", parent_workflow(settings(max_concurrency=2), runtime)
+    )
 
     status = main(
         (
@@ -542,8 +636,9 @@ def test_a_mapping_step_invokes_each_item_under_its_own_key(
 
 def test_outside_a_step_the_children_have_no_key(
     database: Path,
+    runtime: str,
 ) -> None:
-    map_items([{"value": "a"}])
+    map_items(runtime, [{"value": "a"}])
 
     (invocation,) = open_repositories(database).invocations.invocations()
 

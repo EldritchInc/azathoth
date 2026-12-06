@@ -153,7 +153,7 @@ def test_a_tool_azathoth_cannot_run_is_refused_before_anything_is_saved(
 
     assert str(raised.value) == (
         "Tool implementation 22222222-2222-2222-2222-222222222222 uses unsupported runtime "
-        "'ruby'; supported runtimes: mcp, process, python."
+        "'ruby'; supported runtimes: mcp, process, python, workflow."
     )
     assert open_repositories(location).tools.definitions() == ()
 

@@ -865,15 +865,18 @@ Larger behavior is built by composing workflows, not by adding control flow:
 - **maps**: the `map_workflow` tool invokes a child once per item of a list,
   several at a time, and returns the results in the list's order (ADR 0106).
 
-Every child invocation is a production invocation with its own run, so each
-piece can be inspected, benchmarked, optimized and promoted on its own. Each
+Each tool runs its children in the parent's process, unless the step names
+the `process` runtime, which gives each child a process of its own
+(ADR 0159). Every child invocation is a production invocation with its own
+run, so each piece can be inspected, benchmarked, optimized and promoted on
+its own. Each
 child also records its lineage in its initial context: its depth, the step
 and run that started it, and the root of its tree (ADR 0104). Loops are
 bounded by an iteration limit and a time budget, maps by an item limit, a
 concurrency limit and a time budget, and every child by the engine's 8-level
 depth limit.
-The budget is a loop setting, bounded by the loop tool's own timeout, which
-Azathoth tells every process tool (ADR 0093).
+The budget is a loop or map setting, bounded by the tool's own timeout
+(ADR 0093).
 
 There is no loop construct in the engine. Keeping the graph acyclic keeps
 run records, conditions, benchmarks and optimization simple, and repetition

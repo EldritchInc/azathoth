@@ -630,12 +630,13 @@ capability itself.
 `ToolImplementation.runtime` names the execution runtime required by the
 implementation.
 
-Azathoth supports three runtimes:
+Azathoth supports four runtimes:
 
 ```text
 mcp        a tool an MCP server serves, called by McpToolExecutor
 process    source executed as a script by ProcessToolExecutor
 python     trusted source executed in process by PythonToolExecutor
+workflow   a child workflow invoked in process by WorkflowToolExecutor
 ```
 
 `supported_tool_runtimes()` returns them. Runtimes are checked before anything
@@ -647,7 +648,7 @@ runs:
 - execution raises `UnsupportedToolRuntimeError`
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, workflow.
 ```
 
 Stored records are never rejected on decode, so the check lives at import and
@@ -670,6 +671,44 @@ ToolDefinition
 
 subject to available executors.
 
+When a step's requirement names no runtime, an implementation on the
+`workflow` runtime is chosen before the others; otherwise they are taken in
+the order the catalog holds them. A requirement that names a runtime is met
+only by implementations on it.
+
+## The Workflow Runtime
+
+A `workflow` implementation invokes child workflows in the process running
+its step (ADR 0159). It runs no source: its entrypoint names one of the
+engine's operations.
+
+```text
+run    invoke one child and return its result
+loop   invoke a child until it is done, carrying its state
+map    invoke a child once per item of a list, several at a time
+```
+
+It may declare a timeout, and declares no command, environment grants or
+content inputs:
+
+```json
+{
+  "id": "c1000000-0000-4000-8000-000000000016",
+  "tool_id": "c1000000-0000-4000-8000-000000000001",
+  "tool_version": "1.0.0",
+  "version": "1.0.0",
+  "runtime": "workflow",
+  "entrypoint": "run",
+  "timeout_seconds": 60.0
+}
+```
+
+Each child is invoked as `azathoth workflow invoke --idempotency-key` would
+invoke it, against the database and providers Azathoth's environment
+configures, under its step attempt's key and lineage. An application that
+invokes children some other way makes its own `ChildWorkflows` current for
+the work inside `providing_child_workflows(...)`.
+
 # Entrypoint
 
 `ToolImplementation.entrypoint` identifies the callable entrypoint inside the
@@ -685,12 +724,14 @@ The executor owns interpreting that entrypoint according to the implementation
 runtime.
 
 An MCP implementation declares no entrypoint, and is serialized without one.
+A workflow implementation's entrypoint names the engine's operation it runs:
+`run`, `loop` or `map`.
 
 # Source
 
 `ToolImplementation.source` stores the implementation source as durable data.
-Every implementation but an MCP one declares a source; an MCP one declares
-its binding instead.
+Every implementation but an MCP or a workflow one declares a source; an MCP
+one declares its binding instead, and a workflow one the operation it runs.
 
 This is a major architectural distinction:
 

@@ -20,6 +20,7 @@ from azathoth.telemetry import use_telemetry  # noqa: E402
 from azathoth.telemetry.otel import OpenTelemetryTelemetry  # noqa: E402
 from azathoth.telemetry.sdk import sdk_telemetry, span_exporter  # noqa: E402
 from azathoth.tools.environment import process_tool_environment  # noqa: E402
+from tests.standard.harness import process_implementation  # noqa: E402
 
 PARENT_ENVIRONMENT = {
     "PATH": "/usr/bin:/bin",
@@ -60,7 +61,7 @@ def test_a_child_started_by_a_standard_tool_continues_the_trace_under_its_step(
     (document,) = (
         document for document in standard_tool_documents() if document.definition.name == name
     )
-    (implementation,) = document.implementations
+    implementation = process_implementation(document)
 
     parent, parent_exporter = exported({})
     previous = use_telemetry(parent)

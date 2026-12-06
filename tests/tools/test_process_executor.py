@@ -319,6 +319,7 @@ def test_process_is_a_supported_tool_runtime() -> None:
         "mcp",
         "process",
         "python",
+        "workflow",
     )
 
 

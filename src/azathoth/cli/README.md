@@ -4388,7 +4388,7 @@ Commands that act on one exact definition version take:
 cannot execute, before anything is saved:
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, workflow.
 ```
 
 `tool implementation-show` renders a process implementation's command,

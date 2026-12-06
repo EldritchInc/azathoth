@@ -1,11 +1,22 @@
-"""Tests that ADR 0106 states the map tool as the standard library ships it."""
+"""Tests that ADR 0106 states the map tool as the standard library ships it.
+
+The map's process implementation is the one ADR 0106 describes. Its workflow
+implementation, which runs the children in process (ADR 0159), keeps the
+same defaults.
+"""
 
 from pathlib import Path
 
 import pytest
 
 from azathoth.standard import standard_tool_documents
-from azathoth.tools import ToolDocument
+from azathoth.tools import (
+    DEFAULT_BUDGET_SECONDS,
+    DEFAULT_CHILD_TIMEOUT_SECONDS,
+    MAP_DEFAULT_CONCURRENCY,
+    ToolDocument,
+)
+from tests.standard.harness import process_implementation
 
 PROJECT_ROOT = Path(__file__).parents[2]
 
@@ -42,7 +53,7 @@ def settings_table() -> dict[str, str]:
 
 def test_the_adr_names_the_shipped_tool_and_implementation() -> None:
     document = map_document()
-    (implementation,) = document.implementations
+    implementation = process_implementation(document)
     text = ADR.read_text(encoding="utf-8")
 
     assert f"`map_workflow@{document.definition.version}`" in text
@@ -77,10 +88,25 @@ def test_the_adr_states_the_shipped_defaults(
     setting: str,
     constant: str,
 ) -> None:
-    (implementation,) = map_document().implementations
+    implementation = process_implementation(map_document())
 
     assert implementation.source is not None
     assert f"\n{constant} = {settings_table()[setting]}\n" in implementation.source
+
+
+@pytest.mark.parametrize(
+    ("setting", "default"),
+    [
+        ("max_concurrency", MAP_DEFAULT_CONCURRENCY),
+        ("child_timeout_seconds", DEFAULT_CHILD_TIMEOUT_SECONDS),
+        ("budget_seconds", DEFAULT_BUDGET_SECONDS),
+    ],
+)
+def test_a_map_in_process_keeps_the_defaults_the_adr_states(
+    setting: str,
+    default: float,
+) -> None:
+    assert float(settings_table()[setting]) == default
 
 
 def test_the_adr_quotes_the_failure_the_standard_readme_documents() -> None:
