@@ -56,6 +56,17 @@ CHAT = [
 """Models that chat, some sharing a family with a model served only by Responses."""
 
 
+LIVE = ["gpt-live-1", "gpt-live-1.1"]
+"""OpenAI's live models, which chat completions, Responses, realtime and completions all refuse."""
+
+
+@pytest.mark.parametrize("name", LIVE)
+def test_a_live_model_is_not_one_that_chats(
+    name: str,
+) -> None:
+    assert not openai_chats(name)
+
+
 @pytest.mark.parametrize("name", RESPONSES_ONLY)
 def test_a_model_served_only_by_responses_is_not_one_that_chats(
     name: str,
@@ -78,7 +89,7 @@ def test_discovery_leaves_them_out() -> None:
                 "object": "list",
                 "data": [
                     {"id": name, "object": "model", "created": 1, "owned_by": "openai"}
-                    for name in (*RESPONSES_ONLY, *CHAT)
+                    for name in (*RESPONSES_ONLY, *LIVE, *CHAT)
                 ],
             },
         )
@@ -102,6 +113,7 @@ def test_the_guide_and_readme_say_which_models_are_left_out() -> None:
     )
 
     assert "only through its Responses API" in guide
+    assert "`gpt-live-1`" in guide
     assert "failed with status 404" in guide
     assert "`RESPONSES_ONLY_WORDS`" in readme
     assert "`RESPONSES_ONLY_MARKERS`" in readme

@@ -32,6 +32,7 @@ from azathoth.providers.openrouter_models import (
 from azathoth.providers.provider_models import (
     ProviderModel,
 )
+from azathoth.providers.refusals import discovery_failure
 
 OPENROUTER_PROVIDER = "openrouter"
 
@@ -280,7 +281,7 @@ class OpenRouterModelDirectory:
             response.raise_for_status()
 
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("OpenRouter model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("OpenRouter", exc)) from exc
 
         return response
 

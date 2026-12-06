@@ -46,7 +46,7 @@ from azathoth.providers.models import (
 )
 from azathoth.providers.pricing import estimated_cost
 from azathoth.providers.provider_models import ProviderModel
-from azathoth.providers.refusals import refusal_message
+from azathoth.providers.refusals import discovery_failure, refusal_message
 from azathoth.providers.registry import LanguageModelRegistry
 
 ANTHROPIC_PROVIDER: Final = "anthropic"
@@ -620,7 +620,7 @@ async def _page(
         response = await client.get("models", params=params)
         response.raise_for_status()
     except httpx.HTTPError as exc:
-        raise ModelDiscoveryError("Anthropic model discovery request failed.") from exc
+        raise ModelDiscoveryError(discovery_failure("Anthropic", exc)) from exc
 
     try:
         return _Page.model_validate(response.json())

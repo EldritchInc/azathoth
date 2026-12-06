@@ -550,8 +550,8 @@ git push origin v<version>
 For example:
 
 ```bash
-git tag -a v1.7.1 -m "Azathoth 1.7.1"
-git push origin v1.7.1
+git tag -a v1.7.2 -m "Azathoth 1.7.2"
+git push origin v1.7.2
 ```
 
 The workflow then builds, validates and publishes to PyPI, and then

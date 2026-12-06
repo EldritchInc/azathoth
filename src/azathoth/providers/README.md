@@ -540,6 +540,10 @@ names its status, and `refusal_message` adds what the provider said: its
 message on one line, cut to `MESSAGE_LIMIT` characters, or `WITHHELD` in its
 place when it repeats `QUOTED_WINDOW` or more characters of what was sent, so
 a prompt never reaches an error, a run's evidence or a log through it.
+A refused listing of a provider's models raises `ModelDiscoveryError` with
+`discovery_failure`: its status and what the provider said, or, when the
+provider was never reached, the kind of failure. A message that repeats the
+listing request's address or headers, its key among them, is withheld.
 
 The execution abstraction therefore avoids silently ignoring unsupported
 request semantics.
@@ -934,7 +938,7 @@ rate, and is given 600 seconds a call and 30 to list.
 nothing else. `openai_chats` keeps the families that chat, leaving out
 those whose names start with one of `NOT_CHAT_PREFIXES` (embedding, speech,
 transcription, images, moderation and the legacy completion models) or hold
-one of `NOT_CHAT_MARKERS` (realtime, transcription, audio and speech). It
+one of `NOT_CHAT_MARKERS` (realtime, transcription, audio, speech and live). It
 also leaves out the families OpenAI serves only through its Responses API,
 which answers a chat completion naming one with a 404: those whose names hold
 a word of `RESPONSES_ONLY_WORDS`, such as `gpt-5-pro` and `gpt-5.3-codex`, or

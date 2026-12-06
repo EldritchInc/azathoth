@@ -28,6 +28,7 @@ from azathoth.providers.openai_compatible import (
 )
 from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 OPENAI_PROVIDER: Final = "openai"
@@ -58,8 +59,12 @@ NOT_CHAT_PREFIXES: Final = (
 )
 """The beginnings of the names of OpenAI's families that do not chat."""
 
-NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts")
-"""Parts of the names of OpenAI's models that do not chat in text."""
+NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts", "-live")
+"""Parts of the names of OpenAI's models that do not chat in text.
+
+`-live` names OpenAI's live models, `gpt-live-1` and its successors, which
+chat completions, the Responses API, realtime and completions all refuse.
+"""
 
 RESPONSES_ONLY_WORDS: Final = frozenset(
     {"pro", "codex", "cyber", "daybreak", "rosalind", "healthcare", "law"}
@@ -174,7 +179,7 @@ class OpenAIModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("OpenAI model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("OpenAI", exc)) from exc
 
         try:
             listing = _Listing.model_validate(response.json())

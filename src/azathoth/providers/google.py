@@ -31,6 +31,7 @@ from azathoth.providers.openai_compatible import (
 )
 from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 GOOGLE_PROVIDER: Final = "google"
@@ -261,7 +262,7 @@ async def _page(
         response = await client.get("models", params=params)
         response.raise_for_status()
     except httpx.HTTPError as exc:
-        raise ModelDiscoveryError("Google model discovery request failed.") from exc
+        raise ModelDiscoveryError(discovery_failure("Google", exc)) from exc
 
     try:
         return _Page.model_validate(response.json())

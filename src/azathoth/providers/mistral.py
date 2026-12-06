@@ -26,6 +26,7 @@ from azathoth.providers.openai_compatible import (
 )
 from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 MISTRAL_PROVIDER: Final = "mistral"
@@ -115,7 +116,7 @@ class MistralModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("Mistral model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("Mistral", exc)) from exc
 
         try:
             listing = _Listing.model_validate(response.json())

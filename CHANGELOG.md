@@ -6,6 +6,51 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## 1.7.2
+
+Azathoth 1.7.2 says why a provider refused to list its models. A refused
+listing was reported only as "model discovery request failed", so a revoked
+key, a rate limit and an outage read alike. It also stops listing OpenAI's
+live models, which no endpoint Azathoth uses will run. It changes no step's behavior,
+and the AWS stack runs nothing differently except the text of these errors,
+so it was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Refused Listings
+
+- Listing the models of the AI Gateway, Anthropic, Google, Mistral,
+  NanoGPT, OpenAI, xAI or OpenRouter names, when the provider refuses, its
+  status and what the provider said, such as "OpenAI model discovery request
+  failed with status 401. The provider said: "Incorrect API key provided."".
+  A listing that never reached its provider names how it failed, such as
+  `ConnectError`. A message that repeats the request's address or headers,
+  its key among them, is withheld, as 1.7.1 withholds one that quotes a
+  prompt. Bedrock's errors already named botocore's reason.
+
+### OpenAI
+
+- OpenAI's live models, `gpt-live-1` and `gpt-live-1.1`, are not listed.
+  Chat completions, the Responses API, realtime and completions all refuse
+  them, so 1.7.1 listed models that could never run.
+
+### Upgrading From 1.7.1
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10.
+
 ## 1.7.1
 
 Azathoth 1.7.1 fixes what the first users of 1.7.0 found: a model observed

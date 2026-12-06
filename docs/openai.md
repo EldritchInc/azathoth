@@ -74,7 +74,8 @@ azathoth model authorize openai/<model>
 ```
 
 Every model of a family that chats in text is listed. Models that embed,
-speak, transcribe, draw, moderate or stream audio are not, and neither are
+speak, transcribe, draw, moderate or stream audio are not, nor are the live
+models such as `gpt-live-1`, and neither are
 those OpenAI serves only through its Responses API: the `-pro` and `codex`
 models, deep research, computer use and OpenAI's specialized models such as
 `gpt-6-astra-healthcare`. Azathoth reaches OpenAI through chat completions,

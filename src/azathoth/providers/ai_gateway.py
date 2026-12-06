@@ -36,6 +36,7 @@ from azathoth.providers.openai_compatible import (
 )
 from azathoth.providers.openai_compatible_embeddings import OpenAICompatibleEmbeddingModel
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 AI_GATEWAY_PROVIDER: Final = "ai-gateway"
@@ -197,7 +198,7 @@ class AIGatewayModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("AI Gateway model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("AI Gateway", exc)) from exc
 
         try:
             return _Catalog.model_validate(response.json()).data
