@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.2": range(159, 159),
     "1.7.1": range(158, 159),
     "1.7.0": range(143, 158),
     "1.6.0": range(134, 143),
@@ -37,10 +38,14 @@ RELEASE_DECISIONS = {
 """The decision records each release since 1.0 made, newest first.
 
 A release adds its own line here when its `Unreleased` entry is renamed; any
-record after the newest belongs to `Unreleased`.
+record after the newest belongs to `Unreleased`. A release that made no
+decision, as a patch may not, has an empty range.
 """
 
-NEXT_ADR = max(RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))]) + 1
+NEXT_ADR = RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))].stop
+
+RELEASE_1_7_2 = "1.7.2"
+"""The entry that records 1.7.2."""
 
 RELEASE_1_7_1 = "1.7.1"
 """The entry that records 1.7.1."""
@@ -140,6 +145,7 @@ def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
     assert releases == [
+        "1.7.2",
         "1.7.1",
         "1.7.0",
         "1.6.0",
@@ -227,9 +233,36 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.7.0") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.7.1") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
         )
+
+
+def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_7_1)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.7.0") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
+        )
+
+
+def test_a_release_may_make_no_decision() -> None:
+    assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
+    assert NEXT_ADR == 159
+    assert cited_numbers(RELEASE_1_7_2) == set()
+
+
+def test_1_7_2_says_what_it_fixes_and_that_it_changes_nothing_else() -> None:
+    release = " ".join(entry(RELEASE_1_7_2).split())
+
+    assert "Azathoth 1.7.2 says why a provider refused to list its models" in release
+    assert "with status 401" in release
+    assert "is withheld" in release
+    assert "The database schema is unchanged, at version 10" in release
+    assert "changes no step's behavior" in release
+    assert "so it was not deployed" in release
+    assert f"]({REPOSITORY}/docs/release-validation.md#9-the-aws-deployment)" in release
 
 
 def test_1_7s_upgrade_from_1_6_still_shows_its_commands() -> None:
