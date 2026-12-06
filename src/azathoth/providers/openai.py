@@ -28,6 +28,7 @@ from azathoth.providers.openai_compatible import (
 )
 from azathoth.providers.openai_compatible_embeddings import catalog_embedding_models
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 OPENAI_PROVIDER: Final = "openai"
@@ -174,7 +175,7 @@ class OpenAIModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("OpenAI model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("OpenAI", exc)) from exc
 
         try:
             listing = _Listing.model_validate(response.json())

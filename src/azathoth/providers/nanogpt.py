@@ -26,6 +26,7 @@ from azathoth.providers.openai_compatible import (
     OpenAICompatibleLanguageModel,
 )
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 NANOGPT_PROVIDER: Final = "nanogpt"
@@ -146,7 +147,7 @@ class NanoGPTModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("NanoGPT model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("NanoGPT", exc)) from exc
 
         try:
             listing = _Listing.model_validate(response.json())

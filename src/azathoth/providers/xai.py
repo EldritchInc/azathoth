@@ -24,6 +24,7 @@ from azathoth.providers.openai_compatible import (
     OpenAICompatibleLanguageModel,
 )
 from azathoth.providers.provider_models import ProviderModel
+from azathoth.providers.refusals import discovery_failure
 from azathoth.providers.registry import LanguageModelRegistry
 
 XAI_PROVIDER: Final = "xai"
@@ -171,7 +172,7 @@ class XAIModelDirectory:
 
             response.raise_for_status()
         except httpx.HTTPError as exc:
-            raise ModelDiscoveryError("xAI model discovery request failed.") from exc
+            raise ModelDiscoveryError(discovery_failure("xAI", exc)) from exc
 
         try:
             listing = _Listing.model_validate(response.json())

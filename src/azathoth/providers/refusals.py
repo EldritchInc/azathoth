@@ -1,6 +1,7 @@
 """What a provider said when it refused a model request.
 
-A refused request says its status, and the provider's own message beside it,
+A refused request, or a refused listing of a provider's models, says its
+status, and the provider's own message beside it,
 so a person learns why: OpenAI, for one, answers a chat completion that names
 a model it serves only through its Responses API with a 404 that says so. The
 message is put on one line and cut short. A message that quotes what was sent
@@ -47,6 +48,30 @@ def refusal_message(
         message = message[: MESSAGE_LIMIT - 1].rstrip() + "…"
 
     return f' The provider said: "{message}"'
+
+
+def discovery_failure(
+    provider: str,
+    exc: httpx.HTTPError,
+) -> str:
+    """Return why listing a provider's models failed, for its `ModelDiscoveryError`.
+
+    A refused listing names its status and what the provider said; one that
+    never reached the provider names how it failed, by the error's type, which
+    holds nothing the request carried. A message that repeats the request's
+    address or any of its headers, its key among them, is withheld.
+    """
+
+    if isinstance(exc, httpx.HTTPStatusError):
+        request = exc.request
+        sent = [str(request.url), *request.headers.values()]
+
+        return (
+            f"{provider} model discovery request failed with status "
+            f"{exc.response.status_code}.{refusal_message(exc.response, sent=sent)}"
+        )
+
+    return f"{provider} model discovery request failed: {type(exc).__name__}."
 
 
 def _message(
@@ -121,5 +146,6 @@ __all__ = [
     "MESSAGE_LIMIT",
     "QUOTED_WINDOW",
     "WITHHELD",
+    "discovery_failure",
     "refusal_message",
 ]

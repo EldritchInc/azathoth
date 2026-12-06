@@ -540,6 +540,10 @@ names its status, and `refusal_message` adds what the provider said: its
 message on one line, cut to `MESSAGE_LIMIT` characters, or `WITHHELD` in its
 place when it repeats `QUOTED_WINDOW` or more characters of what was sent, so
 a prompt never reaches an error, a run's evidence or a log through it.
+A refused listing of a provider's models raises `ModelDiscoveryError` with
+`discovery_failure`: its status and what the provider said, or, when the
+provider was never reached, the kind of failure. A message that repeats the
+listing request's address or headers, its key among them, is withheld.
 
 The execution abstraction therefore avoids silently ignoring unsupported
 request semantics.
