@@ -10,7 +10,8 @@ release dates are on the
 
 Azathoth 1.7.2 says why a provider refused to list its models. A refused
 listing was reported only as "model discovery request failed", so a revoked
-key, a rate limit and an outage read alike. It changes no step's behavior,
+key, a rate limit and an outage read alike. It also stops listing OpenAI's
+live models, which no endpoint Azathoth uses will run. It changes no step's behavior,
 and the AWS stack runs nothing differently except the text of these errors,
 so it was not deployed to an AWS sandbox
 ([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
@@ -25,6 +26,12 @@ so it was not deployed to an AWS sandbox
   `ConnectError`. A message that repeats the request's address or headers,
   its key among them, is withheld, as 1.7.1 withholds one that quotes a
   prompt. Bedrock's errors already named botocore's reason.
+
+### OpenAI
+
+- OpenAI's live models, `gpt-live-1` and `gpt-live-1.1`, are not listed.
+  Chat completions, the Responses API, realtime and completions all refuse
+  them, so 1.7.1 listed models that could never run.
 
 ### Upgrading From 1.7.1
 

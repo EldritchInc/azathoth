@@ -258,6 +258,7 @@ def test_1_7_2_says_what_it_fixes_and_that_it_changes_nothing_else() -> None:
 
     assert "Azathoth 1.7.2 says why a provider refused to list its models" in release
     assert "with status 401" in release
+    assert "`gpt-live-1`" in release
     assert "is withheld" in release
     assert "The database schema is unchanged, at version 10" in release
     assert "changes no step's behavior" in release

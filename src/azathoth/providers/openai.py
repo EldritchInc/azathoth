@@ -59,8 +59,12 @@ NOT_CHAT_PREFIXES: Final = (
 )
 """The beginnings of the names of OpenAI's families that do not chat."""
 
-NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts")
-"""Parts of the names of OpenAI's models that do not chat in text."""
+NOT_CHAT_MARKERS: Final = ("-realtime", "-transcribe", "-audio", "-tts", "-live")
+"""Parts of the names of OpenAI's models that do not chat in text.
+
+`-live` names OpenAI's live models, `gpt-live-1` and its successors, which
+chat completions, the Responses API, realtime and completions all refuse.
+"""
 
 RESPONSES_ONLY_WORDS: Final = frozenset(
     {"pro", "codex", "cyber", "daybreak", "rosalind", "healthcare", "law"}

@@ -938,7 +938,7 @@ rate, and is given 600 seconds a call and 30 to list.
 nothing else. `openai_chats` keeps the families that chat, leaving out
 those whose names start with one of `NOT_CHAT_PREFIXES` (embedding, speech,
 transcription, images, moderation and the legacy completion models) or hold
-one of `NOT_CHAT_MARKERS` (realtime, transcription, audio and speech). It
+one of `NOT_CHAT_MARKERS` (realtime, transcription, audio, speech and live). It
 also leaves out the families OpenAI serves only through its Responses API,
 which answers a chat completion naming one with a 404: those whose names hold
 a word of `RESPONSES_ONLY_WORDS`, such as `gpt-5-pro` and `gpt-5.3-codex`, or
