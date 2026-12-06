@@ -194,11 +194,16 @@ own, free at the margin. See [Embedding Texts](embeddings.md).
 ## Child Workflows
 
 A child workflow, run by the standard `run_workflow`, `loop_workflow` or
-`map_workflow` tool, reaches the same servers as its parent. The tools grant
-the child `AZATHOTH_OLLAMA`, `OLLAMA_HOST` and every variable whose name
-starts with `AZATHOTH_LOCAL_`, which includes `AZATHOTH_LOCAL_MODELS`. A
-server whose `api_key_variable` starts with `AZATHOTH_LOCAL_` is reached by
-a child too; one whose key is named otherwise is reached by its parent only.
+`map_workflow` tool, reaches the same servers as its parent. A child run in
+its parent's process, as a step that names no runtime runs it, reaches every
+server its parent does.
+
+A child run in a process of its own, as a step that names the `process`
+runtime runs it, reaches what its tool grants: `AZATHOTH_OLLAMA`,
+`OLLAMA_HOST` and every variable whose name starts with `AZATHOTH_LOCAL_`,
+which includes `AZATHOTH_LOCAL_MODELS`. A server whose `api_key_variable`
+starts with `AZATHOTH_LOCAL_` is reached by such a child too; one whose key
+is named otherwise is reached by its parent only.
 
 ## Troubleshooting
 

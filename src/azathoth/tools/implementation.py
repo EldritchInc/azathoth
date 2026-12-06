@@ -18,6 +18,21 @@ from azathoth.tools.mcp_binding import MCP_TOOL_RUNTIME, McpToolBinding
 PROCESS_TOOL_RUNTIME = "process"
 """The runtime name of tool implementations executed as subprocesses."""
 
+WORKFLOW_TOOL_RUNTIME = "workflow"
+"""The runtime name of tool implementations that run child workflows in process (ADR 0159)."""
+
+WORKFLOW_RUN_OPERATION = "run"
+"""The operation that invokes one child workflow and returns its result."""
+
+WORKFLOW_LOOP_OPERATION = "loop"
+"""The operation that invokes one child workflow until it is done, carrying its state."""
+
+WORKFLOW_MAP_OPERATION = "map"
+"""The operation that invokes one child workflow per item of a list, several at a time."""
+
+WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION, WORKFLOW_LOOP_OPERATION, WORKFLOW_MAP_OPERATION)
+"""The operations a workflow implementation may name as its entrypoint."""
+
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"
 """The variable that tells a process tool its own timeout, in seconds (ADR 0093)."""
 
@@ -74,8 +89,11 @@ class ToolImplementation(BaseModel):
 
     An MCP implementation runs no source: it declares the binding of the
     tool an MCP server serves that it calls, and may declare a timeout
-    (ADR 0119). Every other implementation declares a source, and none
-    declares a binding; one without a binding serializes without it.
+    (ADR 0119). A workflow implementation runs no source either: its
+    entrypoint names the engine's operation it runs, such as `run`, and it
+    may declare a timeout (ADR 0159). Every other implementation declares a
+    source, and none declares a binding; one without a binding serializes
+    without it.
 
     A process implementation may also grant itself environment variables
     beyond the base environment every process tool receives: exact names, or
@@ -153,8 +171,25 @@ class ToolImplementation(BaseModel):
         if self.mcp is not None:
             raise ValueError("Only MCP tool implementations may declare an MCP binding.")
 
+        if self.runtime == WORKFLOW_TOOL_RUNTIME:
+            if self.source is not None:
+                raise ValueError(
+                    "A workflow tool implementation runs the engine's operation its entrypoint "
+                    "names, so it declares no source."
+                )
+
+            if self.entrypoint not in WORKFLOW_OPERATIONS:
+                raise ValueError(
+                    f"Workflow tool implementation entrypoint {self.entrypoint!r} names no "
+                    f"operation; operations: {', '.join(WORKFLOW_OPERATIONS)}."
+                )
+
+            return self
+
         if self.source is None:
-            raise ValueError("Tool implementations other than MCP ones must declare a source.")
+            raise ValueError(
+                "Tool implementations other than MCP and workflow ones must declare a source."
+            )
 
         return self
 
@@ -267,7 +302,7 @@ class ToolImplementation(BaseModel):
     def validate_process_configuration(self) -> Self:
         """Require a command for process implementations, and only for them.
 
-        A timeout is a process or an MCP implementation's.
+        A timeout is a process, an MCP or a workflow implementation's.
         """
 
         if self.runtime == PROCESS_TOOL_RUNTIME:
@@ -282,8 +317,13 @@ class ToolImplementation(BaseModel):
         if self.command is not None:
             raise ValueError("Only process tool implementations may declare a command.")
 
-        if self.timeout_seconds is not None and self.runtime != MCP_TOOL_RUNTIME:
-            raise ValueError("Only process and MCP tool implementations may declare a timeout.")
+        if self.timeout_seconds is not None and self.runtime not in (
+            MCP_TOOL_RUNTIME,
+            WORKFLOW_TOOL_RUNTIME,
+        ):
+            raise ValueError(
+                "Only process, MCP and workflow tool implementations may declare a timeout."
+            )
 
         return self
 

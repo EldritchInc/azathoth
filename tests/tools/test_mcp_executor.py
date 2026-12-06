@@ -488,7 +488,7 @@ def test_a_stdio_server_whose_tool_drifted_is_not_called() -> None:
 
 
 def test_mcp_is_a_supported_runtime_with_its_own_executor() -> None:
-    assert supported_tool_runtimes() == ("mcp", "process", "python")
+    assert supported_tool_runtimes() == ("mcp", "process", "python", "workflow")
     assert isinstance(default_tool_executors()[MCP_TOOL_RUNTIME], McpToolExecutor)
 
 

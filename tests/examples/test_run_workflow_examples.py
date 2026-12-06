@@ -1,4 +1,11 @@
-"""Tests proving the run-workflow tool example and its child-workflow walkthrough."""
+"""Tests proving the run-workflow tool example and its child-workflow walkthrough.
+
+Every case of the walkthrough runs twice: with the parent's step naming the
+`process` runtime, which runs the child in a process of its own, and naming
+the `workflow` runtime, which runs the child in the parent's process
+(ADR 0159). Both give the same results and report the same failures, word for
+word; only a process reports its failure as its exit.
+"""
 
 import json
 from pathlib import Path
@@ -19,6 +26,7 @@ from azathoth.context import (
 from azathoth.tools import (
     LINEAGE_ENVIRONMENT_VARIABLE,
     PROCESS_TOOL_RUNTIME,
+    WORKFLOW_TOOL_RUNTIME,
     ToolDocument,
     decode_tool_document,
     encode_tool_document,
@@ -63,6 +71,25 @@ PARENT_WORKFLOW_ID = UUID("a1000000-0000-4000-8000-000000000003")
 RETIRED_DEPTH_VARIABLE = "AZATHOTH_WORKFLOW_DEPTH"
 
 TOOL_FAILURE_PREFIX = f"Tool implementation {RUN_WORKFLOW_IMPLEMENTATION_ID} exited with status"
+
+
+@pytest.fixture(params=[PROCESS_TOOL_RUNTIME, WORKFLOW_TOOL_RUNTIME])
+def runtime(
+    request: pytest.FixtureRequest,
+) -> str:
+    """Return the runtime the parent's step names: its child in a process of its own, or not."""
+
+    chosen: str = request.param
+
+    return chosen
+
+
+def failure_prefix(
+    runtime: str,
+) -> str:
+    """Return what a failure of the parent's step is quoted after, for the runtime it names."""
+
+    return f"{TOOL_FAILURE_PREFIX} 1: " if runtime == PROCESS_TOOL_RUNTIME else ""
 
 
 def read_tool_document(
@@ -127,6 +154,7 @@ def configure_child_walkthrough(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str = PROCESS_TOOL_RUNTIME,
 ) -> None:
     """Import every walkthrough document into an isolated database.
 
@@ -154,7 +182,12 @@ def configure_child_walkthrough(
     run_cli(capsys, "tool", "import", str(PROCESS_TOOL_DOCUMENT))
     run_cli(capsys, "tool", "install-standard")
     run_cli(capsys, "workflow", "import", str(CHILD_WORKFLOW_DOCUMENT))
-    run_cli(capsys, "workflow", "import", str(PARENT_WORKFLOW_DOCUMENT))
+    parent = json.loads(PARENT_WORKFLOW_DOCUMENT.read_text(encoding="utf-8"))
+    parent["steps"][0]["specification"]["requirement"]["runtime"] = runtime
+    variant = tmp_path / "count-words-in-child.json"
+    variant.write_text(json.dumps(parent), encoding="utf-8")
+
+    run_cli(capsys, "workflow", "import", str(variant))
 
 
 def run_parent(
@@ -232,8 +265,9 @@ def test_child_workflow_walkthrough_counts_words_through_a_deployed_child(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_child_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_child_walkthrough(monkeypatch, tmp_path, capsys, runtime)
 
     run_cli(capsys, "workflow", "promote", str(CHILD_WORKFLOW_ID))
 
@@ -250,8 +284,9 @@ def test_child_workflow_walkthrough_reports_an_undeployed_child(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_child_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_child_walkthrough(monkeypatch, tmp_path, capsys, runtime)
 
     status, output, errors = run_parent(
         capsys,
@@ -260,7 +295,7 @@ def test_child_workflow_walkthrough_reports_an_undeployed_child(
 
     assert status == 1
     assert output == ""
-    assert f"{TOOL_FAILURE_PREFIX} 1: Child workflow {CHILD_WORKFLOW_ID} invocation " in errors
+    assert f"{failure_prefix(runtime)}Child workflow {CHILD_WORKFLOW_ID} invocation " in errors
     assert " failed: The requested workflow is not deployed to production." in errors
 
 
@@ -268,8 +303,9 @@ def test_a_child_beyond_the_depth_limit_is_refused_by_the_engine(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_child_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_child_walkthrough(monkeypatch, tmp_path, capsys, runtime)
 
     run_cli(capsys, "workflow", "promote", str(CHILD_WORKFLOW_ID))
 
@@ -286,7 +322,7 @@ def test_a_child_beyond_the_depth_limit_is_refused_by_the_engine(
     assert status == 1
     assert output == ""
     assert (
-        f"{TOOL_FAILURE_PREFIX} 1: Workflow {CHILD_WORKFLOW_ID} would run at depth 9, "
+        f"{failure_prefix(runtime)}Workflow {CHILD_WORKFLOW_ID} would run at depth 9, "
         "beyond the limit of 8 nested workflows."
     ) in errors
 
@@ -295,8 +331,9 @@ def test_the_retired_depth_variable_no_longer_limits_a_child(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    runtime: str,
 ) -> None:
-    configure_child_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_child_walkthrough(monkeypatch, tmp_path, capsys, runtime)
 
     run_cli(capsys, "workflow", "promote", str(CHILD_WORKFLOW_ID))
 
@@ -323,10 +360,11 @@ def test_a_child_hands_its_own_depth_to_its_children(
     capsys: pytest.CaptureFixture[str],
     parent_depth: int,
     succeeds: bool,
+    runtime: str,
 ) -> None:
     """The run started here is one level below `parent_depth`; its grandchild two below it."""
 
-    configure_child_walkthrough(monkeypatch, tmp_path, capsys)
+    configure_child_walkthrough(monkeypatch, tmp_path, capsys, runtime)
 
     run_cli(capsys, "workflow", "promote", str(CHILD_WORKFLOW_ID))
     run_cli(capsys, "workflow", "promote", str(PARENT_WORKFLOW_ID))

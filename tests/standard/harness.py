@@ -8,6 +8,7 @@ from pydantic import JsonValue
 
 from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
+    PROCESS_TOOL_RUNTIME,
     ProcessToolExecutor,
     ToolDocument,
     ToolExecutionError,
@@ -32,20 +33,37 @@ def standard_document(
     return document
 
 
+def process_implementation(
+    document: ToolDocument,
+) -> ToolImplementation:
+    """Return the one process implementation of a standard tool's document.
+
+    Every standard tool has one. The composition tools have a workflow
+    implementation beside it, which runs their children in process
+    (ADR 0159).
+    """
+
+    (implementation,) = (
+        implementation
+        for implementation in document.implementations
+        if implementation.runtime == PROCESS_TOOL_RUNTIME
+    )
+
+    return implementation
+
+
 def standard_implementation(
     name: str,
 ) -> ToolImplementation:
-    """Return the one implementation of a standard tool by name."""
+    """Return the process implementation of a standard tool by name."""
 
-    (implementation,) = standard_document(name).implementations
-
-    return implementation
+    return process_implementation(standard_document(name))
 
 
 def standard_source(
     name: str,
 ) -> str:
-    """Return the source of a standard tool's one implementation, which every one has."""
+    """Return the source of a standard tool's process implementation, which every one has."""
 
     source = standard_implementation(name).source
 
