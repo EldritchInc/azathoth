@@ -630,12 +630,13 @@ capability itself.
 `ToolImplementation.runtime` names the execution runtime required by the
 implementation.
 
-Azathoth supports three runtimes:
+Azathoth supports four runtimes:
 
 ```text
 mcp        a tool an MCP server serves, called by McpToolExecutor
 process    source executed as a script by ProcessToolExecutor
 python     trusted source executed in process by PythonToolExecutor
+workflow   a child workflow invoked in process by WorkflowToolExecutor
 ```
 
 `supported_tool_runtimes()` returns them. Runtimes are checked before anything
@@ -647,7 +648,7 @@ runs:
 - execution raises `UnsupportedToolRuntimeError`
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, workflow.
 ```
 
 Stored records are never rejected on decode, so the check lives at import and

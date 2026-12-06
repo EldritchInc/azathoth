@@ -36,11 +36,52 @@ def load_runtime(
     judge never blocks commands that do not judge semantically.
     """
 
+    models, language_models = discover_providers(configuration)
+
+    return compose_runtime(
+        configuration,
+        models=models,
+        language_models=language_models,
+    )
+
+
+def discover_providers(
+    configuration: CliRuntimeConfiguration,
+) -> tuple[ModelCatalog, LanguageModelRegistry]:
+    """Return the models the configured providers serve now, and what runs them.
+
+    Raises:
+        ModelDiscoveryError: A provider that is on could not be discovered.
+        ProviderSetupError: A provider is on in a way that cannot be used.
+    """
+
+    models = _load_current_models(configuration)
+
+    language_models = _load_language_models(
+        configuration=configuration,
+        models=models,
+    )
+
+    return models, language_models
+
+
+def compose_runtime(
+    configuration: CliRuntimeConfiguration,
+    *,
+    models: ModelCatalog,
+    language_models: LanguageModelRegistry,
+) -> AzathothRuntime:
+    """Compose a runtime from the database and the providers' models already found.
+
+    Workflows, production states, the portfolio, tools and judges are read
+    from the database now; nothing asks a provider. A child workflow run in
+    its parent's process is composed this way, from the models its root run
+    found (ADR 0159).
+    """
+
     workflows = WorkflowCatalogLoader(repositories(configuration).workflows).load_catalog()
 
     production_states = repositories(configuration).production_states.states()
-
-    models = _load_current_models(configuration)
 
     portfolio = ModelPortfolioLoader(repositories(configuration).portfolio).load_portfolio()
 
@@ -49,11 +90,6 @@ def load_runtime(
     tools = tool_loader.load_catalog()
 
     tool_implementations = tool_loader.load_implementation_catalog()
-
-    language_models = _load_language_models(
-        configuration=configuration,
-        models=models,
-    )
 
     return AzathothRuntime(
         workflows=workflows,

@@ -325,7 +325,7 @@ def test_only_an_mcp_implementation_declares_a_binding(
 
 def test_every_other_implementation_declares_a_source() -> None:
     assert implementation_refusal(runtime=PYTHON_TOOL_RUNTIME, mcp=None) == (
-        "Tool implementations other than MCP ones must declare a source."
+        "Tool implementations other than MCP and workflow ones must declare a source."
     )
 
 

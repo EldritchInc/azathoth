@@ -2,6 +2,18 @@
 
 from azathoth.tools.catalog import ToolCatalog
 from azathoth.tools.catalog_loader import ToolCatalogLoader
+from azathoth.tools.children import (
+    CHILD_WAIT_SECONDS,
+    ChildWorkflowCall,
+    ChildWorkflowError,
+    ChildWorkflowRunningError,
+    ChildWorkflows,
+    WorkflowToolExecutor,
+    active_child_workflows,
+    child_idempotency_key,
+    environment_child_workflows,
+    providing_child_workflows,
+)
 from azathoth.tools.content import (
     CONTENT_DIRECTORY_PREFIX,
     CONTENT_FILE_EXTENSIONS,
@@ -62,6 +74,9 @@ from azathoth.tools.implementation import (
     TRACE_CONTEXT_ENVIRONMENT_VARIABLES,
     TRACEPARENT_ENVIRONMENT_VARIABLE,
     TRACESTATE_ENVIRONMENT_VARIABLE,
+    WORKFLOW_OPERATIONS,
+    WORKFLOW_RUN_OPERATION,
+    WORKFLOW_TOOL_RUNTIME,
     ToolImplementation,
 )
 from azathoth.tools.implementation_catalog import ToolImplementationCatalog
@@ -106,6 +121,19 @@ from azathoth.tools.verification import ToolTestResult, ToolVerification
 from azathoth.tools.verifier import ToolVerifier
 
 __all__ = [
+    "CHILD_WAIT_SECONDS",
+    "ChildWorkflowCall",
+    "ChildWorkflowError",
+    "ChildWorkflowRunningError",
+    "ChildWorkflows",
+    "WORKFLOW_OPERATIONS",
+    "WORKFLOW_RUN_OPERATION",
+    "WORKFLOW_TOOL_RUNTIME",
+    "WorkflowToolExecutor",
+    "active_child_workflows",
+    "child_idempotency_key",
+    "environment_child_workflows",
+    "providing_child_workflows",
     "EXTRACTION_RESOURCE_KIND",
     "ExtractionOutputError",
     "keep_extraction",
