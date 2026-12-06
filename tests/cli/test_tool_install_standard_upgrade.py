@@ -11,9 +11,9 @@ child an idempotency key; the lineage-era documents they replace are checked
 in beside them. Azathoth 1.7.1 grants each child every provider's variables,
 so a child workflow reaches every provider its parent does; the documents
 Azathoth 1.7.0 shipped are checked in beside them too. Azathoth 1.8 gives
-`run_workflow` and `loop_workflow` a workflow implementation beside their
-process one, which runs their children in process (ADR 0159); the documents
-Azathoth 1.7.2 shipped are checked in beside them.
+`run_workflow`, `loop_workflow` and `map_workflow` a workflow implementation
+beside their process one, which runs their children in process (ADR 0159);
+the documents Azathoth 1.7.2 shipped are checked in beside them.
 """
 
 import re
@@ -146,19 +146,21 @@ PROVIDER_ERA_VERSIONS = {"run_workflow": "1.0.6", "loop_workflow": "1.1.6", "map
 PROVIDER_ERA_DOCUMENTS = (
     PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.0.6.json",
     PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.6.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "map-workflow-1.0.1.json",
 )
 
 #
-# Implementation digests of run_workflow and loop_workflow as Azathoth 1.7.2
-# shipped them, with only a process implementation. The checked-in documents
-# must match them.
+# Implementation digests of the composition tools as Azathoth 1.7.2 shipped
+# them, with only a process implementation. The checked-in documents must
+# match them.
 #
 PROVIDER_ERA_IMPLEMENTATION_DIGESTS = {
     "run_workflow": "7ed0852e757fec1bee54d4f02b419b91f38f8a2202a4058ec10a59311cdc6258",
     "loop_workflow": "ac7a98424940dc47a1bd7dc39380ca2bfca74163effb4fe8de3c29310b0a24ca",
+    "map_workflow": "cbf528231c7e2d467453fc70821d043c01ec5be9a823f2fc23615891a0b3d45f",
 }
 
-IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop"}
+IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop", "map_workflow": "map"}
 """The operation each composition tool's workflow implementation runs (ADR 0159)."""
 
 #
@@ -234,7 +236,7 @@ def all_composition_documents() -> tuple[ToolDocument, ...]:
 
 
 def provider_era_documents() -> tuple[ToolDocument, ...]:
-    """Return run_workflow and loop_workflow as Azathoth 1.7.2 shipped them."""
+    """Return the composition tools as Azathoth 1.7.2 shipped them, in installation order."""
 
     return tuple(
         decode_tool_document(path.read_text(encoding="utf-8")) for path in PROVIDER_ERA_DOCUMENTS
@@ -627,7 +629,7 @@ def test_the_provider_era_documents_are_the_ones_azathoth_1_7_2_shipped() -> Non
 
 
 def test_the_in_process_revisions_add_a_workflow_implementation_and_change_nothing_else() -> None:
-    for current, shipped in zip(composition_documents(), provider_era_documents(), strict=True):
+    for current, shipped in zip(all_composition_documents(), provider_era_documents(), strict=True):
         assert current.definition == shipped.definition
         assert current.test_cases == shipped.test_cases
 
@@ -660,6 +662,8 @@ def test_installing_over_1_7_2_tools_appends_the_in_process_revisions(
     capsys.readouterr()
 
     assert install_standard_tools() == 0
-    assert capsys.readouterr().out == UPGRADED
+    assert capsys.readouterr().out == UPGRADED.replace(
+        "map_workflow@1.0.0 revision 1.", "map_workflow@1.0.0 revision 2."
+    )
 
     assert_installed(path, all_composition_documents())

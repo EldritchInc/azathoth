@@ -626,3 +626,103 @@ def test_a_step_naming_the_process_runtime_runs_its_child_in_a_process(
 
     assert run_parent(capsys) == (0, "7\n", "")
     assert len(started) == 1
+
+
+ITEM_COUNT_TOOL_ID = UUID("c1590000-0000-4000-8000-000000000103")
+
+ITEM_CHILD_ID = UUID("c1590000-0000-4000-8000-000000000204")
+
+MAPPER_ID = UUID("c1590000-0000-4000-8000-000000000205")
+
+MAP_STEP_ID = UUID("c1590000-0000-4000-8000-000000000251")
+
+ITEM_COUNT_TOOL = tool(
+    ITEM_COUNT_TOOL_ID,
+    "count_item_words",
+    {
+        "id": "c1590000-0000-4000-8000-000000000113",
+        "runtime": "python",
+        "source": (
+            "def run(request):\n"
+            "    return {'count': len(request['item'].split()), 'index': request['index']}\n"
+        ),
+    },
+)
+
+ITEM_CHILD = workflow(
+    ITEM_CHILD_ID,
+    tool_step(
+        "c1590000-0000-4000-8000-000000000214",
+        "count_item_words",
+        "python",
+        input_name="request",
+        output="count",
+        path="count",
+    ),
+    "count",
+)
+
+
+def mapper() -> dict[str, Any]:
+    """Return a workflow whose one step maps the item child over its input, naming no runtime."""
+
+    step = tool_step(
+        str(MAP_STEP_ID),
+        "map_workflow",
+        PROCESS_TOOL_RUNTIME,
+        input_name="items",
+        output="results",
+        path="results",
+    )
+    step["specification"]["requirement"]["runtime"] = None
+    step["inputs"].insert(
+        0,
+        {
+            "name": "settings",
+            "source": {
+                "value": {
+                    "workflow_id": str(ITEM_CHILD_ID),
+                    "max_items": 100,
+                    "max_concurrency": 16,
+                }
+            },
+        },
+    )
+
+    return workflow(MAPPER_ID, step, "results")
+
+
+def test_a_map_over_a_hundred_items_starts_no_process(
+    database: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    run_cli(capsys, "tool", "install-standard")
+    run_cli(capsys, "tool", "import", write(tmp_path, "count-item.json", ITEM_COUNT_TOOL))
+    run_cli(capsys, "workflow", "import", write(tmp_path, "item-child.json", ITEM_CHILD))
+    run_cli(capsys, "workflow", "import", write(tmp_path, "mapper.json", mapper()))
+    run_cli(capsys, "workflow", "promote", str(ITEM_CHILD_ID))
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", no_process)
+    monkeypatch.setattr(subprocess, "Popen", no_process)
+
+    items = [" ".join(["word"] * (index % 7 + 1)) for index in range(100)]
+    status = main(
+        ("workflow", "run", str(MAPPER_ID), "--input", json.dumps(items), "--output", "result")
+    )
+    captured = capsys.readouterr()
+
+    assert (status, captured.err) == (0, "")
+    assert json.loads(captured.out) == [{"result": index % 7 + 1} for index in range(100)]
+
+    stores = open_repositories(database)
+    (parent,) = stores.runs.runs_for_workflow(MAPPER_ID)
+    keys = {
+        invocation.idempotency.key
+        for invocation in stores.invocations.invocations_for_workflow(ITEM_CHILD_ID)
+        if invocation.idempotency is not None
+    }
+
+    assert keys == {f"azathoth:{parent.id}:{MAP_STEP_ID}:1:{index}" for index in range(100)}
+    assert len(stores.run_children.children_of(parent.id)) == 100

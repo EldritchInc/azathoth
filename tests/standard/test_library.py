@@ -152,6 +152,7 @@ def test_standard_implementations_keep_their_ids() -> None:
         UUID("c1000000-0000-4000-8000-000000000022"),
         UUID("c1000000-0000-4000-8000-000000000026"),
         UUID("c1000000-0000-4000-8000-000000000044"),
+        UUID("c1000000-0000-4000-8000-000000000046"),
         UUID("c2000000-0000-4000-8000-000000000011"),
         UUID("c2000000-0000-4000-8000-000000000022"),
         UUID("c2000000-0000-4000-8000-000000000033"),
@@ -177,7 +178,7 @@ def test_standard_tools_run_as_python_processes() -> None:
             assert implementation.command == ("python",)
 
 
-def test_run_and_loop_also_run_their_children_in_process() -> None:
+def test_the_composition_tools_also_run_their_children_in_process() -> None:
     in_process = {
         document.definition.name: (implementation.entrypoint, implementation.timeout_seconds)
         for document in standard_tool_documents()
@@ -185,7 +186,11 @@ def test_run_and_loop_also_run_their_children_in_process() -> None:
         if implementation.runtime == WORKFLOW_TOOL_RUNTIME
     }
 
-    assert in_process == {"run_workflow": ("run", 60.0), "loop_workflow": ("loop", 86400.0)}
+    assert in_process == {
+        "run_workflow": ("run", 60.0),
+        "loop_workflow": ("loop", 86400.0),
+        "map_workflow": ("map", 86400.0),
+    }
 
 
 def test_only_the_composition_and_s3_tools_grant_themselves_environment_variables() -> None:

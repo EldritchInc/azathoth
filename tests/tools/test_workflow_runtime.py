@@ -1,6 +1,7 @@
 """Tests for the workflow runtime: child workflows invoked in their parent's process (ADR 0159)."""
 
 import asyncio
+import json
 from collections.abc import Callable
 from typing import Any
 from uuid import UUID
@@ -169,7 +170,7 @@ def test_workflow_is_a_supported_runtime_with_its_own_executor() -> None:
 def test_a_workflow_implementation_runs_an_operation_and_no_source() -> None:
     found = implementation(timeout_seconds=60.0)
 
-    assert WORKFLOW_OPERATIONS == ("run", "loop")
+    assert WORKFLOW_OPERATIONS == ("run", "loop", "map")
     assert found.entrypoint == "run"
     assert found.source is None
     assert found.model_dump(mode="json") == {
@@ -194,7 +195,7 @@ def test_a_workflow_implementation_runs_an_operation_and_no_source() -> None:
         (
             {"entrypoint": "fork"},
             "Workflow tool implementation entrypoint 'fork' names no operation; operations: run, "
-            "loop.",
+            "loop, map.",
         ),
         (
             {"command": ["python"]},
@@ -714,3 +715,310 @@ def test_a_step_naming_a_runtime_gets_only_that_runtime() -> None:
 def test_other_tools_keep_their_implementations_in_order() -> None:
     assert runtimes_for(None, "python", "process") == ["python", "process"]
     assert runtimes_for(None, "process", "python") == ["process", "python"]
+
+
+# Maps
+
+
+class Mapping:
+    """A stand-in mapped child: echo each item, after waiting as long as the item says.
+
+    It counts how many children run at once, and fails an item that asks it to.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[ChildWorkflowCall] = []
+        self.running = 0
+        self.most = 0
+        self.cancelled = 0
+
+    async def invoke(
+        self,
+        call: ChildWorkflowCall,
+    ) -> JsonValue:
+        """Echo the item as the child's emitted result."""
+
+        self.calls.append(call)
+        self.running += 1
+        self.most = max(self.most, self.running)
+
+        assert isinstance(call.input, dict)
+
+        item = call.input["item"]
+
+        assert isinstance(item, dict)
+
+        try:
+            wait = item.get("sleep", 0.0)
+
+            assert isinstance(wait, float | int)
+
+            await asyncio.sleep(wait)
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
+        finally:
+            self.running -= 1
+
+        if item.get("fail"):
+            raise ChildWorkflowFailedError(
+                CHILD_ID, invocation_id=INVOCATION_ID, reason=f"Item {call.input['index']} broke."
+            )
+
+        return {"result": {"value": item.get("value"), "index": call.input["index"]}}
+
+    def invocation_id(
+        self,
+        idempotency_key: str,
+    ) -> UUID | None:
+        """Return the invocation every key recorded."""
+
+        return INVOCATION_ID
+
+
+def mapped(
+    children: ChildWorkflows,
+    items: list[JsonValue],
+    *,
+    step: StepLineage | None = STEP,
+    **settings: JsonValue,
+) -> dict[str, JsonValue]:
+    """Run the map operation over the items, with settings beside its required ones."""
+
+    return execute(
+        children,
+        {
+            "settings": {"workflow_id": str(CHILD_ID), "max_items": 200, **settings},
+            "items": items,
+        },
+        step=step,
+        entrypoint="map",
+        timeout_seconds=86400.0,
+    )
+
+
+def map_refusal(
+    items: list[JsonValue],
+    children: ChildWorkflows | None = None,
+    **settings: Any,
+) -> str:
+    """Return why a map over the items fails."""
+
+    with pytest.raises(ToolExecutionError) as raised:
+        mapped(children or Mapping(), items, **settings)
+
+    return str(raised.value)
+
+
+def echoes(
+    *values: JsonValue,
+) -> list[JsonValue]:
+    """Return what the stand-in child emits for each value, in order."""
+
+    return [{"result": {"value": value, "index": index}} for index, value in enumerate(values)]
+
+
+def test_a_map_returns_every_childs_result_in_item_order() -> None:
+    items: list[JsonValue] = [
+        {"value": "slowest", "sleep": 0.06},
+        {"value": "fastest"},
+        {"value": "middle", "sleep": 0.03},
+    ]
+
+    assert mapped(Mapping(), items) == {
+        "results": echoes("slowest", "fastest", "middle"),
+        "count": 3,
+    }
+
+
+def test_each_item_runs_under_a_key_of_its_own_and_the_steps_lineage() -> None:
+    children = Mapping()
+
+    mapped(children, [{"value": "a"}, {"value": "b"}])
+
+    assert sorted(str(call.idempotency_key) for call in children.calls) == [
+        child_idempotency_key(STEP, 0),
+        child_idempotency_key(STEP, 1),
+    ]
+    assert {call.lineage for call in children.calls} == {child_lineage(STEP, workflow_id=CHILD_ID)}
+    assert sorted(json.dumps(call.input) for call in children.calls) == [
+        json.dumps({"item": {"value": "a"}, "index": 0}),
+        json.dumps({"item": {"value": "b"}, "index": 1}),
+    ]
+
+
+def test_a_map_outside_a_step_runs_its_children_without_keys() -> None:
+    children = Mapping()
+
+    mapped(children, [{"value": "a"}], step=None)
+
+    assert [call.idempotency_key for call in children.calls] == [None]
+
+
+def test_an_empty_map_invokes_nothing() -> None:
+    children = Mapping()
+
+    assert mapped(children, []) == {"results": [], "count": 0}
+    assert children.calls == []
+
+
+@pytest.mark.parametrize("concurrency", [1, 3, 16])
+def test_no_more_than_max_concurrency_children_run_at_once(
+    concurrency: int,
+) -> None:
+    children = Mapping()
+
+    mapped(
+        children,
+        [{"value": index, "sleep": 0.01} for index in range(24)],
+        max_concurrency=concurrency,
+    )
+
+    assert children.most == concurrency
+
+
+def test_four_children_run_at_once_unless_the_settings_say_otherwise() -> None:
+    children = Mapping()
+
+    mapped(children, [{"value": index, "sleep": 0.01} for index in range(8)])
+
+    assert children.most == 4
+
+
+def test_a_hundred_items_all_run_and_come_back_in_order() -> None:
+    children = Mapping()
+    output = mapped(children, [{"value": index} for index in range(100)], max_concurrency=16)
+
+    assert output == {"results": echoes(*range(100)), "count": 100}
+    assert len(children.calls) == 100
+
+
+def test_every_item_runs_and_the_first_failure_is_named_with_how_many_failed() -> None:
+    children = Mapping()
+    items: list[JsonValue] = [{"value": index, "fail": index in (1, 3)} for index in range(5)]
+
+    assert map_refusal(items, children) == (
+        f"Item 1 of 5: child workflow {CHILD_ID} invocation {INVOCATION_ID} failed: "
+        "Item 1 broke. (2 of 5 items failed)."
+    )
+    assert len(children.calls) == 5
+
+
+def test_an_item_that_outlives_its_timeout_is_cancelled_and_fails_alone() -> None:
+    children = Mapping()
+
+    assert map_refusal(
+        [{"value": 0, "sleep": 5}, {"value": 1}],
+        children,
+        child_timeout_seconds=0.05,
+    ) == (
+        f"Item 0 of 2: child workflow {CHILD_ID} timed out after 0.05 seconds. "
+        "(1 of 2 items failed)."
+    )
+    assert children.cancelled == 1
+    assert len(children.calls) == 2
+
+
+def test_a_map_that_runs_out_of_budget_cancels_the_children_still_running() -> None:
+    children = Mapping()
+
+    assert (
+        map_refusal(
+            [{"value": 0}, {"value": 1, "sleep": 5}, {"value": 2, "sleep": 5}],
+            children,
+            budget_seconds=0.1,
+        )
+        == f"Map over child workflow {CHILD_ID} ran out of time after 1 of 3 items finished."
+    )
+    assert children.cancelled == 2
+    assert children.running == 0
+
+
+def test_a_map_child_beyond_the_depth_limit_fails_its_items() -> None:
+    children = Mapping()
+
+    with pytest.raises(ToolExecutionError) as raised:
+        mapped(
+            children,
+            [{"value": 0}, {"value": 1}],
+            step=STEP.model_copy(update={"depth": MAX_WORKFLOW_DEPTH}),
+        )
+
+    assert str(raised.value) == (
+        f"Item 0 of 2: Workflow {CHILD_ID} would run at depth 9, beyond the limit of 8 nested "
+        "workflows. (2 of 2 items failed)."
+    )
+    assert children.calls == []
+
+
+@pytest.mark.parametrize(
+    ("settings", "items", "message"),
+    [
+        ({"workflow_id": ""}, [], "Map settings must name the child workflow_id."),
+        ({"workflow_id": "x"}, [], "Map settings must name the child workflow_id."),
+        ({"max_items": 0}, [], "Map settings must set max_items to a positive integer."),
+        ({"max_items": True}, [], "Map settings must set max_items to a positive integer."),
+        (
+            {"max_concurrency": 0},
+            [],
+            "Map settings must set max_concurrency to an integer from 1 to 16.",
+        ),
+        (
+            {"max_concurrency": 17},
+            [],
+            "Map settings must set max_concurrency to an integer from 1 to 16.",
+        ),
+        (
+            {"child_timeout_seconds": 0},
+            [],
+            "Map settings must set child_timeout_seconds to a positive number.",
+        ),
+        ({"budget_seconds": 0}, [], "Map settings must set budget_seconds to a positive number."),
+        (
+            {"budget_seconds": 86400},
+            [],
+            "Map budget of 86400 seconds exceeds the tool's timeout of 86400 seconds less a "
+            "60-second margin.",
+        ),
+        (
+            {"max_items": 2},
+            [{"value": 0}, {"value": 1}, {"value": 2}],
+            "Map of 3 items exceeds its max_items of 2.",
+        ),
+    ],
+    ids=[
+        "no-child",
+        "child-not-an-id",
+        "zero-items",
+        "boolean-items",
+        "no-concurrency",
+        "too-concurrent",
+        "no-timeout",
+        "no-budget",
+        "budget-beyond-timeout",
+        "too-many-items",
+    ],
+)
+def test_map_settings_are_checked_before_any_child_runs(
+    settings: dict[str, JsonValue],
+    items: list[JsonValue],
+    message: str,
+) -> None:
+    children = Mapping()
+
+    assert map_refusal(items, children, **settings) == message
+    assert children.calls == []
+
+
+def test_map_items_must_be_a_list() -> None:
+    children = Mapping()
+
+    with pytest.raises(ToolExecutionError) as raised:
+        execute(
+            children,
+            {"settings": {"workflow_id": str(CHILD_ID), "max_items": 2}, "items": "a"},
+            entrypoint="map",
+            timeout_seconds=86400.0,
+        )
+
+    assert str(raised.value) == "Map items must be a list."

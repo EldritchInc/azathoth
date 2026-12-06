@@ -5,19 +5,25 @@ of the engine's:
 
 - `run` invokes one deployed workflow as a child and gives back its result;
 - `loop` invokes one repeatedly, carrying its state from each call to the
-  next, until it says it is done.
+  next, until it says it is done;
+- `map` invokes one once per item of a list, several at a time, and gives
+  back their results in item order.
 
 Each child is invoked as `azathoth workflow invoke` invokes it: it runs its
 promoted production state, records its own invocation and run, and records
 the lineage of the step that started it (ADR 0104). It is invoked under the
-idempotency key of that step's attempt, and of its iteration in a loop
-(ADR 0105), so a parent that is resumed reuses the children it already ran.
+idempotency key of that step's attempt, and of its iteration in a loop or
+its item in a map (ADR 0105), so a parent that is resumed reuses the
+children it already ran.
 Nothing starts a process, and a child reaches every provider its parent's
 environment turns on, with no environment to grant.
 
 The operations take the inputs, give the outputs and report the failures of
-the process implementations they replace, word for word, except that a
-failure is no longer quoted as a process's exit.
+the process implementations they stand beside, word for word, except that a
+failure is no longer quoted as a process's exit. A map whose budget runs out
+cancels the children still running, rather than leaving them to finish on
+their own: their invocations stay incomplete, and are resumed with their
+parent.
 
 What invokes a child is a `ChildWorkflows`. The one made current for the work
 inside `providing_child_workflows` is used; otherwise, the one Azathoth's own
@@ -51,6 +57,7 @@ from azathoth.tools.exceptions import (
 )
 from azathoth.tools.implementation import (
     WORKFLOW_LOOP_OPERATION,
+    WORKFLOW_MAP_OPERATION,
     WORKFLOW_RUN_OPERATION,
     WORKFLOW_TOOL_RUNTIME,
     ToolImplementation,
@@ -62,17 +69,23 @@ CHILD_WAIT_SECONDS: Final = 1.0
 ENVIRONMENT_CHILD_WORKFLOWS_MODULE: Final = "azathoth.cli.children"
 """The module that composes the child workflows Azathoth's environment configures."""
 
-LOOP_DECLARED_TIMEOUT_SECONDS: Final = 86400.0
-"""The timeout a loop is bounded by when its implementation declares none."""
+DECLARED_TIMEOUT_SECONDS: Final = 86400.0
+"""The timeout a loop or a map is bounded by when its implementation declares none."""
 
-LOOP_MARGIN_SECONDS: Final = 60.0
-"""How much of a loop's timeout its budget leaves unused (ADR 0093)."""
+MARGIN_SECONDS: Final = 60.0
+"""How much of a loop's or a map's timeout its budget leaves unused (ADR 0093)."""
 
-LOOP_DEFAULT_BUDGET_SECONDS: Final = 7140.0
-"""A loop's budget when its settings give none, or less when its timeout is shorter."""
+DEFAULT_BUDGET_SECONDS: Final = 7140.0
+"""A loop's or a map's budget when its settings give none, or less when its timeout is shorter."""
 
-LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS: Final = 600.0
-"""How long one iteration's child may run when the settings do not say."""
+DEFAULT_CHILD_TIMEOUT_SECONDS: Final = 600.0
+"""How long one iteration's or item's child may run when the settings do not say."""
+
+MAP_DEFAULT_CONCURRENCY: Final = 4
+"""How many of a map's children run at once when its settings do not say."""
+
+MAP_MAX_CONCURRENCY: Final = 16
+"""The most children a map may run at once."""
 
 _OUTPUT_ADAPTER = TypeAdapter(dict[str, JsonValue])
 
@@ -218,16 +231,17 @@ def environment_child_workflows() -> ChildWorkflows:
 
 def child_idempotency_key(
     step: StepLineage,
-    iteration: int | None = None,
+    index: int | None = None,
 ) -> str:
     """Return the key a step attempt's child is invoked under (ADR 0105).
 
-    A loop's child is keyed by its iteration too.
+    A loop's child is keyed by its iteration too, and a map's by its item's
+    index.
     """
 
     key = f"azathoth:{step.step.run_id}:{step.step.step_id}:{step.step.attempt}"
 
-    return key if iteration is None else f"{key}:{iteration}"
+    return key if index is None else f"{key}:{index}"
 
 
 def _is_number(
@@ -284,10 +298,13 @@ class WorkflowToolExecutor:
         if implementation.entrypoint == WORKFLOW_RUN_OPERATION:
             return await self._run(implementation, inputs)
 
-        if implementation.entrypoint == WORKFLOW_LOOP_OPERATION:
+        operations = {WORKFLOW_LOOP_OPERATION: self._loop, WORKFLOW_MAP_OPERATION: self._map}
+        operation = operations.get(implementation.entrypoint)
+
+        if operation is not None:
             try:
                 async with asyncio.timeout(implementation.timeout_seconds):
-                    return await self._loop(implementation, inputs)
+                    return await operation(implementation, inputs)
             except TimeoutError as exc:
                 assert implementation.timeout_seconds is not None
 
@@ -363,7 +380,7 @@ class WorkflowToolExecutor:
         if not isinstance(settings, dict):
             settings = {}
 
-        workflow_id = self._loop_child(settings.get("workflow_id"))
+        workflow_id = self._child(settings.get("workflow_id"), "Loop")
         max_iterations = settings.get("max_iterations")
 
         if not isinstance(max_iterations, int) or isinstance(max_iterations, bool):
@@ -372,14 +389,14 @@ class WorkflowToolExecutor:
         if max_iterations < 1:
             raise ToolExecutionError("Loop settings must set max_iterations to a positive integer.")
 
-        child_timeout = settings.get("child_timeout_seconds", LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS)
+        child_timeout = settings.get("child_timeout_seconds", DEFAULT_CHILD_TIMEOUT_SECONDS)
 
         if not _is_number(child_timeout) or child_timeout <= 0:
             raise ToolExecutionError(
                 "Loop settings must set child_timeout_seconds to a positive number."
             )
 
-        budget = self._loop_budget(implementation, settings.get("budget_seconds"))
+        budget = self._budget(implementation, settings.get("budget_seconds"), "Loop")
         state = inputs["state"] if "state" in inputs else settings.get("state")
         deadline = time.monotonic() + budget
         items: list[JsonValue] = []
@@ -413,6 +430,150 @@ class WorkflowToolExecutor:
 
         return {"items": items, "state": state, "iterations": iteration, "completed": completed}
 
+    async def _map(
+        self,
+        implementation: ToolImplementation,
+        inputs: dict[str, JsonValue],
+    ) -> dict[str, JsonValue]:
+        """Invoke a child once per item, several at a time, as `map_workflow` does (ADR 0106).
+
+        Each child receives `{"item": <item>, "index": <i>}`, and the results
+        come back in item order, each the child's whole emitted result. Every
+        item runs to its end, so one that fails never cancels another; the
+        map fails when any did, naming the first by index and how many
+        failed. The map runs for at most `budget_seconds`.
+        """
+
+        settings = inputs.get("settings")
+
+        if not isinstance(settings, dict):
+            settings = {}
+
+        items = inputs.get("items")
+        workflow_id = self._child(settings.get("workflow_id"), "Map")
+        max_items = settings.get("max_items")
+        concurrency = settings.get("max_concurrency", MAP_DEFAULT_CONCURRENCY)
+        child_timeout = settings.get("child_timeout_seconds", DEFAULT_CHILD_TIMEOUT_SECONDS)
+
+        if not isinstance(max_items, int) or isinstance(max_items, bool) or max_items < 1:
+            raise ToolExecutionError("Map settings must set max_items to a positive integer.")
+
+        if (
+            not isinstance(concurrency, int)
+            or isinstance(concurrency, bool)
+            or not 1 <= concurrency <= MAP_MAX_CONCURRENCY
+        ):
+            raise ToolExecutionError(
+                "Map settings must set max_concurrency to an integer from 1 to "
+                f"{MAP_MAX_CONCURRENCY}."
+            )
+
+        if not _is_number(child_timeout) or child_timeout <= 0:
+            raise ToolExecutionError(
+                "Map settings must set child_timeout_seconds to a positive number."
+            )
+
+        if not isinstance(items, list):
+            raise ToolExecutionError("Map items must be a list.")
+
+        if len(items) > max_items:
+            raise ToolExecutionError(
+                f"Map of {len(items)} items exceeds its max_items of {max_items}."
+            )
+
+        budget = self._budget(implementation, settings.get("budget_seconds"), "Map")
+        count = len(items)
+
+        if not count:
+            return {"results": [], "count": 0}
+
+        running = asyncio.Semaphore(min(concurrency, count))
+
+        async def run_item(
+            index: int,
+        ) -> JsonValue:
+            async with running:
+                return await self._item(
+                    workflow_id,
+                    items[index],
+                    index=index,
+                    count=count,
+                    timeout=float(child_timeout),
+                )
+
+        tasks = [asyncio.create_task(run_item(index)) for index in range(count)]
+        done, pending = await asyncio.wait(tasks, timeout=budget)
+
+        if pending:
+            for task in pending:
+                task.cancel()
+
+            await asyncio.gather(*pending, return_exceptions=True)
+
+            raise ToolExecutionError(
+                f"Map over child workflow {workflow_id} ran out of time "
+                f"after {len(done)} of {count} items finished."
+            )
+
+        results: list[JsonValue] = []
+        failures: dict[int, str] = {}
+
+        for index, task in enumerate(tasks):
+            failure = task.exception()
+
+            if failure is None:
+                results.append(task.result())
+
+                continue
+
+            if not isinstance(failure, ToolExecutionError):
+                raise failure
+
+            results.append(None)
+            failures[index] = str(failure)
+
+        if failures:
+            first = min(failures)
+
+            raise ToolExecutionError(
+                f"{failures[first]} ({len(failures)} of {count} items failed)."
+            )
+
+        return {"results": results, "count": count}
+
+    async def _item(
+        self,
+        workflow_id: UUID,
+        item: JsonValue,
+        *,
+        index: int,
+        count: int,
+        timeout: float,
+    ) -> JsonValue:
+        """Invoke one item's child, returning its whole emitted result."""
+
+        prefix = f"Item {index} of {count}: "
+
+        try:
+            return await self._invoke(
+                workflow_id,
+                {"item": item, "index": index},
+                timeout_seconds=timeout,
+                index=index,
+            )
+        except _ChildTimedOutError as exc:
+            raise ToolExecutionError(
+                f"{prefix}child workflow {workflow_id} timed out after {timeout:g} seconds."
+            ) from exc
+        except ChildWorkflowFailedError as exc:
+            invocation = f" invocation {exc.invocation_id}" if exc.invocation_id else ""
+
+            raise ToolExecutionError(
+                f"{prefix}child workflow {workflow_id}{invocation} failed: {exc.reason}"
+            ) from exc
+        except ChildWorkflowError as exc:
+            raise ToolExecutionError(f"{prefix}{exc}") from exc
+
     async def _iteration(
         self,
         workflow_id: UUID,
@@ -429,7 +590,7 @@ class WorkflowToolExecutor:
                 workflow_id,
                 {"state": state, "iteration": iteration},
                 timeout_seconds=timeout,
-                iteration=iteration,
+                index=iteration,
             )
         except _ChildTimedOutError as exc:
             raise ToolExecutionError(
@@ -447,10 +608,11 @@ class WorkflowToolExecutor:
         return result.get("result") if isinstance(result, dict) else None
 
     @staticmethod
-    def _loop_child(
+    def _child(
         workflow_id: JsonValue,
+        kind: str,
     ) -> UUID:
-        """Return the child a loop's settings name."""
+        """Return the child a loop's or a map's settings name."""
 
         try:
             if isinstance(workflow_id, str) and workflow_id:
@@ -458,34 +620,37 @@ class WorkflowToolExecutor:
         except ValueError:
             pass
 
-        raise ToolExecutionError("Loop settings must name the child workflow_id.")
+        raise ToolExecutionError(f"{kind} settings must name the child workflow_id.")
 
     @staticmethod
-    def _loop_budget(
+    def _budget(
         implementation: ToolImplementation,
         budget: JsonValue,
+        kind: str,
     ) -> float:
-        """Return how long a loop may run, within its timeout less a margin (ADR 0093)."""
+        """Return how long a loop or a map may run, within its timeout less a margin (ADR 0093)."""
 
         timeout = (
             implementation.timeout_seconds
             if implementation.timeout_seconds is not None
-            else LOOP_DECLARED_TIMEOUT_SECONDS
+            else DECLARED_TIMEOUT_SECONDS
         )
-        ceiling = timeout - LOOP_MARGIN_SECONDS
+        ceiling = timeout - MARGIN_SECONDS
 
         if budget is None:
-            return min(LOOP_DEFAULT_BUDGET_SECONDS, ceiling)
+            return min(DEFAULT_BUDGET_SECONDS, ceiling)
 
         if not _is_number(budget) or budget <= 0:
-            raise ToolExecutionError("Loop settings must set budget_seconds to a positive number.")
+            raise ToolExecutionError(
+                f"{kind} settings must set budget_seconds to a positive number."
+            )
 
         seconds = float(budget)
 
         if seconds > ceiling:
             raise ToolExecutionError(
-                f"Loop budget of {seconds:g} seconds exceeds the tool's timeout of "
-                f"{timeout:g} seconds less a {LOOP_MARGIN_SECONDS:.0f}-second margin."
+                f"{kind} budget of {seconds:g} seconds exceeds the tool's timeout of "
+                f"{timeout:g} seconds less a {MARGIN_SECONDS:.0f}-second margin."
             )
 
         return seconds
@@ -496,9 +661,11 @@ class WorkflowToolExecutor:
         child_input: JsonValue,
         *,
         timeout_seconds: float | None,
-        iteration: int | None = None,
+        index: int | None = None,
     ) -> JsonValue:
         """Invoke one child from the running step, and return its result.
+
+        A loop's iteration or a map's item gives the index its key ends with.
 
         Raises:
             ChildWorkflowError: The child would be nested too deeply, or was
@@ -508,7 +675,7 @@ class WorkflowToolExecutor:
         """
 
         step = active_step_lineage()
-        key = child_idempotency_key(step, iteration) if step is not None else None
+        key = child_idempotency_key(step, index) if step is not None else None
 
         try:
             lineage = child_lineage(step, workflow_id=workflow_id) if step is not None else None
@@ -551,10 +718,12 @@ class WorkflowToolExecutor:
 __all__ = [
     "CHILD_WAIT_SECONDS",
     "ENVIRONMENT_CHILD_WORKFLOWS_MODULE",
-    "LOOP_DECLARED_TIMEOUT_SECONDS",
-    "LOOP_DEFAULT_BUDGET_SECONDS",
-    "LOOP_DEFAULT_CHILD_TIMEOUT_SECONDS",
-    "LOOP_MARGIN_SECONDS",
+    "DECLARED_TIMEOUT_SECONDS",
+    "DEFAULT_BUDGET_SECONDS",
+    "DEFAULT_CHILD_TIMEOUT_SECONDS",
+    "MAP_DEFAULT_CONCURRENCY",
+    "MAP_MAX_CONCURRENCY",
+    "MARGIN_SECONDS",
     "ChildWorkflowCall",
     "ChildWorkflowError",
     "ChildWorkflowFailedError",

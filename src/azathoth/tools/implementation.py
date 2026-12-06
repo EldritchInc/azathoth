@@ -27,7 +27,10 @@ WORKFLOW_RUN_OPERATION = "run"
 WORKFLOW_LOOP_OPERATION = "loop"
 """The operation that invokes one child workflow until it is done, carrying its state."""
 
-WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION, WORKFLOW_LOOP_OPERATION)
+WORKFLOW_MAP_OPERATION = "map"
+"""The operation that invokes one child workflow per item of a list, several at a time."""
+
+WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION, WORKFLOW_LOOP_OPERATION, WORKFLOW_MAP_OPERATION)
 """The operations a workflow implementation may name as its entrypoint."""
 
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"
