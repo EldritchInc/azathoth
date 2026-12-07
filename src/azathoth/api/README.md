@@ -67,7 +67,8 @@ with api.open("azathoth.db") as instance:
 | `tools.get(id, version, revision=None)` | One revision of one exact version, with its document. |
 | `tools.definition(id, version)` | The `ToolDefinitionDetail` the version has now, with its input and output schemas, as `tool show` shows it (ADR 0140). |
 | `tools.implementations(id, version)` | Each `ToolImplementationSummary` of one exact version, as `tool implementations` lists them. |
-| `tools.implementation(implementation_id)` | One `ToolImplementationDetail`, adding what it runs: its entrypoint, command, timeout, environment, MCP binding and source. |
+| `tools.implementation(implementation_id)` | One `ToolImplementationDetail`, adding what it runs: its entrypoint, command, timeout, environment, MCP binding and source; what it may do; and the labels of the data it may be given, and what says so (ADR 0163). |
+| `tools.declare_data_labels(implementation_id, data_labels)` | Declares the labels of the data one implementation may be given here, as `azathoth tool policy` does, outranking its own; `None` clears them. Returns its `ToolImplementationDetail`. |
 | `tools.test_cases(id)` | Each `ToolTestCaseSummary` of one tool, of every version, as `tool test-cases` lists them. |
 | `tools.test_case(test_case_id)` | One `ToolTestCaseDetail`, adding its description, inputs and expected output. |
 | `tools.history(id, version=None, limit=None)` | Its revisions newest first, of one version when it is named. |
@@ -821,6 +822,7 @@ refused.
 | `tools.definition` | `read_catalog` |  |  |
 | `tools.implementations` | `read_catalog` |  |  |
 | `tools.implementation` | `read_catalog` |  |  |
+| `tools.declare_data_labels` | `declare_policy` |  | `tool_policy_declared` |
 | `tools.test_cases` | `read_catalog` |  |  |
 | `tools.test_case` | `read_catalog` |  |  |
 | `tools.history` | `read_catalog` |  |  |

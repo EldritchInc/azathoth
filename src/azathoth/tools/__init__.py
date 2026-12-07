@@ -108,6 +108,15 @@ from azathoth.tools.memory_repository import (
     InMemoryToolRepository,
     require_tool_repository,
 )
+from azathoth.tools.policy import (
+    TOOL_POLICY_TABLES,
+    InMemoryToolPolicyRepository,
+    SQLiteToolPolicyRepository,
+    SqlToolPolicyRepository,
+    ToolDataLabelPolicy,
+    ToolPolicyRepository,
+    data_labels_in_effect,
+)
 from azathoth.tools.process import (
     PROCESS_STDERR_TAIL_CHARACTERS,
     PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE,
@@ -171,7 +180,14 @@ __all__ = [
     "lineage_runs",
     "received_content",
     "received_origin",
+    "TOOL_POLICY_TABLES",
     "TOOL_TABLES",
+    "InMemoryToolPolicyRepository",
+    "SQLiteToolPolicyRepository",
+    "SqlToolPolicyRepository",
+    "ToolDataLabelPolicy",
+    "ToolPolicyRepository",
+    "data_labels_in_effect",
     "SqlToolRepository",
     "InMemoryToolRepository",
     "PROCESS_STDERR_TAIL_CHARACTERS",

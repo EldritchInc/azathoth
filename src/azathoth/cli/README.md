@@ -238,6 +238,9 @@ azathoth
 │   ├── implementations <TOOL_ID>
 │   │   └── --version <VERSION>
 │   ├── implementation-show <IMPLEMENTATION_ID>
+│   ├── policy <IMPLEMENTATION_ID>
+│   │   ├── --data-labels <LABELS>
+│   │   └── --clear
 │   ├── test-cases <TOOL_ID>
 │   ├── test-case-show <TEST_CASE_ID>
 │   ├── verify <TOOL_ID>
@@ -500,14 +503,14 @@ a newer schema version, every other command refuses the database until
 `init` runs once:
 
 ```text
-Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 10; run azathoth init.
+Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 11; run azathoth init.
 ```
 
 `init` then adds the tables the database lacks, fills in what they need for
 the rows it already holds, keeps everything it holds, and marks it upgraded:
 
 ```text
-Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 10)
+Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 11)
 ```
 
 When the database holds runs or journals recorded before 1.8, which store
@@ -4465,6 +4468,7 @@ azathoth tool
 ├── versions
 ├── implementations
 ├── implementation-show
+├── policy
 ├── test-cases
 ├── test-case-show
 ├── verify

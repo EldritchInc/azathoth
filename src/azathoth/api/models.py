@@ -271,13 +271,26 @@ class ToolImplementationDetail(ToolImplementationSummary):
 
     data_labels: tuple[Sensitivity, ...] = Field(
         description=(
-            "The labels of the data it may be given: those it declares, or, undeclared, public "
-            "and internal (ADR 0163)."
+            "The labels of the data it may be given: those this instance's operator declares, "
+            "else those it declares, else public and internal (ADR 0163)."
         ),
     )
 
-    data_labels_from: Literal["implementation", "undeclared"] = Field(
-        description="What says which labels it may be given.",
+    data_labels_from: Literal["policy", "implementation", "undeclared"] = Field(
+        description=(
+            "What says which labels it may be given: the operator's policy, its own "
+            "declaration, or neither."
+        ),
+    )
+
+    data_labels_declared_by: Author | None = Field(
+        default=None,
+        description="Who declared the policy its labels come from, or None for no policy.",
+    )
+
+    data_labels_declared_at: datetime | None = Field(
+        default=None,
+        description="When the policy its labels come from was declared, or None for no policy.",
     )
 
     source: str | None = Field(

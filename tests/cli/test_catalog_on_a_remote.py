@@ -2,8 +2,9 @@
 
 `model list`, `model show`, `model portfolio`, `model authorize`, `model
 policy` and `model deauthorize`, and `tool show`, `tool implementations`,
-`tool implementation-show`, `tool test-cases`, `tool test-case-show` and
-`tool install-standard`, given `--remote` ask that remote's service API.
+`tool implementation-show`, `tool policy`, `tool test-cases`, `tool
+test-case-show` and `tool install-standard`, given `--remote` ask that
+remote's service API.
 Since most of them change what they act on, each script of commands is
 run twice from the same start: here, over one database, and on a remote
 serving a copy of it. What each step printed here is compared with what
@@ -352,3 +353,92 @@ def test_every_model_and_tool_command_but_tool_verify_runs_on_a_remote() -> None
         assert remote_refusal(command) is None, command
 
     assert remote_refusal("tool verify") is not None
+
+
+def test_tool_policies_say_the_same_here_and_on_a_remote(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for path in each(databases):
+        open_repositories(path).tools.save_document(
+            ToolDocument(definition=create_definition(), implementations=(mcp_implementation(),))
+        )
+
+    implementation, unknown = str(IMPLEMENTATION_ID), str(UNKNOWN_ID)
+    scripted(
+        capsys,
+        [
+            ("tool", "policy", implementation),
+            ("tool", "policy", implementation, "--data-labels", "restricted,public"),
+            ("tool", "policy", implementation),
+            ("tool", "implementation-show", implementation),
+            ("tool", "policy", implementation, "--clear"),
+            ("tool", "policy", implementation, "--clear"),
+            ("tool", "policy", unknown),
+            ("tool", "policy", unknown, "--data-labels", "public"),
+        ],
+    )
+
+
+def test_a_tool_policy_declared_on_a_remote_names_the_caller_as_who_declared_it(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    open_repositories(databases.there).tools.save_document(
+        ToolDocument(definition=create_definition(), implementations=(mcp_implementation(),))
+    )
+
+    status, printed, _ = said(
+        capsys,
+        "tool",
+        "policy",
+        str(IMPLEMENTATION_ID),
+        "--data-labels",
+        "restricted,public",
+        "--remote",
+        "origin",
+    )
+
+    assert status == 0
+    assert printed.splitlines() == [
+        f"Declared the data labels of tool implementation {IMPLEMENTATION_ID}.",
+        "Data Labels: public, restricted, as declared here",
+        f"Declared By: {ERIS.name}",
+        "Declared At: <TIME>",
+    ]
+
+    status, printed, _ = said(
+        capsys, "tool", "policy", str(IMPLEMENTATION_ID), "--remote", "origin"
+    )
+
+    assert status == 0
+    assert printed.splitlines()[0] == "Data Labels: public, restricted, as declared here"
+
+    status, printed, _ = said(
+        capsys, "tool", "policy", str(IMPLEMENTATION_ID), "--clear", "--remote", "origin"
+    )
+
+    assert printed.splitlines() == [
+        f"Cleared the data labels declared for tool implementation {IMPLEMENTATION_ID}.",
+        "Data Labels: undeclared, so public and internal",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("labels", "message"),
+    [
+        ("secret", "argument --data-labels: 'secret' is not public, internal or restricted"),
+        ("public,public", "argument --data-labels: name each label once"),
+    ],
+)
+def test_labels_the_command_line_cannot_read_are_refused_before_anything_is_asked(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+    labels: str,
+    message: str,
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        main(("tool", "policy", str(IMPLEMENTATION_ID), "--data-labels", labels))
+
+    assert exited.value.code == 2
+    assert capsys.readouterr().err.endswith(f"error: {message}\n")

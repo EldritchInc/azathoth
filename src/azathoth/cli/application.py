@@ -153,6 +153,7 @@ from azathoth.cli.tools import (
     show_tool,
     show_tool_implementation,
     show_tool_test_case,
+    tool_policy,
 )
 from azathoth.cli.usage import (
     model_usage,
@@ -481,6 +482,7 @@ def _dispatch(
             show_tool=show_tool,
             show_tool_implementation=show_tool_implementation,
             show_tool_test_case=show_tool_test_case,
+            tool_policy=tool_policy,
             tool_usage=tool_usage,
             verify_tool=verify_tool,
             tool_from_mcp=tool_from_mcp,

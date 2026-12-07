@@ -26,6 +26,7 @@ from azathoth.cli.service import (
     import_note,
     service_instance,
 )
+from azathoth.sensitivity import Sensitivity
 
 
 def list_tools() -> int:
@@ -130,6 +131,66 @@ def show_tool_implementation(
     return 0
 
 
+def tool_policy(
+    implementation_id: UUID,
+    *,
+    data_labels: tuple[Sensitivity, ...] | None = None,
+    clear: bool = False,
+) -> int:
+    """Show, or declare, the labels one implementation may be given here (ADR 0163).
+
+    Labels given replace any declared before, and outrank those the
+    implementation declares itself; clearing returns it to its own. Given
+    neither, what stands is shown and nothing is written. It asks
+    `tools.declare_data_labels`, here or on a remote, which records who
+    declared them and when.
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        instance = service_instance(configuration)
+
+        if data_labels is None and not clear:
+            _print_data_label_policy(instance.tools.implementation(implementation_id))
+
+            return 0
+
+        detail = instance.tools.declare_data_labels(
+            implementation_id, None if clear else data_labels
+        )
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    if clear:
+        print(f"Cleared the data labels declared for tool implementation {implementation_id}.")
+    else:
+        print(f"Declared the data labels of tool implementation {implementation_id}.")
+
+    _print_data_label_policy(detail)
+
+    return 0
+
+
+def _print_data_label_policy(
+    implementation: api.ToolImplementationDetail,
+) -> None:
+    """Render the labels one implementation may be given, and who declared them, if anyone here."""
+
+    print(f"Data Labels: {_data_labels(implementation)}")
+
+    if implementation.data_labels_from == "policy":
+        author = implementation.data_labels_declared_by
+        declared_at = implementation.data_labels_declared_at
+
+        print(f"Declared By: {'unknown' if author is None else author.name}")
+
+        if declared_at is not None:
+            print(f"Declared At: {declared_at.isoformat()}")
+
+
 def list_tool_test_cases(
     tool_id: UUID,
 ) -> int:
@@ -220,6 +281,9 @@ def _data_labels(
 
     if implementation.data_labels_from == "undeclared":
         return f"undeclared, so {_listed(labels, 'and')}"
+
+    if implementation.data_labels_from == "policy":
+        return f"{', '.join(labels)}, as declared here"
 
     return ", ".join(labels)
 
@@ -502,5 +566,6 @@ __all__ = [
     "print_standard_tool",
     "show_tool",
     "show_tool_implementation",
+    "tool_policy",
     "show_tool_test_case",
 ]

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, _SubParsersAction
+from argparse import ArgumentParser, ArgumentTypeError, _SubParsersAction
 from pathlib import Path
 from uuid import UUID
 
 from azathoth.cli.parsing.common import positive_integer
 from azathoth.cli.parsing.revision_diffs import add_diff_parser
+from azathoth.sensitivity import Sensitivity
 
 TOOL_COMMAND = "tool"
 
@@ -21,6 +22,7 @@ TOOL_IMPLEMENTATION_SHOW_ACTION = "implementation-show"
 TOOL_IMPORT_ACTION = "import"
 TOOL_INSTALL_STANDARD_ACTION = "install-standard"
 TOOL_LIST_ACTION = "list"
+TOOL_POLICY_ACTION = "policy"
 TOOL_SHOW_ACTION = "show"
 TOOL_TEST_CASES_ACTION = "test-cases"
 TOOL_TEST_CASE_SHOW_ACTION = "test-case-show"
@@ -35,6 +37,8 @@ TOOL_MCP_GRANTS_ATTRIBUTE = "tool_mcp_grants"
 TOOL_MCP_TIMEOUT_ATTRIBUTE = "tool_mcp_timeout_seconds"
 TOOL_MCP_TOOL_ATTRIBUTE = "tool_mcp_tool"
 TOOL_MCP_URL_ATTRIBUTE = "tool_mcp_url"
+TOOL_DATA_LABELS_ATTRIBUTE = "tool_data_labels"
+TOOL_CLEAR_DATA_LABELS_ATTRIBUTE = "tool_clear_data_labels"
 TOOL_HISTORY_LIMIT_ATTRIBUTE = "tool_history_limit"
 TOOL_HISTORY_VERSION_ATTRIBUTE = "tool_history_version"
 TOOL_REVISION_ATTRIBUTE = "tool_revision"
@@ -42,6 +46,24 @@ TOOL_ID_ATTRIBUTE = "tool_id"
 TOOL_IMPLEMENTATION_ID_ATTRIBUTE = "tool_implementation_id"
 TOOL_TEST_CASE_ID_ATTRIBUTE = "tool_test_case_id"
 TOOL_VERSION_ATTRIBUTE = "tool_version"
+
+
+def data_labels(
+    text: str,
+) -> tuple[Sensitivity, ...]:
+    """Read labels separated by commas, each public, internal or restricted, each once."""
+
+    names = [name.strip() for name in text.split(",")]
+    known = [label.value for label in Sensitivity]
+
+    for name in names:
+        if name not in known:
+            raise ArgumentTypeError(f"{name!r} is not public, internal or restricted")
+
+    if len(set(names)) != len(names):
+        raise ArgumentTypeError("name each label once")
+
+    return tuple(Sensitivity(name) for name in names)
 
 
 def add_tool_parser(
@@ -262,6 +284,41 @@ def add_tool_parser(
         type=UUID,
         metavar="IMPLEMENTATION_ID",
         help="Tool implementation UUID to inspect.",
+    )
+
+    tool_policy_parser = tool_actions.add_parser(
+        TOOL_POLICY_ACTION,
+        help=(
+            "Show, or declare, the labels of the data one tool implementation may be given "
+            "here (ADR 0163)."
+        ),
+    )
+
+    tool_policy_parser.add_argument(
+        TOOL_IMPLEMENTATION_ID_ATTRIBUTE,
+        type=UUID,
+        metavar="IMPLEMENTATION_ID",
+        help="Tool implementation UUID.",
+    )
+
+    tool_policy_choice = tool_policy_parser.add_mutually_exclusive_group()
+
+    tool_policy_choice.add_argument(
+        "--data-labels",
+        dest=TOOL_DATA_LABELS_ATTRIBUTE,
+        type=data_labels,
+        metavar="LABELS",
+        help=(
+            "The labels it may be given, separated by commas, from public, internal and "
+            "restricted; they replace any declared before, and its own."
+        ),
+    )
+
+    tool_policy_choice.add_argument(
+        "--clear",
+        dest=TOOL_CLEAR_DATA_LABELS_ATTRIBUTE,
+        action="store_true",
+        help="Clear the labels declared here, so it may be given those it declares.",
     )
 
     tool_test_cases_parser = tool_actions.add_parser(

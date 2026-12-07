@@ -217,6 +217,7 @@ class AuditEventKind(StrEnum):
     MODEL_AUTHORIZED = "model_authorized"
     MODEL_REMOVED = "model_removed"
     DATA_POLICY_DECLARED = "data_policy_declared"
+    TOOL_POLICY_DECLARED = "tool_policy_declared"
     JUDGE_ADDED = "judge_added"
     JUDGE_REMOVED = "judge_removed"
     RUN_ANNOTATED = "run_annotated"
@@ -263,6 +264,7 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.MODEL_AUTHORIZED: Action.AUTHORIZE_MODEL,
     AuditEventKind.MODEL_REMOVED: Action.AUTHORIZE_MODEL,
     AuditEventKind.DATA_POLICY_DECLARED: Action.DECLARE_POLICY,
+    AuditEventKind.TOOL_POLICY_DECLARED: Action.DECLARE_POLICY,
     AuditEventKind.JUDGE_ADDED: Action.MANAGE_JUDGES,
     AuditEventKind.JUDGE_REMOVED: Action.MANAGE_JUDGES,
     AuditEventKind.RUN_ANNOTATED: Action.ANNOTATE_RUN,

@@ -133,6 +133,7 @@ from azathoth.cli.tools import (
     show_tool,
     show_tool_implementation,
     show_tool_test_case,
+    tool_policy,
 )
 from azathoth.cli.usage import (
     model_usage,
@@ -265,6 +266,7 @@ __all__ = [
     "show_workflow",
     "show_workflow_production",
     "tool_from_mcp",
+    "tool_policy",
     "tool_usage",
     "verify_tool",
 ]

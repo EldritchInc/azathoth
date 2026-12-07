@@ -34,21 +34,24 @@ def test_an_implementation_shows_what_it_declares(
     assert (shown.data_labels, shown.data_labels_from) == (EVERY_LABEL, "implementation")
 
 
+ECHO_DOCUMENT: dict[str, JsonValue] = {
+    "definition": {
+        "id": "81630000-0000-4000-8000-000000000031",
+        "name": "echo",
+        "description": "Echo the inputs.",
+        "version": "1.0.0",
+        "input_schema": {"json_schema": {"type": "object"}},
+        "output_schema": {"json_schema": {"type": "object"}},
+    },
+    "implementations": [implementation("python").model_dump(mode="json")],
+}
+"""A tool whose one implementation runs in Azathoth's process and declares nothing."""
+
+
 def test_an_implementation_declaring_nothing_shows_what_it_may_do_and_be_given(
     instance: api.Azathoth,
 ) -> None:
-    document: dict[str, JsonValue] = {
-        "definition": {
-            "id": "81630000-0000-4000-8000-000000000031",
-            "name": "echo",
-            "description": "Echo the inputs.",
-            "version": "1.0.0",
-            "input_schema": {"json_schema": {"type": "object"}},
-            "output_schema": {"json_schema": {"type": "object"}},
-        },
-        "implementations": [implementation("python").model_dump(mode="json")],
-    }
-    instance.tools.import_document(document)
+    instance.tools.import_document(ECHO_DOCUMENT)
 
     shown = instance.tools.implementation(IMPLEMENTATION_ID)
 
