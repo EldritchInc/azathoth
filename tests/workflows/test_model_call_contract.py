@@ -3,6 +3,9 @@
 Azathoth asks a model in five places: a prompt step, a decision step, a
 semantic judge, an embedding, and `ModelExecutor`. Each returns what its
 call cost as the reply said: billed, estimated, or unknown, never free.
+Each asks the model it is given; a runtime that keeps spend gives them
+metered models, so the calls that reach a provider are its `SpendMeter`'s,
+which writes each to the spend ledger as it is answered (ADR 0164).
 
 A step's call is asked while that step is current, so whatever is asked
 knows the step, its attempt, its run, and the root run of its tree. A child
@@ -59,6 +62,9 @@ ASKING = frozenset({"complete", "decide", "embed"})
 
 MODEL_CALLS = {
     ("azathoth/api/catalog.py", "Models.embed", "embed", "embedder"),
+    ("azathoth/budgets/metering.py", "SpendMeter.completion", "complete", "model"),
+    ("azathoth/budgets/metering.py", "SpendMeter.decision", "decide", "model"),
+    ("azathoth/budgets/metering.py", "SpendMeter.embedding", "embed", "model"),
     (
         "azathoth/evaluation/semantic.py",
         "SemanticEvaluator.evaluate",

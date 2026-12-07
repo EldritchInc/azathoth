@@ -1153,7 +1153,8 @@ def configured_runtime(
     """Compose the runtime that runs and promotions need, as the command line does.
 
     The providers are asked which models they serve now, so a promotion
-    chooses among the models a run would.
+    chooses among the models a run would. Every model call the runtime
+    makes is written to the database's spend ledger (ADR 0164).
     """
 
     models = discover(repositories, directories())
@@ -1170,6 +1171,7 @@ def configured_runtime(
         judges=repositories.judges.rotation(),
         tool_data_labels=declared_tool_data_labels(repositories.tool_policies),
         refused_tool_side_effects=refused_tool_side_effects(repositories.tool_policies),
+        model_spend=repositories.model_spend,
     )
 
 

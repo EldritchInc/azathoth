@@ -1,0 +1,390 @@
+"""Every model call goes through one meter, which writes it to the spend ledger (ADR 0164).
+
+A runtime given a spend ledger wraps each model of its registry in a
+metered model. Prompt steps, decision steps and judges are given those
+models, and the service API's embeddings are asked of one, so every call
+the instance makes is asked by its `SpendMeter`, which writes the call the
+moment it is answered. A call that fails is written nowhere: no reply came,
+so none says what it cost.
+
+A step's call is written with the step current when it was asked (ADR
+0104), so the ledger knows each call's run and the root run of its tree,
+whether the run is a child in its parent's process or in its own.
+
+Wrapping is idempotent: a model already metered is kept as it is, so a
+registry handed from one runtime to another is metered once.
+"""
+
+from collections.abc import Callable
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from azathoth.budgets.spend import ModelSpendRepository, SpendKind, SpentCall
+from azathoth.context import active_step_lineage
+from azathoth.costs import CostBasis
+from azathoth.providers import (
+    DecisionModel,
+    DecisionRequest,
+    DecisionResponse,
+    EffortLanguageModel,
+    EmbeddingModel,
+    EmbeddingRequest,
+    EmbeddingResponse,
+    LanguageModel,
+    LanguageModelRegistry,
+    ModelEffort,
+    ModelResponse,
+    Prompt,
+    with_effort,
+)
+
+
+def _now() -> datetime:
+    """Return the time now, in UTC."""
+
+    return datetime.now(UTC)
+
+
+class SpendMeter:
+    """Ask every model this instance calls, and write each call to the spend ledger."""
+
+    def __init__(
+        self,
+        spend: ModelSpendRepository,
+        *,
+        clock: Callable[[], datetime] = _now,
+    ) -> None:
+        self._spend = spend
+        self._clock = clock
+
+    @property
+    def spend(
+        self,
+    ) -> ModelSpendRepository:
+        """Return the ledger the meter writes to."""
+
+        return self._spend
+
+    async def completion(
+        self,
+        asked: str,
+        model: LanguageModel,
+        prompt: Prompt,
+    ) -> ModelResponse:
+        """Ask a language model to complete a prompt, and write the call."""
+
+        asked_at = self._clock()
+        response = await model.complete(prompt)
+
+        self._record(
+            "completion",
+            asked,
+            asked_at,
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            cost_usd=response.estimated_cost_usd,
+            cost_basis=response.cost_basis,
+        )
+
+        return response
+
+    async def decision(
+        self,
+        asked: str,
+        model: DecisionModel,
+        request: DecisionRequest,
+    ) -> DecisionResponse:
+        """Ask a decision model to answer its questions, and write the call."""
+
+        asked_at = self._clock()
+        response = await model.decide(request)
+
+        self._record(
+            "decision",
+            asked,
+            asked_at,
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            cost_usd=response.estimated_cost_usd,
+            cost_basis=response.cost_basis,
+        )
+
+        return response
+
+    async def embedding(
+        self,
+        asked: str,
+        model: EmbeddingModel,
+        request: EmbeddingRequest,
+    ) -> EmbeddingResponse:
+        """Ask an embedding model to embed texts, and write the call."""
+
+        asked_at = self._clock()
+        response = await model.embed(request)
+
+        self._record(
+            "embedding",
+            asked,
+            asked_at,
+            provider=response.provider,
+            model=response.model,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=None,
+            cost_usd=response.estimated_cost_usd,
+            cost_basis=response.cost_basis,
+        )
+
+        return response
+
+    def _record(
+        self,
+        kind: SpendKind,
+        asked: str,
+        asked_at: datetime,
+        *,
+        provider: str,
+        model: str,
+        prompt_tokens: int | None,
+        completion_tokens: int | None,
+        cost_usd: float | None,
+        cost_basis: CostBasis | None,
+    ) -> None:
+        """Write one answered call, naming the step current when it was asked."""
+
+        step = active_step_lineage()
+
+        self._spend.record(
+            SpentCall(
+                id=uuid4(),
+                kind=kind,
+                asked=asked,
+                provider=provider,
+                model=model,
+                asked_at=asked_at,
+                answered_at=max(self._clock(), asked_at),
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                cost_usd=cost_usd,
+                cost_basis=cost_basis,
+                workflow_id=None if step is None else step.step.workflow_id,
+                run_id=None if step is None else step.step.run_id,
+                step_id=None if step is None else step.step.step_id,
+                attempt=None if step is None else step.step.attempt,
+                root_run_id=None if step is None else step.root.run_id,
+            )
+        )
+
+
+class MeteredLanguageModel:
+    """A language model whose every completion is asked by a meter."""
+
+    def __init__(
+        self,
+        model: LanguageModel,
+        *,
+        asked: str,
+        meter: SpendMeter,
+    ) -> None:
+        self._model = model
+        self._asked = asked
+        self._meter = meter
+
+    @property
+    def asked(
+        self,
+    ) -> str:
+        """Return the model as it is asked for."""
+
+        return self._asked
+
+    @property
+    def model(
+        self,
+    ) -> LanguageModel:
+        """Return the model the meter asks."""
+
+        return self._model
+
+    async def complete(
+        self,
+        prompt: Prompt,
+    ) -> ModelResponse:
+        """Complete a prompt through the meter."""
+
+        return await self._meter.completion(self._asked, self._model, prompt)
+
+
+class MeteredEffortLanguageModel(MeteredLanguageModel):
+    """A metered language model that can be asked for an effort (ADR 0152)."""
+
+    def __init__(
+        self,
+        model: EffortLanguageModel,
+        *,
+        asked: str,
+        meter: SpendMeter,
+    ) -> None:
+        super().__init__(model, asked=asked, meter=meter)
+        self._effort_model = model
+
+    def at_effort(
+        self,
+        effort: ModelEffort,
+    ) -> LanguageModel:
+        """Return the model asked for an effort, metered as asked for it."""
+
+        return MeteredLanguageModel(
+            self._effort_model.at_effort(effort),
+            asked=with_effort(self._asked, effort),
+            meter=self._meter,
+        )
+
+
+class MeteredDecisionModel:
+    """A decision model whose every decision is asked by a meter."""
+
+    def __init__(
+        self,
+        model: DecisionModel,
+        *,
+        asked: str,
+        meter: SpendMeter,
+    ) -> None:
+        self._model = model
+        self._asked = asked
+        self._meter = meter
+
+    async def decide(
+        self,
+        request: DecisionRequest,
+    ) -> DecisionResponse:
+        """Answer the request's questions through the meter."""
+
+        return await self._meter.decision(self._asked, self._model, request)
+
+
+class MeteredEmbeddingModel:
+    """An embedding model whose every embedding is asked by a meter."""
+
+    def __init__(
+        self,
+        model: EmbeddingModel,
+        *,
+        asked: str,
+        meter: SpendMeter,
+    ) -> None:
+        self._model = model
+        self._asked = asked
+        self._meter = meter
+
+    async def embed(
+        self,
+        request: EmbeddingRequest,
+    ) -> EmbeddingResponse:
+        """Embed the request's texts through the meter."""
+
+        return await self._meter.embedding(self._asked, self._model, request)
+
+
+def metered_language_model(
+    model: LanguageModel,
+    *,
+    asked: str,
+    meter: SpendMeter,
+) -> LanguageModel:
+    """Return a language model asked through a meter, keeping one already metered."""
+
+    if isinstance(model, MeteredLanguageModel):
+        return model
+
+    if isinstance(model, EffortLanguageModel):
+        return MeteredEffortLanguageModel(model, asked=asked, meter=meter)
+
+    return MeteredLanguageModel(model, asked=asked, meter=meter)
+
+
+def metered_decision_model(
+    model: DecisionModel,
+    *,
+    asked: str,
+    meter: SpendMeter,
+) -> DecisionModel:
+    """Return a decision model asked through a meter, keeping one already metered."""
+
+    if isinstance(model, MeteredDecisionModel):
+        return model
+
+    return MeteredDecisionModel(model, asked=asked, meter=meter)
+
+
+def metered_embedding_model(
+    model: EmbeddingModel,
+    *,
+    asked: str,
+    meter: SpendMeter,
+) -> EmbeddingModel:
+    """Return an embedding model asked through a meter, keeping one already metered."""
+
+    if isinstance(model, MeteredEmbeddingModel):
+        return model
+
+    return MeteredEmbeddingModel(model, asked=asked, meter=meter)
+
+
+def metered_registry(
+    registry: LanguageModelRegistry,
+    meter: SpendMeter,
+) -> LanguageModelRegistry:
+    """Return a registry whose every model is asked through a meter, in the same order."""
+
+    models: dict[str, LanguageModel] = {}
+    decision_models: dict[str, DecisionModel] = {}
+    embedding_models: dict[str, EmbeddingModel] = {}
+
+    for identifier in registry.identifiers:
+        model = registry.get(identifier)
+
+        assert model is not None
+
+        models[identifier] = metered_language_model(model, asked=identifier, meter=meter)
+
+    for identifier in registry.decision_identifiers:
+        decision_model = registry.get_decision(identifier)
+
+        assert decision_model is not None
+
+        decision_models[identifier] = metered_decision_model(
+            decision_model, asked=identifier, meter=meter
+        )
+
+    for identifier in registry.embedding_identifiers:
+        embedding_model = registry.get_embedding(identifier)
+
+        assert embedding_model is not None
+
+        embedding_models[identifier] = metered_embedding_model(
+            embedding_model, asked=identifier, meter=meter
+        )
+
+    return LanguageModelRegistry(
+        models,
+        decision_models=decision_models,
+        embedding_models=embedding_models,
+    )
+
+
+__all__ = [
+    "MeteredDecisionModel",
+    "MeteredEffortLanguageModel",
+    "MeteredEmbeddingModel",
+    "MeteredLanguageModel",
+    "SpendMeter",
+    "metered_decision_model",
+    "metered_embedding_model",
+    "metered_language_model",
+    "metered_registry",
+]

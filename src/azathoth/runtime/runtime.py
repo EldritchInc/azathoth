@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from uuid import UUID
 
+from azathoth.budgets import ModelSpendRepository, SpendMeter, metered_registry
 from azathoth.evaluation import (
     JudgeRotation,
     OutcomeEvaluator,
@@ -59,12 +60,17 @@ class AzathothRuntime:
         judges: JudgeRotation | None = None,
         tool_data_labels: Mapping[UUID, tuple[Sensitivity, ...]] | None = None,
         refused_tool_side_effects: frozenset[SideEffect] = frozenset(),
+        model_spend: ModelSpendRepository | None = None,
     ) -> None:
         """Compose a runtime.
 
         `tool_data_labels` holds the labels this instance's operator declares
         each tool implementation may be given, by implementation, and
         `refused_tool_side_effects` what it refuses tools do (ADR 0163).
+
+        Given `model_spend`, every model the runtime's steps and judges ask
+        is asked through a `SpendMeter`, which writes each call there as it
+        is answered (ADR 0164).
         """
 
         self._workflows = workflows
@@ -80,7 +86,11 @@ class AzathothRuntime:
 
         self._models = models
         self._portfolio = portfolio
-        self._language_models = language_models
+        self._language_models = (
+            language_models
+            if model_spend is None
+            else metered_registry(language_models, SpendMeter(model_spend))
+        )
 
         self._tools = tools if tools is not None else ToolCatalog()
 
@@ -135,7 +145,7 @@ class AzathothRuntime:
 
     @property
     def language_models(self) -> LanguageModelRegistry:
-        """Return executable language-model implementations."""
+        """Return executable language-model implementations, metered when spend is kept."""
 
         return self._language_models
 

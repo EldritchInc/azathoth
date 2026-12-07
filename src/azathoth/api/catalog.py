@@ -32,6 +32,7 @@ from azathoth.api.models import (
     ProductionStepUsage,
 )
 from azathoth.api.usage import model_usage_of
+from azathoth.budgets import SpendMeter, metered_embedding_model
 from azathoth.persistence.repositories import Repositories
 from azathoth.providers import (
     EmbeddingRequest,
@@ -330,7 +331,8 @@ class Models:
         `dimensions` asks a model that can shorten its vectors for that many.
         The model need not be in the portfolio: it is named exactly, as a
         step's fixed model is. An embedding spends what a run of a model
-        spends, so it is the `run_workflow` action.
+        spends, so it is the `run_workflow` action, and it is written to the
+        spend ledger as it is answered (ADR 0164).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -351,7 +353,8 @@ class Models:
                 "Embed at least one text, none of them blank, in a positive dimension."
             ) from exc
 
-        catalog = discover(self._repositories(), self._directories())
+        repositories = self._repositories()
+        catalog = discover(repositories, self._directories())
         model = catalog.get(identifier)
 
         if model is None:
@@ -360,10 +363,13 @@ class Models:
         if ModelModality.EMBEDDINGS not in model.output_modalities:
             raise InvalidArgumentError(f"Model {identifier!r} is not an embedding model.")
 
+        served = self._registry(catalog).get_embedding(identifier) if self._registry else None
         embedder = (
-            self._registry(catalog).get_embedding(identifier)
-            if self._registry is not None
-            else None
+            None
+            if served is None
+            else metered_embedding_model(
+                served, asked=identifier, meter=SpendMeter(repositories.model_spend)
+            )
         )
 
         if embedder is None:

@@ -237,6 +237,11 @@ LanguageModelRegistry
 A model represented in metadata is not necessarily executable in every runtime
 process.
 
+A runtime given a spend ledger, `AzathothRuntime(model_spend=...)`, asks
+every model of its registry through a `SpendMeter`, which writes each call
+to the ledger as it is answered (ADR 0164). The command line and the service
+API compose every runtime with their database's ledger.
+
 ## Tool Configuration
 
 The runtime exposes both durable tool capability and durable implementation
