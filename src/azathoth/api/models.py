@@ -1751,6 +1751,22 @@ class StepMetrics(ApiModel):
         description="The effort the model was asked for, or None when it was asked for none.",
     )
 
+    cached_prompt_tokens: int | None = Field(
+        default=None,
+        description=(
+            "The prompt tokens the provider read from its own prompt cache, or None when the "
+            "reply named none."
+        ),
+    )
+
+    cache_write_prompt_tokens: int | None = Field(
+        default=None,
+        description=(
+            "The prompt tokens the provider wrote to its prompt cache, or None when the reply "
+            "named none."
+        ),
+    )
+
 
 class StepFailure(ApiModel):
     """One attempt of a step that failed."""
@@ -2707,6 +2723,25 @@ class SpendTotals(ApiModel):
     unpriced_calls: int = Field(
         ge=0,
         description="How many of the calls have no known cost.",
+    )
+
+    estimated_then_usd: float | None = Field(
+        default=None,
+        ge=0.0,
+        description=(
+            "What the calls not billed cost at the price in effect when each ran: a call's "
+            "recorded tokens at its provider's price as last observed by then, else the prices "
+            "document's, else what it recorded. None where it is what they recorded."
+        ),
+    )
+
+    unpriced_then_calls: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "How many calls nothing priced, then or when recorded; None beside "
+            "`estimated_then_usd`."
+        ),
     )
 
 

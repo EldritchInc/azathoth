@@ -524,6 +524,16 @@ cache, which `prompt_tokens` also includes, charged at
 cached or write rate, serialize as they always did, so no model's
 fingerprint changes.
 
+## Prices Over Time
+
+The prices document's version 2 dates each model's prices, and
+`ModelPrices.price(identifier, at)` returns the one in effect at a time
+(ADR 0162). `PriceHistory.price_at(identifier, at)` says what a model cost
+then: its provider's own price as last observed by then, from the provider
+model observations, else the document's, as a `PriceInEffect` naming its
+source. A price `PricedModelDirectory` fills in is marked `priced_by:
+"document"`, so an observation of it is never taken for the provider's.
+
 ## Model Executor
 
 `ModelExecutor` executes durable provider-neutral `ModelRequest` values through

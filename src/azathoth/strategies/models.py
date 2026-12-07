@@ -61,8 +61,11 @@ class StrategyExecutionMetrics(BaseModel):
     its model (ADR 0152). `replay_key` is the key the model's answer is
     kept under for replaying, and `replayed_from` the step whose recorded
     answer was given again instead of asking the model, which cost nothing
-    and took no tokens (ADR 0153). Metrics without them serialize as they
-    always did.
+    and took no tokens (ADR 0153). `cached_prompt_tokens` and
+    `cache_write_prompt_tokens` count the prompt tokens the provider read
+    from its own prompt cache and wrote there, when the reply named any,
+    so the call can be priced again from what it recorded (ADR 0146).
+    Metrics without them serialize as they always did.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -72,6 +75,8 @@ class StrategyExecutionMetrics(BaseModel):
     prompt_tokens: int | None = Field(default=None, ge=0)
     completion_tokens: int | None = Field(default=None, ge=0)
     total_tokens: int | None = Field(default=None, ge=0)
+    cached_prompt_tokens: int | None = Field(default=None, ge=0)
+    cache_write_prompt_tokens: int | None = Field(default=None, ge=0)
     latency_ms: int | None = Field(default=None, ge=0)
     estimated_cost_usd: float | None = Field(default=None, ge=0.0)
     cost_basis: CostBasis | None = None
@@ -84,9 +89,15 @@ class StrategyExecutionMetrics(BaseModel):
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, Any]:
-        """Serialize the metrics, leaving out an effort and replay fields they do not have."""
+        """Serialize the metrics, leaving out an effort, cached counts and replay fields unknown."""
 
         serialized: dict[str, Any] = handler(self)
+
+        if self.cached_prompt_tokens is None:
+            serialized.pop("cached_prompt_tokens", None)
+
+        if self.cache_write_prompt_tokens is None:
+            serialized.pop("cache_write_prompt_tokens", None)
 
         if self.effort is None:
             serialized.pop("effort", None)
@@ -133,6 +144,21 @@ class StrategyExecutionMetrics(BaseModel):
             and self.total_tokens != self.prompt_tokens + self.completion_tokens
         ):
             raise ValueError("Total tokens must equal prompt tokens plus completion tokens.")
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_cached_prompt_tokens(self) -> "StrategyExecutionMetrics":
+        """Refuse more cached and written prompt tokens than the prompt had."""
+
+        if (
+            self.prompt_tokens is not None
+            and (self.cached_prompt_tokens or 0) + (self.cache_write_prompt_tokens or 0)
+            > self.prompt_tokens
+        ):
+            raise ValueError(
+                "A call cannot have more cached or written prompt tokens than prompt tokens."
+            )
 
         return self
 

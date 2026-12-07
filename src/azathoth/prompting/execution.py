@@ -110,6 +110,8 @@ async def execute_prompt_response(
             prompt_tokens=response.prompt_tokens,
             completion_tokens=response.completion_tokens,
             total_tokens=response.total_tokens,
+            cached_prompt_tokens=response.cached_prompt_tokens or None,
+            cache_write_prompt_tokens=response.cache_write_prompt_tokens or None,
             latency_ms=response.latency_ms,
             estimated_cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,

@@ -1,6 +1,6 @@
 # ADR 0146: Prices for Models Their Provider Does Not Price
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0162
 - Date: 2026-11-30
 
 ## Context

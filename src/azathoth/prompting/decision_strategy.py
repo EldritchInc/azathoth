@@ -10,6 +10,7 @@ from azathoth.providers import (
     DecisionRequest,
     ModelRequirements,
     PromptContentError,
+    split_effort,
 )
 from azathoth.sensitivity import (
     RESTRICTED_REFUSAL_HINT,
@@ -133,6 +134,11 @@ class ContextDecisionStrategy:
                 latency_ms=response.latency_ms,
                 estimated_cost_usd=response.estimated_cost_usd,
                 cost_basis=response.cost_basis,
+                effort=(
+                    None
+                    if self._model_binding is None
+                    else split_effort(self._model_binding.identifier)[1]
+                ),
                 replay_key=(
                     None
                     if self._model_binding is None

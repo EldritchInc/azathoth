@@ -12,7 +12,8 @@ Azathoth 1.8 runs child workflows in their parent's process. A map of 100
 items started 100 processes, each loading Azathoth and asking every provider
 for its models; it now starts none, and asks each provider once. It also
 stores a run's context once: a run of 100 steps took 9,592 KiB, and now
-takes 359 KiB. And each step is given only what it reads.
+takes 359 KiB. Each step is given only what it reads, and spend prices
+every call at the price in effect when it ran.
 
 ### Child Workflows
 
@@ -40,6 +41,25 @@ takes 359 KiB. And each step is given only what it reads.
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
+
+### Prices Over Time
+
+- Spend prices each call that was not billed at the price in effect when it
+  ran: its recorded tokens at its provider's own price as last observed by
+  then, else the prices document's ([ADR 0162](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0162-price-spend-at-the-price-in-effect-when-each-call-ran.md)). A call unpriced when
+  it ran is priced once its price is given, dated, and a corrected price
+  corrects every call made at it. What each call recorded is kept beside
+  it, and a billed cost is never priced again.
+- `azathoth spend` says what the calls cost "at prices then" beside what
+  they recorded, wherever the two differ. The service API's spend totals
+  gain `estimated_then_usd` and `unpriced_then_calls`, and the CSV two
+  trailing columns of the same names, empty where nothing differs.
+- The prices document's version 2 dates each model's prices, each in effect
+  `from` a date or a time `until` another. Version 1 documents are read as
+  they always were, their prices in effect at every time.
+- A step and a judge call record the prompt tokens their provider read from
+  its prompt cache and wrote there, and a decision step the effort its
+  model was asked for.
 
 ### Steps Given What They Read
 

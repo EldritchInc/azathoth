@@ -179,6 +179,7 @@ from azathoth.providers.mistral import (
 )
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
+    DatedModelPricing,
     ModelPrices,
     ModelPricesConfigurationError,
     PricedModelDirectory,
@@ -270,6 +271,11 @@ from azathoth.providers.portfolio_loader import (
 from azathoth.providers.portfolio_provenance import PolicyDeclaration, PortfolioProvenance
 from azathoth.providers.portfolio_repository import (
     ModelPortfolioRepository,
+)
+from azathoth.providers.price_history import (
+    PriceHistory,
+    PriceInEffect,
+    PriceSource,
 )
 from azathoth.providers.pricing import TOKENS_PER_MILLION, estimated_cost
 from azathoth.providers.protocol import EffortLanguageModel, LanguageModel
@@ -401,6 +407,7 @@ __all__ = [
     "DEFAULT_ANTHROPIC_MAX_TOKENS",
     "anthropic_request",
     "MODEL_PRICES_VARIABLE",
+    "DatedModelPricing",
     "ModelPrices",
     "ModelPricesConfigurationError",
     "PricedModelDirectory",
@@ -541,6 +548,9 @@ __all__ = [
     "PromptContentError",
     "PromptPart",
     "ProviderIntegration",
+    "PriceHistory",
+    "PriceInEffect",
+    "PriceSource",
     "ProviderModel",
     "ProviderModelCatalogSynchronizer",
     "ProviderModelDirectory",

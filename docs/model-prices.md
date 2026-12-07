@@ -56,6 +56,45 @@ $env:AZATHOTH_MODEL_PRICES = "$HOME\model-prices.json"
 azathoth model show anthropic/claude-opus-5-5
 ```
 
+## Prices Over Time
+
+A model's price changes. Version 2 of the document says what it cost when:
+each model has a list of prices, each in effect `from` a date or a time
+`until` another.
+
+```json
+{
+  "version": 2,
+  "models": {
+    "anthropic/claude-opus-5-5": [
+      {
+        "until": "2026-11-01",
+        "input_usd_per_million_tokens": 15,
+        "output_usd_per_million_tokens": 75
+      },
+      {
+        "from": "2026-11-01",
+        "input_usd_per_million_tokens": 5,
+        "output_usd_per_million_tokens": 25
+      }
+    ]
+  }
+}
+```
+
+- A date, such as `2026-11-01`, is its midnight in UTC. A time, such as
+  `2026-11-01T09:00:00-05:00`, says its offset.
+- A price with no `until` runs until the next one's `from`, and the last
+  until you add another. Only a model's first price may name no `from`; it
+  is in effect from the start.
+- List a model's prices in the order they took effect. Prices that overlap,
+  come out of order or end before they begin are refused, naming the model
+  and the dates. Between two prices, a model is unpriced.
+- A version 1 document is read as it always was: its prices are in effect
+  at every time.
+
+## Where a Declared Price Is Used
+
 A declared price fills in only where a model's provider gives none. It
 never overrides a provider's own price, which is the truth about what that
 provider charges. A model the document prices that its provider also
@@ -73,6 +112,14 @@ does not, Azathoth estimates it from the model's price: prompt tokens at
 the input price, those read from the cache at the cached price, those
 written to it at the write price, and output tokens at the output price.
 `azathoth spend` reports billed and estimated costs apart.
+
+Every call records its tokens, so `azathoth spend` also prices each call
+that was not billed at the price in effect when it ran: the provider's own,
+as Azathoth last saw it by then, else your document's price then. Give a
+model its price, dated, and every call it made is priced at it; correct a
+price, and every call made at it is corrected. What each call recorded is
+kept, and shown beside its price then wherever they differ. A billed cost
+is what the provider charged, and never changes.
 
 ## Troubleshooting
 

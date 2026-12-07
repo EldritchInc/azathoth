@@ -3878,17 +3878,36 @@ are. They are never added together. Each model call is counted once: a
 child run's cost is the child's, on its own model, and a judge's calls are
 the `judging` source, on the workflow they judged.
 
+Each call that was not billed is also priced at the price in effect when it
+ran: its recorded tokens at its provider's own price as last observed by
+then, else the prices document's then (ADR 0162). Wherever that differs from
+what the calls recorded, the report says so beside it:
+
+```text
+Estimated: $9.000000
+Calls: 1
+Unpriced Calls: 0
+Estimated At Prices Then: $4.500000
+Unpriced Calls At Prices Then: 0
+
+2026-11-18: $0.000000 billed, $9.000000 estimated, 1 call; at prices then $4.500000 estimated
+```
+
 `--output json` writes the service API's `SpendReport`, and `--output csv`
 writes a row for each group in each period, for a spreadsheet:
 
 ```text
-period_start,period_end,group,label,billed_usd,estimated_usd,calls,unpriced_calls
-2026-11-18T00:00:00-05:00,2026-11-19T00:00:00-05:00,<WORKFLOW_ID>,summarize,0.25,0.5,3,1
-2026-11-19T00:00:00-05:00,2026-11-20T00:00:00-05:00,,,0.0,0.0,0,0
+period_start,period_end,group,label,billed_usd,estimated_usd,calls,unpriced_calls,estimated_then_usd,unpriced_then_calls
+2026-11-18T00:00:00-05:00,2026-11-19T00:00:00-05:00,<WORKFLOW_ID>,summarize,0.25,0.5,3,1,,
+2026-11-19T00:00:00-05:00,2026-11-20T00:00:00-05:00,,,0.0,0.0,0,0,,
 ```
 
+`estimated_then_usd` and `unpriced_then_calls` are empty where the price
+then is what the calls recorded.
+
 `--output-file <PATH>` writes the report there instead. `spend` reads durable
-state only. It does not require provider credentials or runtime bootstrap.
+state, and the prices document `AZATHOTH_MODEL_PRICES` names, when it names
+one. It does not require provider credentials or runtime bootstrap.
 
 # Trace Model Usage
 
