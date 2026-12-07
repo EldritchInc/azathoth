@@ -2725,6 +2725,25 @@ class SpendTotals(ApiModel):
         description="How many of the calls have no known cost.",
     )
 
+    estimated_then_usd: float | None = Field(
+        default=None,
+        ge=0.0,
+        description=(
+            "What the calls not billed cost at the price in effect when each ran: a call's "
+            "recorded tokens at its provider's price as last observed by then, else the prices "
+            "document's, else what it recorded. None where it is what they recorded."
+        ),
+    )
+
+    unpriced_then_calls: int | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "How many calls nothing priced, then or when recorded; None beside "
+            "`estimated_then_usd`."
+        ),
+    )
+
 
 class SpendGroupTotals(SpendTotals):
     """What one group's calls cost: a workflow's, a model's, a provider's or a source's."""

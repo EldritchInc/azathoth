@@ -341,6 +341,8 @@ def test_a_report_as_csv_has_a_header_and_a_row_per_group_in_each_period(
         "estimated_usd",
         "calls",
         "unpriced_calls",
+        "estimated_then_usd",
+        "unpriced_then_calls",
     )
     assert rows_of(text) == [
         {
@@ -352,6 +354,8 @@ def test_a_report_as_csv_has_a_header_and_a_row_per_group_in_each_period(
             "estimated_usd": "0.0",
             "calls": "1",
             "unpriced_calls": "0",
+            "estimated_then_usd": "",
+            "unpriced_then_calls": "",
         },
         {
             "period_start": "2026-11-18T00:00:00-05:00",
@@ -362,6 +366,8 @@ def test_a_report_as_csv_has_a_header_and_a_row_per_group_in_each_period(
             "estimated_usd": "0.5",
             "calls": "2",
             "unpriced_calls": "1",
+            "estimated_then_usd": "",
+            "unpriced_then_calls": "",
         },
         {
             "period_start": "2026-11-19T00:00:00-05:00",
@@ -372,6 +378,8 @@ def test_a_report_as_csv_has_a_header_and_a_row_per_group_in_each_period(
             "estimated_usd": "0.0",
             "calls": "0",
             "unpriced_calls": "0",
+            "estimated_then_usd": "",
+            "unpriced_then_calls": "",
         },
     ]
 

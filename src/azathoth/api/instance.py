@@ -130,7 +130,7 @@ class Azathoth:
         self._provider_status = Providers(self._open_repositories, self._providers)
         self._experiments = Experiments(self._open_repositories, self._configured_runtime)
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
-        self._spend = Spend(self._open_repositories)
+        self._spend = Spend(self._open_repositories, self._providers)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(

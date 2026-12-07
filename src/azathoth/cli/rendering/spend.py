@@ -4,6 +4,10 @@ from azathoth.api import SpendPeriod, SpendPeriodTotals, SpendReport, SpendTotal
 
 UNPRICED_NOTE = "Unpriced calls have no known cost: they are counted, never taken as free."
 
+PRICES_THEN_NOTE = (
+    "At prices then: what the calls not billed cost at the price in effect when each ran."
+)
+
 
 def _dollars(amount: float) -> str:
     """Return an amount in US dollars, to the millionth."""
@@ -19,7 +23,16 @@ def _spent(totals: SpendTotals) -> str:
         f"{_dollars(totals.billed_usd)} billed, {_dollars(totals.estimated_usd)} estimated, {calls}"
     )
 
-    return line if totals.unpriced_calls == 0 else f"{line}, {totals.unpriced_calls} unpriced"
+    line = line if totals.unpriced_calls == 0 else f"{line}, {totals.unpriced_calls} unpriced"
+
+    if totals.estimated_then_usd is None:
+        return line
+
+    then = f"{line}; at prices then {_dollars(totals.estimated_then_usd)} estimated"
+
+    return (
+        then if not totals.unpriced_then_calls else f"{then}, {totals.unpriced_then_calls} unpriced"
+    )
 
 
 def _period_name(period: SpendPeriodTotals, length: SpendPeriod) -> str:
@@ -61,9 +74,18 @@ def render_spend_report(
             f"Estimated: {_dollars(report.totals.estimated_usd)}",
             f"Calls: {report.totals.calls}",
             f"Unpriced Calls: {report.totals.unpriced_calls}",
-            "",
         )
     )
+
+    if report.totals.estimated_then_usd is not None:
+        lines.extend(
+            (
+                f"Estimated At Prices Then: {_dollars(report.totals.estimated_then_usd)}",
+                f"Unpriced Calls At Prices Then: {report.totals.unpriced_then_calls}",
+            )
+        )
+
+    lines.append("")
 
     for period in report.periods:
         name = _period_name(period, report.period)
@@ -77,5 +99,8 @@ def render_spend_report(
 
     if report.totals.unpriced_calls > 0:
         lines.append(UNPRICED_NOTE)
+
+    if report.totals.estimated_then_usd is not None:
+        lines.append(PRICES_THEN_NOTE)
 
     return "\n".join(lines)

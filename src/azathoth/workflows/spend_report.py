@@ -6,6 +6,10 @@ is as long as it was. Every period in the range is listed, spent in or
 not, and the first and last are cut to the range. Billed and estimated
 dollars are kept apart, never added into one figure, and an unpriced call
 is counted, never taken for free.
+
+Where a ledger priced its calls again at the price in effect when each ran,
+totals also say what the calls not billed cost then, beside what they
+recorded, wherever the two differ.
 """
 
 import math
@@ -47,6 +51,16 @@ class SpendTotals(BaseModel):
     estimated_usd: float = Field(ge=0.0)
     calls: int = Field(ge=0)
     unpriced_calls: int = Field(ge=0)
+
+    estimated_then_usd: float | None = Field(default=None, ge=0.0)
+    """What the calls not billed cost at the price in effect when each ran.
+
+    A call priced again counts at that price, and any other at what it
+    recorded. None where it is what they recorded.
+    """
+
+    unpriced_then_calls: int | None = Field(default=None, ge=0)
+    """How many calls nothing priced, then or when recorded; None beside `estimated_then_usd`."""
 
 
 class SpendGroupTotals(SpendTotals):
@@ -96,6 +110,8 @@ class _Tally:
     estimated: list[float] = field(default_factory=list)
     calls: int = 0
     unpriced: int = 0
+    then: list[float] = field(default_factory=list)
+    unpriced_then: int = 0
     label: str = ""
 
     def add(self, entry: SpendEntry) -> None:
@@ -107,17 +123,34 @@ class _Tally:
             self.unpriced += 1
         elif entry.cost_basis == "billed":
             self.billed.append(entry.cost_usd)
+            return
         else:
             self.estimated.append(entry.cost_usd)
 
+        then = entry.priced_usd if entry.priced_usd is not None else entry.cost_usd
+
+        if then is None:
+            self.unpriced_then += 1
+        else:
+            self.then.append(then)
+
     def totals(self) -> SpendTotals:
-        """Return what the calls cost, each side summed exactly."""
+        """Return what the calls cost, each side summed exactly, and then where it differs."""
+
+        estimated = math.fsum(self.estimated)
+        then = math.fsum(self.then)
+        same = (
+            math.isclose(then, estimated, rel_tol=1e-12, abs_tol=1e-15)
+            and self.unpriced_then == self.unpriced
+        )
 
         return SpendTotals(
             billed_usd=math.fsum(self.billed),
-            estimated_usd=math.fsum(self.estimated),
+            estimated_usd=estimated,
             calls=self.calls,
             unpriced_calls=self.unpriced,
+            estimated_then_usd=None if same else then,
+            unpriced_then_calls=None if same else self.unpriced_then,
         )
 
     def group(self, key: str) -> SpendGroupTotals:

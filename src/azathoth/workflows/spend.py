@@ -6,24 +6,32 @@ own call's cost with every child's added in (ADR 0117); the ledger takes the
 children's back out, and enters each child run for itself, so every dollar
 is counted once, on the model that spent it. A tool's step calls no model,
 so only its children are entered.
+
+Given what each model cost when, a ledger also prices each call that was
+not billed again: its recorded tokens at the price in effect when it ran.
+What the call recorded is kept as it was, beside the price then; a billed
+cost is what the provider charged, and is never priced again.
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import datetime
-from typing import Literal
+from typing import Literal, TypeAlias
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from azathoth.costs import CostBasis
 from azathoth.evaluation import judge_call_usages
-from azathoth.providers import with_effort
+from azathoth.providers import PriceInEffect, PriceSource, estimated_cost, with_effort
 from azathoth.workflows.execution import WorkflowRun, WorkflowStepRun
 from azathoth.workflows.run_children import RunChild
 from azathoth.workflows.run_evaluation import WorkflowRunEvaluation
 
 SpendSource = Literal["run", "production", "judging"]
 """Where a call was made: a kept run, a production invocation's run, or a judge."""
+
+PriceAt: TypeAlias = Callable[[str, datetime], PriceInEffect | None]
+"""What a model, `provider/model`, cost at a time, or None when nothing priced it then."""
 
 
 class SpendEntry(BaseModel):
@@ -44,6 +52,22 @@ class SpendEntry(BaseModel):
     """What the call cost, or None when it is unpriced: unknown, never free."""
 
     cost_basis: CostBasis | None
+
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    cached_prompt_tokens: int | None = Field(default=None, ge=0)
+    cache_write_prompt_tokens: int | None = Field(default=None, ge=0)
+    """The call's own tokens as it recorded them; None for what it did not record."""
+
+    priced_usd: float | None = Field(default=None, ge=0.0)
+    """What the call cost at the price in effect when it ran, its tokens priced again.
+
+    None for a billed call, a call whose tokens are unknown, or one nothing
+    priced then.
+    """
+
+    price_source: PriceSource | None = None
+    """Who said the price `priced_usd` is at: the model's provider, or the prices document."""
 
     @property
     def unpriced(self) -> bool:
@@ -151,6 +175,10 @@ def _run_entries(
                 ),
                 cost_usd=cost,
                 cost_basis=None if cost is None else metrics.known_cost_basis,
+                prompt_tokens=metrics.prompt_tokens,
+                completion_tokens=metrics.completion_tokens,
+                cached_prompt_tokens=metrics.cached_prompt_tokens,
+                cache_write_prompt_tokens=metrics.cache_write_prompt_tokens,
             )
         )
 
@@ -174,9 +202,51 @@ def _judging_entries(
             model=usage.model,
             cost_usd=usage.cost_usd,
             cost_basis=usage.known_cost_basis,
+            prompt_tokens=usage.prompt_tokens,
+            completion_tokens=usage.completion_tokens,
+            cached_prompt_tokens=usage.cached_prompt_tokens,
+            cache_write_prompt_tokens=usage.cache_write_prompt_tokens,
         )
         for usage in judge_call_usages(evaluation.evaluation)
     ]
+
+
+def priced_then(
+    entry: SpendEntry,
+    price_at: PriceAt,
+) -> SpendEntry:
+    """Return a call with its tokens priced at the price in effect when it ran.
+
+    A billed call, a call whose model or tokens are unknown, and one nothing
+    priced then are returned as they are.
+    """
+
+    if (
+        entry.cost_basis == "billed"
+        or entry.provider is None
+        or entry.model is None
+        or entry.prompt_tokens is None
+        or entry.completion_tokens is None
+    ):
+        return entry
+
+    price = price_at(f"{entry.provider}/{entry.model}", entry.at)
+
+    if price is None:
+        return entry
+
+    try:
+        cost = estimated_cost(
+            price.pricing,
+            prompt_tokens=entry.prompt_tokens,
+            completion_tokens=entry.completion_tokens,
+            cached_prompt_tokens=entry.cached_prompt_tokens or 0,
+            cache_write_prompt_tokens=entry.cache_write_prompt_tokens or 0,
+        )
+    except ValueError:
+        return entry
+
+    return entry.model_copy(update={"priced_usd": cost, "price_source": price.source})
 
 
 def spend_ledger(
@@ -185,6 +255,7 @@ def spend_ledger(
     children_of: Callable[[UUID], tuple[RunChild, ...]],
     production_run_ids: Collection[UUID],
     evaluations: Iterable[WorkflowRunEvaluation],
+    price_at: PriceAt | None = None,
 ) -> tuple[SpendEntry, ...]:
     """Return every model call the kept runs and their judges made, in the order they ended.
 
@@ -194,6 +265,9 @@ def spend_ledger(
     nothing says whose it was. Calls that end in the same instant, as a
     coarse clock can read a child's and its parent's, are ordered deepest
     first, since a child ends before the step that started it.
+
+    With `price_at`, each call not billed is priced again at the price in
+    effect when it ran, as `priced_then` prices it.
     """
 
     kept = {run.id: run for run in runs}
@@ -217,12 +291,17 @@ def spend_ledger(
         if judged is not None:
             entries.extend(_judging_entries(evaluation, judged))
 
+    if price_at is not None:
+        entries = [priced_then(entry, price_at) for entry in entries]
+
     return tuple(sorted(entries, key=lambda entry: (entry.at, -depths.get(entry.run_id, 0))))
 
 
 __all__ = [
+    "PriceAt",
     "SpendEntry",
     "SpendSource",
+    "priced_then",
     "run_cost",
     "spend_ledger",
 ]
