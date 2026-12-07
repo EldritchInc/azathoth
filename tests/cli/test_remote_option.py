@@ -62,6 +62,7 @@ NEVER = frozenset(
         "remote token revoke",
         "tool verify",
         "run compact",
+        "run prune",
     }
 )
 
@@ -181,6 +182,7 @@ def test_a_command_that_never_runs_on_a_remote_says_why_in_a_sentence(
         "tool verify": ("c1400000-0000-4000-8000-000000000001", "--version", "1.0.0"),
         "worker health": ("--heartbeat-file", "heartbeat"),
         "worker run": ("--queue-url", "https://sqs.example.com/queue"),
+        "run prune": ("--before", "2026-11-15"),
     }.get(command, ())
 
     try:

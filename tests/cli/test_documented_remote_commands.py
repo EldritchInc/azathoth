@@ -47,7 +47,7 @@ VIEW_FIELDS: dict[str, tuple[str, ...]] = {
 }
 """The fields each view gained so the command line prints from it."""
 
-DECIDED_LATER: frozenset[str] = frozenset({"run compact"})
+DECIDED_LATER: frozenset[str] = frozenset({"run compact", "run prune"})
 """The commands that never run on a remote which a later decision added: ADR 0160's."""
 
 
@@ -124,8 +124,8 @@ def test_the_command_line_names_every_command_that_never_runs_on_a_remote() -> N
     never = {command: said for command, said in rows if command in NEVER_ON_A_REMOTE}
 
     assert never == dict(NEVER_ON_A_REMOTE)
-    assert "Every command but fifteen takes `--remote <NAME>`" in flat(CLI)
-    assert len(NEVER_ON_A_REMOTE) == 15
+    assert "Every command but sixteen takes `--remote <NAME>`" in flat(CLI)
+    assert len(NEVER_ON_A_REMOTE) == 16
 
 
 def test_the_command_line_quotes_what_a_command_on_a_remote_says(

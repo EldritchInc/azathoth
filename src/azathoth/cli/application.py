@@ -120,6 +120,7 @@ from azathoth.cli.remote_choice import RemoteChosenError, choosing
 from azathoth.cli.resumption import resume_invocation, resume_run
 from azathoth.cli.revision_diffs import diff_benchmark, diff_tool, diff_workflow
 from azathoth.cli.run_compaction import compact_stored_runs
+from azathoth.cli.run_pruning import prune_runs
 from azathoth.cli.runs import (
     list_interrupted_runs,
     list_run_children,
@@ -395,6 +396,7 @@ def _dispatch(
             export_run_annotations=export_run_annotations,
             list_interrupted_runs=list_interrupted_runs,
             compact_runs=compact_stored_runs,
+            prune_runs=prune_runs,
         )
 
     if command == EXPERIMENT_COMMAND:

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, _SubParsersAction
+from argparse import ArgumentParser, ArgumentTypeError, _SubParsersAction
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from azathoth.cli.output_format import DEFAULT_WORKFLOW_OUTPUT_FORMAT, WorkflowOutputFormat
@@ -16,6 +17,7 @@ RUN_ACTION_ATTRIBUTE = "run_action"
 RUN_ANNOTATIONS_ACTION = "annotations"
 RUN_CHILDREN_ACTION = "children"
 RUN_COMPACT_ACTION = "compact"
+RUN_PRUNE_ACTION = "prune"
 RUN_FEEDBACK_ACTION = "feedback"
 RUN_INTERRUPTED_ACTION = "interrupted"
 RUN_RESUME_ACTION = "resume"
@@ -23,6 +25,8 @@ RUN_SHOW_ACTION = "show"
 
 RUN_ID_ATTRIBUTE = "run_id"
 RUN_COMPACT_BATCH_SIZE_ATTRIBUTE = "run_compact_batch_size"
+RUN_PRUNE_BEFORE_ATTRIBUTE = "run_prune_before"
+RUN_PRUNE_DRY_RUN_ATTRIBUTE = "run_prune_dry_run"
 RUN_FEEDBACK_CORRECTED_OUTPUT_ATTRIBUTE = "run_feedback_corrected_output"
 RUN_FEEDBACK_DISPOSITION_ATTRIBUTE = "run_feedback_disposition"
 RUN_FEEDBACK_REASON_ATTRIBUTE = "run_feedback_reason"
@@ -31,6 +35,25 @@ RUN_WORKFLOW_ID_ATTRIBUTE = "run_workflow_id"
 
 RUN_FEEDBACK_GOOD = "good"
 RUN_FEEDBACK_BAD = "bad"
+
+
+def moment(
+    value: str,
+) -> datetime:
+    """Parse a date, its midnight in UTC, or an ISO 8601 time, in UTC when it names no offset."""
+
+    try:
+        if len(value) == len("2026-11-01"):
+            return datetime.combine(date.fromisoformat(value), datetime.min.time(), tzinfo=UTC)
+
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ArgumentTypeError(
+            "Expected a date, such as 2026-11-01, or a time, such as "
+            f"2026-11-01T09:00:00-05:00, not {value!r}."
+        ) from exc
+
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
 
 
 def add_run_parser(
@@ -131,6 +154,30 @@ def add_run_parser(
         default=DEFAULT_BATCH_SIZE,
         metavar="COUNT",
         help=f"How many runs, or journals, each batch rewrites (default {DEFAULT_BATCH_SIZE}).",
+    )
+
+    run_prune_parser = run_actions.add_parser(
+        RUN_PRUNE_ACTION,
+        help="Remove the runs that finished before a date and that nothing still needs.",
+    )
+
+    run_prune_parser.add_argument(
+        "--before",
+        dest=RUN_PRUNE_BEFORE_ATTRIBUTE,
+        type=moment,
+        required=True,
+        metavar="DATE_OR_TIME",
+        help=(
+            "Remove runs that finished before this: a date, its midnight in UTC, or an "
+            "ISO 8601 time, in UTC when it names no offset."
+        ),
+    )
+
+    run_prune_parser.add_argument(
+        "--dry-run",
+        dest=RUN_PRUNE_DRY_RUN_ATTRIBUTE,
+        action="store_true",
+        help="Say what would be removed and kept, and remove nothing.",
     )
 
     run_feedback_parser = run_actions.add_parser(
