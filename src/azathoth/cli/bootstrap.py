@@ -20,6 +20,7 @@ from azathoth.providers import (
 from azathoth.runtime import AzathothRuntime
 from azathoth.tools import (
     ToolCatalogLoader,
+    declared_tool_data_labels,
 )
 from azathoth.workflows import (
     WorkflowCatalogLoader,
@@ -100,6 +101,7 @@ def compose_runtime(
         tools=tools,
         tool_implementations=tool_implementations,
         judges=repositories(configuration).judges.rotation(),
+        tool_data_labels=declared_tool_data_labels(repositories(configuration).tool_policies),
     )
 
 

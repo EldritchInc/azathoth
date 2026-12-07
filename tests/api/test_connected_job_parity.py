@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -47,6 +48,10 @@ def path(
     with api.open(database) as instance:
         stock(instance)
         stock_once(instance)
+        instance.tools.declare_data_labels(
+            UUID("22222222-2222-2222-2222-222222222222"),
+            (api.Sensitivity.PUBLIC, api.Sensitivity.INTERNAL, api.Sensitivity.RESTRICTED),
+        )
 
     promote(str(database), COUNT_WORKFLOW_ID)
 

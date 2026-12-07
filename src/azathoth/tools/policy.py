@@ -12,7 +12,7 @@ last, and clearing one returns the implementation to its own.
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final, Protocol
+from typing import Final, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator
@@ -79,6 +79,46 @@ class ToolDataLabelPolicy(BaseModel):
         return tuple(sorted(data_labels, key=lambda label: label.rank))
 
 
+DataLabelsFrom = Literal["policy", "implementation", "undeclared"]
+"""What says which labels an implementation may be given."""
+
+TOOL_POLICY_HINT: Final = (
+    "If it may, declare so with `azathoth tool policy {implementation} --data-labels {labels}`; "
+    "otherwise choose a tool that may."
+)
+"""How a refusal says to let a tool be given data of a label."""
+
+
+def tool_data_refusal(
+    *,
+    tool: str,
+    implementation_id: UUID,
+    labels: tuple[Sensitivity, ...],
+    labels_from: DataLabelsFrom,
+    label: Sensitivity,
+) -> str:
+    """Return why a tool may not be given data of a label, and how to let it (ADR 0163)."""
+
+    given = " and ".join(
+        [", ".join(each.value for each in labels[:-1]), labels[-1].value]
+        if len(labels) > 1
+        else [labels[0].value]
+    )
+    why = {
+        "undeclared": (
+            f"it does not declare the labels it may be given, so it may be given only {given} data."
+        ),
+        "implementation": f"it declares it may be given only {given} data.",
+        "policy": f"this instance declares it may be given only {given} data.",
+    }[labels_from]
+    allowed = ",".join(each.value for each in sorted({*labels, label}, key=lambda each: each.rank))
+
+    return (
+        f"Tool {tool} (implementation {implementation_id}) may not be given {label.value} "
+        f"data: {why} " + TOOL_POLICY_HINT.format(implementation=implementation_id, labels=allowed)
+    )
+
+
 def data_labels_in_effect(
     implementation: ToolImplementation,
     policy: ToolDataLabelPolicy | None,
@@ -119,6 +159,13 @@ class ToolPolicyRepository(Protocol):
         implementation_id: UUID,
     ) -> bool:
         """Clear what was declared of one implementation's labels; return whether anything was."""
+
+        ...
+
+    def data_label_policies(
+        self,
+    ) -> tuple[ToolDataLabelPolicy, ...]:
+        """Return what was declared of every implementation's labels, by implementation."""
 
         ...
 
@@ -163,6 +210,15 @@ class InMemoryToolPolicyRepository:
         """Clear what was declared of one implementation's labels; return whether anything was."""
 
         return self._data_labels.pop(implementation_id, None) is not None
+
+    def data_label_policies(
+        self,
+    ) -> tuple[ToolDataLabelPolicy, ...]:
+        """Return what was declared of every implementation's labels, by implementation."""
+
+        return tuple(
+            policy for _, policy in sorted(self._data_labels.items(), key=lambda item: str(item[0]))
+        )
 
 
 class SqlToolPolicyRepository:
@@ -250,6 +306,22 @@ class SqlToolPolicyRepository:
 
         return cleared > 0
 
+    def data_label_policies(
+        self,
+    ) -> tuple[ToolDataLabelPolicy, ...]:
+        """Return what was declared of every implementation's labels, by implementation."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT implementation_id, data_labels, author_name, author_email, declared_at
+                FROM tool_data_label_policies
+                ORDER BY implementation_id
+                """
+            )
+
+        return tuple(_policy(row) for row in rows)
+
 
 class SQLiteToolPolicyRepository(SqlToolPolicyRepository):
     """Keep what an operator declares of tools in a SQLite database."""
@@ -292,3 +364,13 @@ def _policy(
             require_text(row[4], "A tool policy's declaration time was not text.")
         ),
     )
+
+
+def declared_tool_data_labels(
+    policies: ToolPolicyRepository,
+) -> dict[UUID, tuple[Sensitivity, ...]]:
+    """Return the labels this instance declares each implementation may be given, by its ID."""
+
+    return {
+        policy.implementation_id: policy.data_labels for policy in policies.data_label_policies()
+    }

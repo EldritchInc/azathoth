@@ -12,6 +12,7 @@ from azathoth.providers import (
     ModelPortfolio,
 )
 from azathoth.tools import (
+    ToolDataRefusedError,
     ToolImplementationResolver,
     ToolResolver,
 )
@@ -346,9 +347,10 @@ def _failure_message(
     """Return what a caller is told of a failed run.
 
     A caller is told only that production failed, except when a step
-    refused to send restricted input: that says which step, which model and
-    how to fix it, and holds none of the input, so a caller can tell an
-    operator what to declare (ADR 0123).
+    refused to send its run's data to a model or a tool that may not receive
+    it: that says which step, which model or tool, and how to fix it, and
+    holds none of the input, so a caller can tell an operator what to
+    declare (ADRs 0123 and 0163).
     """
 
     refusals = (
@@ -356,7 +358,8 @@ def _failure_message(
         for step in run.steps
         for attempt in step.attempts
         if attempt.failure is not None
-        and attempt.failure.exception_type == RestrictedInputRefusedError.__name__
+        and attempt.failure.exception_type
+        in (RestrictedInputRefusedError.__name__, ToolDataRefusedError.__name__)
     )
 
     return next(refusals, "Production workflow execution failed.")

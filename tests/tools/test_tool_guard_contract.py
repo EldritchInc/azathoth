@@ -5,9 +5,10 @@ tools unguarded: a tool step receives a restricted run's data as any run's.
 These tests pin how tool steps run, and how tool implementations serialize
 and digest, before implementations declare their side effects and the
 labels they may be given (ADR 0163): an implementation that declares
-nothing must keep its document and digest, every standard implementation
-moves only with a new version, and the one behaviour ADR 0163 changes, a
-restricted run's tool step, is pinned as it is today.
+nothing must keep its document and digest, and every standard
+implementation moves only with a new version. The one behaviour ADR 0163
+changes is a restricted run's tool step: a tool that does not say it may be
+given restricted data is now given nothing.
 """
 
 import asyncio
@@ -21,7 +22,7 @@ from azathoth.revisions import content_digest
 from azathoth.sensitivity import Sensitivity
 from azathoth.standard import standard_tool_documents
 from azathoth.strategies import StrategyMetadata
-from azathoth.tools import ToolImplementation, ToolStrategy
+from azathoth.tools import ToolDataRefusedError, ToolImplementation, ToolStrategy
 from azathoth.workflows import (
     WorkflowCandidate,
     WorkflowCandidateStep,
@@ -120,13 +121,11 @@ def run_tool(
 
 @pytest.mark.parametrize(
     "sensitivity",
-    [None, Sensitivity.PUBLIC, Sensitivity.INTERNAL, Sensitivity.RESTRICTED],
+    [None, Sensitivity.PUBLIC, Sensitivity.INTERNAL],
 )
-def test_a_tool_step_runs_its_tool_whatever_its_run_is_labelled(
+def test_a_tool_step_runs_its_tool_for_a_run_that_is_not_restricted(
     sensitivity: Sensitivity | None,
 ) -> None:
-    """A restricted run's tool step runs too: tools are unguarded until ADR 0163."""
-
     executor = RecordingExecutor()
 
     run = run_tool(sensitivity, executor)
@@ -135,6 +134,15 @@ def test_a_tool_step_runs_its_tool_whatever_its_run_is_labelled(
     assert len(executor.calls) == 1
     assert execution is not None
     assert execution.output == {"echoed": {}}
+
+
+def test_a_restricted_runs_tool_step_gives_a_tool_that_says_nothing_of_it_nothing() -> None:
+    executor = RecordingExecutor()
+
+    with pytest.raises(ToolDataRefusedError):
+        run_tool(Sensitivity.RESTRICTED, executor)
+
+    assert executor.calls == []
 
 
 def test_a_tool_step_records_the_tool_it_ran_and_nothing_more() -> None:

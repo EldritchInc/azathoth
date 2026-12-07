@@ -124,7 +124,7 @@ from azathoth.strategies import Strategy
 from azathoth.telemetry import Telemetry
 from azathoth.telemetry.invocations import traced_job_invoker
 from azathoth.telemetry.runs import tracing_runner
-from azathoth.tools import ToolCatalogLoader, ToolStrategy
+from azathoth.tools import ToolCatalogLoader, ToolStrategy, declared_tool_data_labels
 from azathoth.workflows import (
     WORKFLOW_INPUT_EVENT_TYPE,
     InvocationIdempotency,
@@ -1163,6 +1163,7 @@ def configured_runtime(
         tools=tool_loader.load_catalog(),
         tool_implementations=tool_loader.load_implementation_catalog(),
         judges=repositories.judges.rotation(),
+        tool_data_labels=declared_tool_data_labels(repositories.tool_policies),
     )
 
 
@@ -1650,12 +1651,20 @@ def _step_readiness(
         problem=None,
     )
 
+    specification = step.specification
+
+    #
+    # A tool step is resolved for the run's label, so an implementation that
+    # may be given its data is chosen first (ADR 0163); a prompt step lists
+    # every model it could run on, and says below which may receive it.
+    #
     try:
-        strategies = runtime.generate_step_strategies(step)
+        strategies = runtime.generate_step_strategies(
+            step,
+            sensitivity=(sensitivity if isinstance(specification, ToolStepSpecification) else None),
+        )
     except WorkflowGenerationError as exc:
         return unready.model_copy(update={"problem": str(exc)})
-
-    specification = step.specification
 
     if isinstance(specification, ToolStepSpecification):
         [tool] = strategies
@@ -1663,13 +1672,15 @@ def _step_readiness(
         assert isinstance(tool, ToolStrategy)
 
         implementation = tool.implementation
+        refused = tool.refusal(sensitivity)
 
         return unready.model_copy(
             update={
-                "ready": True,
+                "ready": refused is None,
                 "tool_id": implementation.tool_id,
                 "tool_version": implementation.tool_version,
                 "tool_implementation_id": implementation.id,
+                "problem": refused,
             }
         )
 

@@ -58,6 +58,7 @@ from azathoth.tools.environment import (
     process_tool_environment,
 )
 from azathoth.tools.exceptions import (
+    ToolDataRefusedError,
     ToolEntrypointError,
     ToolExecutionError,
     UnsupportedToolRuntimeError,
@@ -109,13 +110,17 @@ from azathoth.tools.memory_repository import (
     require_tool_repository,
 )
 from azathoth.tools.policy import (
+    TOOL_POLICY_HINT,
     TOOL_POLICY_TABLES,
+    DataLabelsFrom,
     InMemoryToolPolicyRepository,
     SQLiteToolPolicyRepository,
     SqlToolPolicyRepository,
     ToolDataLabelPolicy,
     ToolPolicyRepository,
     data_labels_in_effect,
+    declared_tool_data_labels,
+    tool_data_refusal,
 )
 from azathoth.tools.process import (
     PROCESS_STDERR_TAIL_CHARACTERS,
@@ -185,7 +190,12 @@ __all__ = [
     "InMemoryToolPolicyRepository",
     "SQLiteToolPolicyRepository",
     "SqlToolPolicyRepository",
+    "TOOL_POLICY_HINT",
+    "DataLabelsFrom",
     "ToolDataLabelPolicy",
+    "ToolDataRefusedError",
+    "tool_data_refusal",
+    "declared_tool_data_labels",
     "ToolPolicyRepository",
     "data_labels_in_effect",
     "SqlToolRepository",
