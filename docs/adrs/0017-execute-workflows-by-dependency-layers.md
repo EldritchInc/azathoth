@@ -1,6 +1,6 @@
 # ADR 0017: Execute Workflows by Dependency Layers
 
-- Status: Accepted; amended by ADR 0079
+- Status: Accepted; amended by ADR 0079, ADR 0161
 - Date: 2026-08-07
 
 ## Context

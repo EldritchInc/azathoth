@@ -22,6 +22,23 @@ This boundary allows execution infrastructure to run different kinds of
 behavior through the same interface without knowing how that behavior is
 implemented.
 
+## What a Strategy Reads
+
+A strategy reads the run's context by an event's name, and declares the event
+types it reads that way as `context_reads`, the `ReadsContext` protocol. In a
+workflow, a step is given the run's initial context, the latest event of each
+type its strategy declares, and its bound inputs, and nothing else (ADR 0161).
+
+```python
+from azathoth.strategies import context_reads
+
+context_reads(strategy)  # frozenset({"workflow.input.received"})
+```
+
+`EventFieldStrategy` reads its one event type. A strategy that declares
+nothing reads nothing by name: reading the latest event of a type it did not
+declare fails as any missing event does.
+
 ## Architectural Role
 
 Strategies are executable behavior.

@@ -12,7 +12,7 @@ Azathoth 1.8 runs child workflows in their parent's process. A map of 100
 items started 100 processes, each loading Azathoth and asking every provider
 for its models; it now starts none, and asks each provider once. It also
 stores a run's context once: a run of 100 steps took 9,592 KiB, and now
-takes 359 KiB.
+takes 359 KiB. And each step is given only what it reads.
 
 ### Child Workflows
 
@@ -40,6 +40,21 @@ takes 359 KiB.
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
+
+### Steps Given What They Read
+
+- A step is given the run's initial context, then the latest event of each
+  type it reads by name, then the inputs bound for it
+  ([ADR 0161](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0161-give-each-step-only-what-it-reads.md)). It was given every event every earlier step produced.
+  Its evidence now records what went into it and what came out, and every
+  prompt the shipped workflows send is unchanged.
+- A strategy declares the event types it reads by name as `context_reads`
+  (`ReadsContext`): a prompt or decision template the types its event-field
+  bindings name, `EventFieldStrategy` its one type, and a tool or a fixed
+  prompt none.
+- A strategy of your own that reads the run's context without declaring it
+  no longer finds what it read: "No context event found with type
+  'note.written'." Declare `context_reads` to read it.
 
 ### Runs Stored Once
 
