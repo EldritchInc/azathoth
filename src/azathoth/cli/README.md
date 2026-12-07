@@ -238,6 +238,13 @@ azathoth
 │   ├── implementations <TOOL_ID>
 │   │   └── --version <VERSION>
 │   ├── implementation-show <IMPLEMENTATION_ID>
+│   ├── policy <IMPLEMENTATION_ID>
+│   │   ├── --data-labels <LABELS>
+│   │   └── --clear
+│   ├── refuse
+│   │   └── --side-effects <SIDE_EFFECTS>
+│   ├── allow
+│   │   └── --side-effects <SIDE_EFFECTS>
 │   ├── test-cases <TOOL_ID>
 │   ├── test-case-show <TEST_CASE_ID>
 │   ├── verify <TOOL_ID>
@@ -500,14 +507,14 @@ a newer schema version, every other command refuses the database until
 `init` runs once:
 
 ```text
-Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 10; run azathoth init.
+Database postgresql://azathoth@db.example.com:5432/azathoth has schema version 1, but this Azathoth uses version 11; run azathoth init.
 ```
 
 `init` then adds the tables the database lacks, fills in what they need for
 the rows it already holds, keeps everything it holds, and marks it upgraded:
 
 ```text
-Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 10)
+Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 11)
 ```
 
 When the database holds runs or journals recorded before 1.8, which store
@@ -4465,6 +4472,9 @@ azathoth tool
 ├── versions
 ├── implementations
 ├── implementation-show
+├── policy
+├── refuse
+├── allow
 ├── test-cases
 ├── test-case-show
 ├── verify
@@ -4495,6 +4505,8 @@ Entrypoint: run
 Command: python
 Timeout: 30 seconds
 Environment: AZATHOTH_DATABASE, OPENROUTER_API_KEY, AZATHOTH_OTEL
+Side Effects: read, send
+Data Labels: public, internal
 ```
 
 A process tool sees only the platform's base variables and the ones it
@@ -4514,11 +4526,132 @@ MCP Server: https://mcp.example.com/mcp
 MCP Tool: search
 Schema Digest: <SCHEMA_DIGEST>
 Authorization: SEARCH_TOKEN
+Side Effects: undeclared, so any of read, write, delete, send and spend
+Data Labels: undeclared, so public and internal
 ```
+
+`Side Effects` and `Data Labels` say what an implementation may do and the
+data it may be given, before its source, if it has one (ADR 0163). An
+implementation that declares nothing may do anything, and may be given
+public and internal data, never restricted. Labels the operator declared
+here say so: `Data Labels: public, internal, restricted, as declared here`.
 
 `tool verify` runs every implementation through the runtime it declares, so
 process and MCP tools are verified against their test cases exactly like
 Python tools.
+
+# Declare What a Tool May Be Given
+
+A tool step is given a run's data only when its tool may be given data so
+labelled (ADR 0163). A tool's document declares the labels its
+implementation may be given, as `data_labels`, and what it may do beyond
+returning its output, as `side_effects`:
+
+```json
+{
+  "runtime": "process",
+  "side_effects": ["read", "send"],
+  "data_labels": ["public", "internal"]
+}
+```
+
+A side effect is `read`, `write`, `delete`, `send` or `spend`, and `[]`
+declares none. An implementation that declares no side effects may do
+anything; one that declares no labels may be given public and internal
+data, never restricted. Every standard tool declares both.
+
+The operator may declare otherwise for one implementation on this instance,
+whatever its document says, with `tool policy`:
+
+```bash
+azathoth tool policy <IMPLEMENTATION_ID> --data-labels public,internal,restricted
+```
+
+```text
+Declared the data labels of tool implementation <IMPLEMENTATION_ID>.
+Data Labels: public, internal, restricted, as declared here
+Declared By: <AUTHOR>
+Declared At: <TIME>
+```
+
+The labels are kept beside the implementation, never in it, so they are no
+part of its digest, with who declared them, `AZATHOTH_AUTHOR` or the
+operating system's username, and when. They outrank the implementation's
+own while they stand, and each declaration replaces the last. `--clear`
+returns the implementation to its own:
+
+```text
+Cleared the data labels declared for tool implementation <IMPLEMENTATION_ID>.
+Data Labels: undeclared, so public and internal
+```
+
+Given neither, `tool policy` shows the labels that stand and changes
+nothing. A label other than `public`, `internal` or `restricted`, or one
+named twice, is a usage error, and an implementation not kept is refused:
+
+```text
+Tool implementation <IMPLEMENTATION_ID> is not configured.
+```
+
+A tool step of a run its tool may not be given sends nothing and fails,
+before any input file is written or any process starts, saying why:
+
+```text
+Step <STEP_ID> sent nothing. Tool <TOOL> (implementation <IMPLEMENTATION_ID>) may not be given restricted data: it does not declare the labels it may be given, so it may be given only public and internal data. If it may, declare so with `azathoth tool policy <IMPLEMENTATION_ID> --data-labels public,internal,restricted`; otherwise choose a tool that may.
+```
+
+A step that names no implementation runs the first of its tool's that may
+be given the run's data.
+
+# Refuse What Tools Do
+
+An instance may refuse what tools do, such as sending data out or
+spending money, with `tool refuse` (ADR 0163):
+
+```bash
+azathoth tool refuse --side-effects send,spend
+```
+
+```text
+Refused tools that may send or spend.
+Refused Side Effects: send, spend
+  send: by <AUTHOR>, <TIME>
+  spend: by <AUTHOR>, <TIME>
+```
+
+Each refusal is kept in this instance's database with who first refused it
+and when; refusing one again changes neither. Given no side effects, `tool
+refuse` shows what is refused and changes nothing. `tool allow` allows
+them again, and shows what still stands:
+
+```bash
+azathoth tool allow --side-effects send
+```
+
+```text
+Allowed tools that may send.
+Refused Side Effects: spend
+  spend: by <AUTHOR>, <TIME>
+```
+
+A side effect other than `read`, `write`, `delete`, `send` or `spend`, or
+one named twice, is a usage error.
+
+No tool that may do what is refused runs here. A tool that declares nothing
+may do anything, so refusing any side effect refuses it too. A tool step
+whose tool may do something refused runs nothing and fails, before it
+checks the data it would be given:
+
+```text
+Step <STEP_ID> ran nothing. Tool <TOOL> (implementation <IMPLEMENTATION_ID>) may send, which this instance refuses: it declares it may send. Allow it with `azathoth tool allow --side-effects send`, or choose a tool that does not.
+```
+
+A step that names no implementation runs the first of its tool's that does
+nothing refused. Child workflows are runs here too, so their tool steps are
+refused alike.
+
+Given `--remote`, `tool policy`, `tool refuse` and `tool allow` act on that
+remote, as the caller its token names, under its `declare_policy` action.
 
 # Tool Revisions
 
@@ -5567,8 +5700,9 @@ A restricted benchmark's cases run as restricted runs do, and its semantic
 judges must be private too. Optimizing against it substitutes only private
 models into its context prompts.
 
-Tools are not judged by labels in 1.5: a tool step receives a restricted
-run's data as any run's (ADR 0123).
+A tool step is given a restricted run's data only when its tool, or the
+operator, declares it may be; see
+[Declare What a Tool May Be Given](#declare-what-a-tool-may-be-given).
 
 # End-to-End From Checked-In Examples
 

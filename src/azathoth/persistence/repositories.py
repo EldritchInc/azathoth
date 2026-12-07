@@ -65,10 +65,14 @@ from azathoth.remote import (
 from azathoth.remote.jobs import SERVICE_JOB_TABLES, ServiceJobRepository, SqlServiceJobRepository
 from azathoth.revisions import REVISION_LINEAGE_TABLES
 from azathoth.tools import (
+    TOOL_POLICY_TABLES,
     TOOL_TABLES,
+    SQLiteToolPolicyRepository,
     SQLiteToolRepository,
+    SqlToolPolicyRepository,
     SqlToolRepository,
     ToolContentAccess,
+    ToolPolicyRepository,
     ToolRepository,
 )
 from azathoth.workflows import (
@@ -156,6 +160,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *SERVICE_JOB_TABLES,
     *REMOTE_TOKEN_COMMAND_TABLES,
     *REPLAY_ANSWER_TABLES,
+    *TOOL_POLICY_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -285,6 +290,20 @@ class Repositories:
             SQLiteWorkflowRunFeedbackRepository(path)
             if path is not None
             else SqlWorkflowRunFeedbackRepository(self._database)
+        )
+
+    @cached_property
+    def tool_policies(
+        self,
+    ) -> ToolPolicyRepository:
+        """Return where what the operator declares of each tool is kept (ADR 0163)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteToolPolicyRepository(path)
+            if path is not None
+            else SqlToolPolicyRepository(self._database)
         )
 
     @cached_property

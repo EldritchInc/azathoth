@@ -17,6 +17,7 @@ from azathoth.strategies import (
 )
 from azathoth.tools import (
     RuntimeToolExecutor,
+    ToolImplementation,
     ToolImplementationResolver,
     ToolResolver,
     ToolStrategy,
@@ -142,6 +143,7 @@ def generate_step_strategies(
                 step_specification,
                 tool_resolver=tool_resolver,
                 tool_implementation_resolver=tool_implementation_resolver,
+                sensitivity=sensitivity,
             ),
         )
 
@@ -159,8 +161,14 @@ def _generate_tool_strategy(
     *,
     tool_resolver: ToolResolver | None,
     tool_implementation_resolver: ToolImplementationResolver | None,
+    sensitivity: Sensitivity | None = None,
 ) -> ToolStrategy:
-    """Resolve one tool-backed step into an executable strategy."""
+    """Resolve one tool-backed step into an executable strategy.
+
+    For a run labelled `sensitivity`, an implementation that may be given
+    data so labelled is chosen before one that may not (ADR 0163); the
+    strategy carries what this instance declares the one chosen may be given.
+    """
 
     if tool_resolver is None:
         raise WorkflowGenerationError("Tool-backed workflow steps require a tool resolver.")
@@ -183,6 +191,7 @@ def _generate_tool_strategy(
         implementations = tool_implementation_resolver.resolve_for_requirement(
             definition,
             specification.requirement,
+            sensitivity,
         )
 
         if not implementations:
@@ -210,9 +219,22 @@ def _generate_tool_strategy(
             ),
             implementation=implementation,
             executor=executor,
+            declared_here=_declared_here(tool_implementation_resolver, implementation),
+            refused=tool_implementation_resolver.refused,
         )
 
     raise WorkflowGenerationError(
         "No executable tool implementation satisfies requirement "
         f"{specification.requirement.name!r}."
     )
+
+
+def _declared_here(
+    resolver: ToolImplementationResolver,
+    implementation: ToolImplementation,
+) -> tuple[Sensitivity, ...] | None:
+    """Return what this instance declares an implementation may be given, if anything."""
+
+    labels, labels_from = resolver.data_labels(implementation)
+
+    return labels if labels_from == "policy" else None

@@ -128,6 +128,22 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("tools.definition", READ_CATALOG, _tool()),
     ServiceCall("tools.implementations", READ_CATALOG, _tool()),
     ServiceCall("tools.implementation", READ_CATALOG),
+    ServiceCall("tools.refused_side_effects", READ_CATALOG),
+    ServiceCall(
+        "tools.refuse_side_effects",
+        (Action.DECLARE_POLICY,),
+        audit=(AuditEventKind.TOOL_SIDE_EFFECTS_REFUSED,),
+    ),
+    ServiceCall(
+        "tools.allow_side_effects",
+        (Action.DECLARE_POLICY,),
+        audit=(AuditEventKind.TOOL_SIDE_EFFECTS_ALLOWED,),
+    ),
+    ServiceCall(
+        "tools.declare_data_labels",
+        (Action.DECLARE_POLICY,),
+        audit=(AuditEventKind.TOOL_POLICY_DECLARED,),
+    ),
     ServiceCall("tools.test_cases", READ_CATALOG, _tool()),
     ServiceCall("tools.test_case", READ_CATALOG),
     ServiceCall("tools.history", READ_CATALOG, _tool()),

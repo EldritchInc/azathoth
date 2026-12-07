@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.sensitivity import DataPolicy, Sensitivity
+from azathoth.tools.implementation import SideEffect
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -257,9 +258,56 @@ class ToolImplementationDetail(ToolImplementationSummary):
         description="The MCP server tool it calls, or None for a process implementation.",
     )
 
+    side_effects: tuple[SideEffect, ...] = Field(
+        description=(
+            "What it may do beyond returning its output: what it declares, or, undeclared, "
+            "any side effect (ADR 0163)."
+        ),
+    )
+
+    side_effects_declared: bool = Field(
+        description="Whether it declares its side effects.",
+    )
+
+    data_labels: tuple[Sensitivity, ...] = Field(
+        description=(
+            "The labels of the data it may be given: those this instance's operator declares, "
+            "else those it declares, else public and internal (ADR 0163)."
+        ),
+    )
+
+    data_labels_from: Literal["policy", "implementation", "undeclared"] = Field(
+        description=(
+            "What says which labels it may be given: the operator's policy, its own "
+            "declaration, or neither."
+        ),
+    )
+
+    data_labels_declared_by: Author | None = Field(
+        default=None,
+        description="Who declared the policy its labels come from, or None for no policy.",
+    )
+
+    data_labels_declared_at: datetime | None = Field(
+        default=None,
+        description="When the policy its labels come from was declared, or None for no policy.",
+    )
+
     source: str | None = Field(
         description="The source it runs, or None when it runs none.",
     )
+
+
+class ToolSideEffectRefusal(ApiModel):
+    """One side effect this instance runs no tool to do, as `tool refuse` lists it (ADR 0163)."""
+
+    side_effect: SideEffect
+
+    refused_by: Author | None = Field(
+        description="Who refused it, or None when no author was recorded.",
+    )
+
+    refused_at: datetime
 
 
 class ToolTestCaseSummary(ApiModel):

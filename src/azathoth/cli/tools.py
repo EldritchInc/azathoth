@@ -8,6 +8,7 @@ here (ADR 0140).
 import json
 import shlex
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from uuid import UUID
 
@@ -25,6 +26,8 @@ from azathoth.cli.service import (
     import_note,
     service_instance,
 )
+from azathoth.sensitivity import Sensitivity
+from azathoth.tools import SideEffect
 
 
 def list_tools() -> int:
@@ -129,6 +132,137 @@ def show_tool_implementation(
     return 0
 
 
+def tool_policy(
+    implementation_id: UUID,
+    *,
+    data_labels: tuple[Sensitivity, ...] | None = None,
+    clear: bool = False,
+) -> int:
+    """Show, or declare, the labels one implementation may be given here (ADR 0163).
+
+    Labels given replace any declared before, and outrank those the
+    implementation declares itself; clearing returns it to its own. Given
+    neither, what stands is shown and nothing is written. It asks
+    `tools.declare_data_labels`, here or on a remote, which records who
+    declared them and when.
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        instance = service_instance(configuration)
+
+        if data_labels is None and not clear:
+            _print_data_label_policy(instance.tools.implementation(implementation_id))
+
+            return 0
+
+        detail = instance.tools.declare_data_labels(
+            implementation_id, None if clear else data_labels
+        )
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    if clear:
+        print(f"Cleared the data labels declared for tool implementation {implementation_id}.")
+    else:
+        print(f"Declared the data labels of tool implementation {implementation_id}.")
+
+    _print_data_label_policy(detail)
+
+    return 0
+
+
+def refuse_tool_side_effects(
+    side_effects: tuple[SideEffect, ...] | None = None,
+) -> int:
+    """Show, or add to, what this instance refuses tools do (ADR 0163).
+
+    Given side effects, no tool that may do one of them runs here, and a
+    tool that declares nothing may do anything; given none, what is refused
+    is shown and nothing is written. It asks `tools.refuse_side_effects`,
+    here or on a remote, which records who refused them and when.
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        instance = service_instance(configuration)
+
+        if side_effects is None:
+            _print_refusals(instance.tools.refused_side_effects())
+
+            return 0
+
+        refusals = instance.tools.refuse_side_effects(side_effects)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(f"Refused tools that may {_listed(side_effects, 'or')}.")
+    _print_refusals(refusals)
+
+    return 0
+
+
+def allow_tool_side_effects(
+    side_effects: tuple[SideEffect, ...],
+) -> int:
+    """Allow tools that do what this instance refused to run again (ADR 0163)."""
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        refusals = service_instance(configuration).tools.allow_side_effects(side_effects)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(f"Allowed tools that may {_listed(side_effects, 'or')}.")
+    _print_refusals(refusals)
+
+    return 0
+
+
+def _print_refusals(
+    refusals: Sequence[api.ToolSideEffectRefusal],
+) -> None:
+    """Render what this instance refuses tools do, and who refused each, and when."""
+
+    names = ", ".join(refusal.side_effect for refusal in refusals) or "none"
+
+    print(f"Refused Side Effects: {names}")
+
+    for refusal in refusals:
+        author = refusal.refused_by
+
+        print(
+            f"  {refusal.side_effect}: by {'unknown' if author is None else author.name}, "
+            f"{refusal.refused_at.isoformat()}"
+        )
+
+
+def _print_data_label_policy(
+    implementation: api.ToolImplementationDetail,
+) -> None:
+    """Render the labels one implementation may be given, and who declared them, if anyone here."""
+
+    print(f"Data Labels: {_data_labels(implementation)}")
+
+    if implementation.data_labels_from == "policy":
+        author = implementation.data_labels_declared_by
+        declared_at = implementation.data_labels_declared_at
+
+        print(f"Declared By: {'unknown' if author is None else author.name}")
+
+        if declared_at is not None:
+            print(f"Declared At: {declared_at.isoformat()}")
+
+
 def list_tool_test_cases(
     tool_id: UUID,
 ) -> int:
@@ -199,6 +333,42 @@ def _print_tool_definition(
     )
 
 
+def _side_effects(
+    implementation: api.ToolImplementationDetail,
+) -> str:
+    """Return what an implementation may do, as `tool implementation-show` says it (ADR 0163)."""
+
+    if not implementation.side_effects_declared:
+        return f"undeclared, so any of {_listed(implementation.side_effects, 'and')}"
+
+    return ", ".join(implementation.side_effects) or "none"
+
+
+def _data_labels(
+    implementation: api.ToolImplementationDetail,
+) -> str:
+    """Return the labels an implementation may be given, as `tool implementation-show` says it."""
+
+    labels = [label.value for label in implementation.data_labels]
+
+    if implementation.data_labels_from == "undeclared":
+        return f"undeclared, so {_listed(labels, 'and')}"
+
+    if implementation.data_labels_from == "policy":
+        return f"{', '.join(labels)}, as declared here"
+
+    return ", ".join(labels)
+
+
+def _listed(
+    names: Sequence[str],
+    conjunction: str,
+) -> str:
+    """Return names as English: "a, b and c"."""
+
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {conjunction} {names[-1]}"
+
+
 def _print_tool_implementation(
     implementation: api.ToolImplementationDetail,
 ) -> None:
@@ -231,6 +401,9 @@ def _print_tool_implementation(
 
         if binding.authorization is not None:
             print(f"Authorization: {binding.authorization}")
+
+    print(f"Side Effects: {_side_effects(implementation)}")
+    print(f"Data Labels: {_data_labels(implementation)}")
 
     if implementation.source is not None:
         print("Source:")
@@ -465,5 +638,8 @@ __all__ = [
     "print_standard_tool",
     "show_tool",
     "show_tool_implementation",
+    "tool_policy",
+    "refuse_tool_side_effects",
+    "allow_tool_side_effects",
     "show_tool_test_case",
 ]

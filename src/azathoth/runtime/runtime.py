@@ -1,5 +1,6 @@
 """Process-local composition of Azathoth runtime dependencies."""
 
+from collections.abc import Mapping
 from uuid import UUID
 
 from azathoth.evaluation import (
@@ -26,6 +27,7 @@ from azathoth.sensitivity import (
 )
 from azathoth.strategies import Strategy
 from azathoth.tools import (
+    SideEffect,
     ToolCatalog,
     ToolImplementationCatalog,
     ToolImplementationResolver,
@@ -55,7 +57,16 @@ class AzathothRuntime:
         tools: ToolCatalog | None = None,
         tool_implementations: ToolImplementationCatalog | None = None,
         judges: JudgeRotation | None = None,
+        tool_data_labels: Mapping[UUID, tuple[Sensitivity, ...]] | None = None,
+        refused_tool_side_effects: frozenset[SideEffect] = frozenset(),
     ) -> None:
+        """Compose a runtime.
+
+        `tool_data_labels` holds the labels this instance's operator declares
+        each tool implementation may be given, by implementation, and
+        `refused_tool_side_effects` what it refuses tools do (ADR 0163).
+        """
+
         self._workflows = workflows
 
         production_workflow_ids = tuple(
@@ -81,7 +92,9 @@ class AzathothRuntime:
 
         self._tool_resolver = ToolResolver(self._tools)
 
-        self._tool_implementation_resolver = ToolImplementationResolver(self._tool_implementations)
+        self._tool_implementation_resolver = ToolImplementationResolver(
+            self._tool_implementations, tool_data_labels, refused_tool_side_effects
+        )
 
         self._judges = judges if judges is not None else JudgeRotation()
 
@@ -232,8 +245,13 @@ class AzathothRuntime:
     def generate_step_strategies(
         self,
         step: WorkflowStepSpecification,
+        *,
+        sensitivity: Sensitivity | None = None,
     ) -> tuple[Strategy, ...]:
         """Return the strategies one step could run as here, in the order they are tried.
+
+        For a run labelled `sensitivity`, those that may be given data so
+        labelled come first (ADRs 0123 and 0163).
 
         Raises:
             WorkflowGenerationError: A tool step's tool cannot be resolved,
@@ -247,6 +265,7 @@ class AzathothRuntime:
             portfolio=self._portfolio,
             tool_resolver=self._tool_resolver,
             tool_implementation_resolver=self._tool_implementation_resolver,
+            sensitivity=sensitivity,
         )
 
     def generate_workflow_candidate(

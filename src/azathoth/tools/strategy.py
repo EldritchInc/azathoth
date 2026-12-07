@@ -6,6 +6,7 @@ from pydantic import JsonValue
 
 from azathoth.context import Context, active_step_lineage
 from azathoth.revisions import content_digest
+from azathoth.sensitivity import Sensitivity, effective_sensitivity
 from azathoth.strategies import (
     StrategyExecutionMetrics,
     StrategyMetadata,
@@ -13,9 +14,14 @@ from azathoth.strategies import (
     StrategyResourceBinding,
 )
 from azathoth.tools.content import active_tool_content, content_input_files
-from azathoth.tools.exceptions import ToolExecutionError
+from azathoth.tools.exceptions import (
+    ToolDataRefusedError,
+    ToolExecutionError,
+    ToolSideEffectRefusedError,
+)
 from azathoth.tools.extraction import keep_extraction
-from azathoth.tools.implementation import ToolImplementation
+from azathoth.tools.implementation import SideEffect, ToolImplementation
+from azathoth.tools.policy import DataLabelsFrom, tool_data_refusal, tool_side_effect_refusal
 from azathoth.tools.protocols import ToolExecutor
 
 _WORKFLOW_INPUT_EVENT_TYPE = "workflow.input.bound"
@@ -23,7 +29,14 @@ _WORKFLOW_INPUT_EVENT_PRODUCER = "workflow-runner"
 
 
 class ToolStrategy:
-    """Execute one resolved durable tool implementation as a strategy."""
+    """Execute one resolved durable tool implementation as a strategy.
+
+    `declared_here` is the labels this instance's operator declares the
+    implementation may be given, which outrank its own, and `refused` the
+    side effects the instance refuses (ADR 0163). A step whose tool may do
+    something refused, or whose run is labelled otherwise, gives the tool
+    nothing, and fails.
+    """
 
     def __init__(
         self,
@@ -31,10 +44,55 @@ class ToolStrategy:
         metadata: StrategyMetadata,
         implementation: ToolImplementation,
         executor: ToolExecutor,
+        declared_here: tuple[Sensitivity, ...] | None = None,
+        refused: frozenset[SideEffect] = frozenset(),
     ) -> None:
         self._metadata = metadata
         self._implementation = implementation
         self._executor = executor
+        self._declared_here = declared_here
+        self._refused = refused
+
+    def side_effect_refusal(self) -> str | None:
+        """Return why the tool may not run here, for what it may do, or None when it may."""
+
+        return tool_side_effect_refusal(
+            tool=self._metadata.name,
+            implementation=self._implementation,
+            refused=self._refused,
+        )
+
+    @property
+    def data_labels(self) -> tuple[tuple[Sensitivity, ...], DataLabelsFrom]:
+        """Return the labels the tool may be given here, and what says so (ADR 0163)."""
+
+        if self._declared_here is not None:
+            return self._declared_here, "policy"
+
+        if self._implementation.data_labels is None:
+            return self._implementation.data_labels_in_effect, "undeclared"
+
+        return self._implementation.data_labels, "implementation"
+
+    def refusal(
+        self,
+        label: Sensitivity | None,
+    ) -> str | None:
+        """Return why the tool may not be given data of a label, or None when it may."""
+
+        labels, labels_from = self.data_labels
+        effective = effective_sensitivity(label)
+
+        if effective in labels:
+            return None
+
+        return tool_data_refusal(
+            tool=self._metadata.name,
+            implementation_id=self._implementation.id,
+            labels=labels,
+            labels_from=labels_from,
+            label=effective,
+        )
 
     @property
     def metadata(self) -> StrategyMetadata:
@@ -67,6 +125,23 @@ class ToolStrategy:
         """
 
         step = active_step_lineage()
+        ran_nothing = "" if step is None else f"Step {step.step.step_id} ran nothing. "
+
+        #
+        # A tool that may do what this instance refuses does not run, and
+        # one is given nothing of a run whose label it may not be given: the
+        # step fails before any input is written or any process starts.
+        #
+        side_effects = self.side_effect_refusal()
+
+        if side_effects is not None:
+            raise ToolSideEffectRefusedError(f"{ran_nothing}{side_effects}")
+
+        refused = None if step is None else self.refusal(step.sensitivity)
+
+        if step is not None and refused is not None:
+            raise ToolDataRefusedError(f"Step {step.step.step_id} sent nothing. {refused}")
+
         access = active_tool_content()
         resources: tuple[StrategyResourceBinding, ...] = (
             StrategyResourceBinding(

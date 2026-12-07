@@ -8,6 +8,7 @@ import pytest
 
 import azathoth.cli.application as cli_application
 import azathoth.cli.inputs as cli_inputs
+from azathoth import api
 from azathoth.cli import (
     WorkflowInputFile,
     WorkflowRunInput,
@@ -46,6 +47,11 @@ from tests.examples.test_word_count_messages_examples import (
 
 CONTENT = TEXT.encode()
 
+WORD_COUNT_IMPLEMENTATION_ID = UUID("22222222-2222-2222-2222-222222222222")
+"""The word count example tool's one implementation."""
+
+EVERY_LABEL = (Sensitivity.PUBLIC, Sensitivity.INTERNAL, Sensitivity.RESTRICTED)
+
 
 @pytest.fixture
 def database(
@@ -53,11 +59,19 @@ def database(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> Path:
-    """Import the word-count examples into an isolated database and return it."""
+    """Import the word-count examples into an isolated database and return it.
+
+    The word count tool says nothing of the labels it may be given, so the
+    database declares it may be given restricted data, as an operator would
+    for these runs to take a label (ADR 0163).
+    """
 
     path = configure_walkthrough(monkeypatch, tmp_path)
 
     import_examples(capsys)
+
+    with api.open(path) as instance:
+        instance.tools.declare_data_labels(WORD_COUNT_IMPLEMENTATION_ID, EVERY_LABEL)
 
     return path
 

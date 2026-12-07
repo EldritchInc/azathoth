@@ -122,6 +122,7 @@ from azathoth.cli.runs import (
 from azathoth.cli.spend import local_time_zone, spend_command
 from azathoth.cli.tool_verification import verify_tool
 from azathoth.cli.tools import (
+    allow_tool_side_effects,
     export_tool,
     import_tool,
     install_standard_tools,
@@ -130,9 +131,11 @@ from azathoth.cli.tools import (
     list_tool_test_cases,
     list_tool_versions,
     list_tools,
+    refuse_tool_side_effects,
     show_tool,
     show_tool_implementation,
     show_tool_test_case,
+    tool_policy,
 )
 from azathoth.cli.usage import (
     model_usage,
@@ -265,6 +268,9 @@ __all__ = [
     "show_workflow",
     "show_workflow_production",
     "tool_from_mcp",
+    "tool_policy",
+    "refuse_tool_side_effects",
+    "allow_tool_side_effects",
     "tool_usage",
     "verify_tool",
 ]

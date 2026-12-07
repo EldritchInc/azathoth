@@ -10,6 +10,7 @@ here is.
 import shlex
 from uuid import UUID
 
+from azathoth.api.authorship import author_view
 from azathoth.api.models import (
     ToolDefinitionDetail,
     ToolImplementationDetail,
@@ -18,7 +19,7 @@ from azathoth.api.models import (
     ToolTestCaseDetail,
     ToolTestCaseSummary,
 )
-from azathoth.tools import ToolDefinition, ToolImplementation, ToolTestCase
+from azathoth.tools import ToolDataLabelPolicy, ToolDefinition, ToolImplementation, ToolTestCase
 
 
 def definition_detail(
@@ -54,8 +55,13 @@ def implementation_summary(
 
 def implementation_detail(
     implementation: ToolImplementation,
+    policy: ToolDataLabelPolicy | None = None,
 ) -> ToolImplementationDetail:
-    """Return one implementation with what it runs."""
+    """Return one implementation with what it runs, and what it may do and be given (ADR 0163).
+
+    The labels it may be given are the operator's policy, when one stands,
+    else its own declaration.
+    """
 
     binding = implementation.mcp
 
@@ -75,6 +81,20 @@ def implementation_detail(
                 authorization=binding.credentials.authorization,
             )
         ),
+        side_effects=implementation.side_effects_in_effect,
+        side_effects_declared=implementation.side_effects is not None,
+        data_labels=(
+            implementation.data_labels_in_effect if policy is None else policy.data_labels
+        ),
+        data_labels_from=(
+            "policy"
+            if policy is not None
+            else "undeclared"
+            if implementation.data_labels is None
+            else "implementation"
+        ),
+        data_labels_declared_by=None if policy is None else author_view(policy.author),
+        data_labels_declared_at=None if policy is None else policy.declared_at,
         source=implementation.source,
     )
 

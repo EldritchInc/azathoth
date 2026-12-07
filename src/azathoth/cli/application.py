@@ -142,6 +142,7 @@ from azathoth.cli.termination import (
 )
 from azathoth.cli.tool_verification import verify_tool
 from azathoth.cli.tools import (
+    allow_tool_side_effects,
     export_tool,
     import_tool,
     install_standard_tools,
@@ -150,9 +151,11 @@ from azathoth.cli.tools import (
     list_tool_test_cases,
     list_tool_versions,
     list_tools,
+    refuse_tool_side_effects,
     show_tool,
     show_tool_implementation,
     show_tool_test_case,
+    tool_policy,
 )
 from azathoth.cli.usage import (
     model_usage,
@@ -481,6 +484,9 @@ def _dispatch(
             show_tool=show_tool,
             show_tool_implementation=show_tool_implementation,
             show_tool_test_case=show_tool_test_case,
+            tool_policy=tool_policy,
+            refuse_tool_side_effects=refuse_tool_side_effects,
+            allow_tool_side_effects=allow_tool_side_effects,
             tool_usage=tool_usage,
             verify_tool=verify_tool,
             tool_from_mcp=tool_from_mcp,

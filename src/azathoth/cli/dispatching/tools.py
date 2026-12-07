@@ -8,6 +8,9 @@ from uuid import UUID
 
 from azathoth.cli.parsing import (
     TOOL_ACTION_ATTRIBUTE,
+    TOOL_ALLOW_ACTION,
+    TOOL_CLEAR_DATA_LABELS_ATTRIBUTE,
+    TOOL_DATA_LABELS_ATTRIBUTE,
     TOOL_DOCUMENT_ATTRIBUTE,
     TOOL_EXPORT_ACTION,
     TOOL_FROM_MCP_ACTION,
@@ -27,8 +30,11 @@ from azathoth.cli.parsing import (
     TOOL_MCP_TIMEOUT_ATTRIBUTE,
     TOOL_MCP_TOOL_ATTRIBUTE,
     TOOL_MCP_URL_ATTRIBUTE,
+    TOOL_POLICY_ACTION,
+    TOOL_REFUSE_ACTION,
     TOOL_REVISION_ATTRIBUTE,
     TOOL_SHOW_ACTION,
+    TOOL_SIDE_EFFECTS_ATTRIBUTE,
     TOOL_TEST_CASE_ID_ATTRIBUTE,
     TOOL_TEST_CASE_SHOW_ACTION,
     TOOL_TEST_CASES_ACTION,
@@ -37,6 +43,8 @@ from azathoth.cli.parsing import (
     TOOL_VERSION_ATTRIBUTE,
     TOOL_VERSIONS_ACTION,
 )
+from azathoth.sensitivity import Sensitivity
+from azathoth.tools import SideEffect
 
 ToolIdentifierHandler = Callable[[UUID], int]
 ToolImportHandler = Callable[[Path], int]
@@ -45,6 +53,7 @@ ToolListHandler = Callable[[], int]
 ToolVersionHandler = Callable[..., int]
 ToolHistoryHandler = Callable[..., int]
 ToolFromMcpHandler = Callable[..., int]
+ToolPolicyHandler = Callable[..., int]
 
 
 def dispatch_tool_command(
@@ -61,6 +70,9 @@ def dispatch_tool_command(
     show_tool: ToolVersionHandler,
     show_tool_implementation: ToolIdentifierHandler,
     show_tool_test_case: ToolIdentifierHandler,
+    tool_policy: ToolPolicyHandler,
+    refuse_tool_side_effects: ToolPolicyHandler,
+    allow_tool_side_effects: ToolPolicyHandler,
     tool_usage: ToolIdentifierHandler,
     verify_tool: ToolVersionHandler,
     tool_from_mcp: ToolFromMcpHandler,
@@ -202,6 +214,25 @@ def dispatch_tool_command(
                     TOOL_IMPLEMENTATION_ID_ATTRIBUTE,
                 ),
             )
+        )
+
+    if action == TOOL_POLICY_ACTION:
+        return tool_policy(
+            cast(UUID, getattr(arguments, TOOL_IMPLEMENTATION_ID_ATTRIBUTE)),
+            data_labels=cast(
+                "tuple[Sensitivity, ...] | None", getattr(arguments, TOOL_DATA_LABELS_ATTRIBUTE)
+            ),
+            clear=cast(bool, getattr(arguments, TOOL_CLEAR_DATA_LABELS_ATTRIBUTE)),
+        )
+
+    if action == TOOL_REFUSE_ACTION:
+        return refuse_tool_side_effects(
+            cast("tuple[SideEffect, ...] | None", getattr(arguments, TOOL_SIDE_EFFECTS_ATTRIBUTE))
+        )
+
+    if action == TOOL_ALLOW_ACTION:
+        return allow_tool_side_effects(
+            cast("tuple[SideEffect, ...]", getattr(arguments, TOOL_SIDE_EFFECTS_ATTRIBUTE))
         )
 
     if action == TOOL_TEST_CASES_ACTION:

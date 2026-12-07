@@ -64,6 +64,7 @@ def labelling(
                 "command": [sys.executable],
                 "source": LABEL_SOURCE,
                 "timeout_seconds": 60.0,
+                "data_labels": ["public", "internal", "restricted"],
             },
         )
     )

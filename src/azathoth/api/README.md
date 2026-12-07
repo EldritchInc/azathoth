@@ -67,7 +67,11 @@ with api.open("azathoth.db") as instance:
 | `tools.get(id, version, revision=None)` | One revision of one exact version, with its document. |
 | `tools.definition(id, version)` | The `ToolDefinitionDetail` the version has now, with its input and output schemas, as `tool show` shows it (ADR 0140). |
 | `tools.implementations(id, version)` | Each `ToolImplementationSummary` of one exact version, as `tool implementations` lists them. |
-| `tools.implementation(implementation_id)` | One `ToolImplementationDetail`, adding what it runs: its entrypoint, command, timeout, environment, MCP binding and source. |
+| `tools.implementation(implementation_id)` | One `ToolImplementationDetail`, adding what it runs: its entrypoint, command, timeout, environment, MCP binding and source; what it may do; and the labels of the data it may be given, and what says so (ADR 0163). |
+| `tools.refused_side_effects()` | Each `ToolSideEffectRefusal`: a side effect this instance runs no tool to do, who refused it and when, as `azathoth tool refuse` lists them (ADR 0163). |
+| `tools.refuse_side_effects(side_effects)` | Refuses to run any tool that may do these, as `azathoth tool refuse --side-effects` does; a tool that declares nothing may do anything. Returns every refusal. |
+| `tools.allow_side_effects(side_effects)` | Allows tools that may do these to run again, as `azathoth tool allow` does. Returns every refusal that stands. |
+| `tools.declare_data_labels(implementation_id, data_labels)` | Declares the labels of the data one implementation may be given here, as `azathoth tool policy` does, outranking its own; `None` clears them. Returns its `ToolImplementationDetail`. |
 | `tools.test_cases(id)` | Each `ToolTestCaseSummary` of one tool, of every version, as `tool test-cases` lists them. |
 | `tools.test_case(test_case_id)` | One `ToolTestCaseDetail`, adding its description, inputs and expected output. |
 | `tools.history(id, version=None, limit=None)` | Its revisions newest first, of one version when it is named. |
@@ -342,7 +346,9 @@ serves now or a tool not imported. It asks the providers, and saves nothing
 (ADR 0121). With `sensitivity=`, each step is resolved as for a run whose
 input is so labelled: a context prompt step of a restricted run could run
 only on models declared to neither retain nor train on data, and one with
-none says so, as the run's refusal would (ADR 0123).
+none says so, as the run's refusal would (ADR 0123). A tool step whose tool
+may do something this instance refuses, or may not be given data so
+labelled, says so too, in the words the run would fail with (ADR 0163).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
 idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's
@@ -821,6 +827,10 @@ refused.
 | `tools.definition` | `read_catalog` |  |  |
 | `tools.implementations` | `read_catalog` |  |  |
 | `tools.implementation` | `read_catalog` |  |  |
+| `tools.refused_side_effects` | `read_catalog` |  |  |
+| `tools.refuse_side_effects` | `declare_policy` |  | `tool_side_effects_refused` |
+| `tools.allow_side_effects` | `declare_policy` |  | `tool_side_effects_allowed` |
+| `tools.declare_data_labels` | `declare_policy` |  | `tool_policy_declared` |
 | `tools.test_cases` | `read_catalog` |  |  |
 | `tools.test_case` | `read_catalog` |  |  |
 | `tools.history` | `read_catalog` |  |  |

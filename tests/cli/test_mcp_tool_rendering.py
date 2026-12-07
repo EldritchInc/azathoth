@@ -92,6 +92,8 @@ def test_a_stdio_binding_is_shown_after_the_grants_without_a_source_or_entrypoin
         "MCP Server: npx -y '@acme/count server'\n"
         "MCP Tool: count\n"
         f"Schema Digest: {DIGEST}\n"
+        "Side Effects: undeclared, so any of read, write, delete, send and spend\n"
+        "Data Labels: undeclared, so public and internal\n"
     )
 
 
@@ -122,5 +124,7 @@ def test_an_http_binding_names_its_authorization_variable_and_never_a_value(
         "MCP Tool: count\n"
         f"Schema Digest: {DIGEST}\n"
         "Authorization: COUNT_TOKEN\n"
+        "Side Effects: undeclared, so any of read, write, delete, send and spend\n"
+        "Data Labels: undeclared, so public and internal\n"
     )
     assert "secret-value" not in out

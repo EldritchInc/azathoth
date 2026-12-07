@@ -78,6 +78,7 @@ from azathoth.api.models import (
     ToolImplementationDetail,
     ToolImplementationSummary,
     ToolImport,
+    ToolSideEffectRefusal,
     ToolSummary,
     ToolTestCaseDetail,
     ToolTestCaseSummary,
@@ -112,6 +113,8 @@ from azathoth.persistence.repositories import Repositories
 from azathoth.revisions import BaseRevisionError, LineageRecord
 from azathoth.sensitivity import Sensitivity
 from azathoth.tools import (
+    RefusedSideEffect,
+    SideEffect,
     ToolDocumentError,
     ToolDocumentRevision,
     decode_tool_document,
@@ -1006,12 +1009,129 @@ class Tools:
             NotFoundError: No implementation is kept with this ID.
         """
 
-        implementation = self._repositories().tools.get_implementation(implementation_id)
+        repositories = self._repositories()
+        implementation = repositories.tools.get_implementation(implementation_id)
 
         if implementation is None:
             raise NotFoundError(implementation_not_found_message(implementation_id))
 
-        return implementation_detail(implementation)
+        return implementation_detail(
+            implementation, repositories.tool_policies.data_label_policy(implementation_id)
+        )
+
+    def refused_side_effects(
+        self,
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Return each side effect this instance runs no tool to do, as `tool refuse` lists them.
+
+        It is the `read_catalog` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in self._repositories().tool_policies.refused_side_effects()
+        )
+
+    def refuse_side_effects(
+        self,
+        side_effects: tuple[SideEffect, ...],
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Refuse to run any tool that may do these, as `azathoth tool refuse` does (ADR 0163).
+
+        A tool that declares a side effect refused here, or declares none
+        and so may do anything, fails its step before it runs. One refused
+        already keeps who refused it and when. Who refuses them, as the
+        author the instance records, and when, are recorded. Every refusal
+        that stands is returned.
+
+        It is the `declare_policy` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: No side effect is named.
+            InvalidAuthorError: Who is refusing them could not be told.
+        """
+
+        if not side_effects:
+            raise InvalidArgumentError("Name at least one side effect.")
+
+        repositories = self._repositories()
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in repositories.tool_policies.refuse_side_effects(
+                tuple(side_effects), author=self._author()
+            )
+        )
+
+    def allow_side_effects(
+        self,
+        side_effects: tuple[SideEffect, ...],
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Allow tools that may do these to run again, as `azathoth tool allow` does (ADR 0163).
+
+        Every refusal that still stands is returned.
+
+        It is the `declare_policy` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: No side effect is named.
+        """
+
+        if not side_effects:
+            raise InvalidArgumentError("Name at least one side effect.")
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in self._repositories().tool_policies.allow_side_effects(
+                tuple(side_effects)
+            )
+        )
+
+    def declare_data_labels(
+        self,
+        implementation_id: UUID,
+        data_labels: tuple[Sensitivity, ...] | None,
+    ) -> ToolImplementationDetail:
+        """Declare the labels of the data one implementation may be given here (ADR 0163).
+
+        The labels replace any declared before, as `azathoth tool policy`
+        does, and outrank those the implementation declares itself; None
+        clears what was declared, so it may be given what it declares. They
+        are kept beside the implementation, never in it, so its digest does
+        not change. Who declares them, as the author the instance records,
+        and when, are recorded.
+
+        It is the `declare_policy` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: No implementation is kept with this ID.
+            InvalidArgumentError: The labels name none, or one twice.
+            InvalidAuthorError: Who is declaring them could not be told.
+        """
+
+        repositories = self._repositories()
+
+        if repositories.tools.get_implementation(implementation_id) is None:
+            raise NotFoundError(implementation_not_found_message(implementation_id))
+
+        if data_labels is None:
+            repositories.tool_policies.clear_data_labels(implementation_id)
+        elif not data_labels:
+            raise InvalidArgumentError("A tool's data labels name at least one label.")
+        elif len(set(data_labels)) != len(data_labels):
+            raise InvalidArgumentError("A tool's data labels name each label once.")
+        else:
+            repositories.tool_policies.declare_data_labels(
+                implementation_id, tuple(data_labels), author=self._author()
+            )
+
+        return self.implementation(implementation_id)
 
     def test_cases(
         self,
@@ -2177,3 +2297,15 @@ __all__ = [
     "Tools",
     "Workflows",
 ]
+
+
+def _refusal(
+    refusal: RefusedSideEffect,
+) -> ToolSideEffectRefusal:
+    """Return the API's view of one side effect the instance refuses."""
+
+    return ToolSideEffectRefusal(
+        side_effect=refusal.side_effect,
+        refused_by=author_view(refusal.author),
+        refused_at=refusal.refused_at,
+    )
