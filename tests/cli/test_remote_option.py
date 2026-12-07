@@ -61,6 +61,7 @@ NEVER = frozenset(
         "remote token list",
         "remote token revoke",
         "tool verify",
+        "run compact",
     }
 )
 

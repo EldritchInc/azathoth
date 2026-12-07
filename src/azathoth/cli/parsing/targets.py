@@ -47,6 +47,7 @@ NEVER_ON_A_REMOTE: Final[Mapping[str, str]] = {
         "so it takes no --remote."
     ),
     "tool verify": "tool verify runs a tool's tests on this machine, so it takes no --remote.",
+    "run compact": "run compact rewrites this machine's database, so it takes no --remote.",
 }
 """Each command that never runs on a remote, and the sentence that says why."""
 

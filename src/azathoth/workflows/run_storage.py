@@ -295,13 +295,51 @@ def read_journal_entry(
     return RunJournalEntry.model_validate(stored), journal_log_after(event, log)
 
 
+def run_stored_whole(
+    payload: str,
+) -> bool:
+    """Return whether a stored run holds its contexts whole, as every run before 1.8 did."""
+
+    stored = json.loads(payload)
+    context = stored.get("initial_context") if isinstance(stored, dict) else None
+
+    return isinstance(context, dict) and LOG_PREFIX_KEY not in context
+
+
+def journal_entry_stored_whole(
+    payload: str,
+) -> bool:
+    """Return whether a stored journal entry holds a context whole, as entries before 1.8 did.
+
+    Only an `attempt.finished` or a `layer.committed` entry records contexts
+    stored by prefix; no other entry is ever stored whole.
+    """
+
+    stored = json.loads(payload)
+    event = stored.get("event") if isinstance(stored, dict) else None
+
+    if not isinstance(event, dict):
+        return False
+
+    for execution in _entry_executions(event):
+        for key in CONTEXT_KEYS:
+            context = execution.get(key)
+
+            if isinstance(context, dict) and LOG_PREFIX_KEY not in context:
+                return True
+
+    return False
+
+
 __all__ = [
     "CONTEXT_KEYS",
     "LOG_PREFIX_KEY",
+    "journal_entry_stored_whole",
     "journal_log_after",
     "read_context",
     "read_journal_entry",
     "read_run",
+    "run_stored_whole",
     "store_journal_entry",
     "store_run",
     "stored_context",

@@ -110,6 +110,8 @@ azathoth
 │   ├── interrupted <WORKFLOW_ID>
 │   ├── resume <RUN_ID>
 │   │   └── --output <FORMAT>
+│   ├── compact
+│   │   └── --batch-size <COUNT>
 │   └── feedback <RUN_ID>
 │       ├── --good | --bad          (exactly one)
 │       ├── --reason <TEXT>         (required with --bad)
@@ -292,9 +294,9 @@ azathoth
 
 This is the actual V1 operator surface, and a test keeps it naming every
 command and option the parser has. Every command but `init`, `worker`,
-the `remote` commands and `tool verify` also takes `--remote <NAME>`, to
-run on a remote rather than on this machine's database; Running a Command
-on a Remote says what it does.
+the `remote` commands, `tool verify` and `run compact` also takes
+`--remote <NAME>`, to run on a remote rather than on this machine's
+database; Running a Command on a Remote says what it does.
 
 # Architectural Role
 
@@ -3958,7 +3960,7 @@ from that changing provider state.
 
 # Running a Command on a Remote
 
-Every command but fourteen takes `--remote <NAME>`, a remote this instance
+Every command but fifteen takes `--remote <NAME>`, a remote this instance
 named with `remote add`, or its URL, and runs on that remote rather than
 on this machine's database (ADR 0140). Its token is read as a push reads
 it, from the variable its name keeps, or from `AZATHOTH_REMOTE_TOKEN` for
@@ -4023,7 +4025,7 @@ tools the remote installed before it.
 
 ## Commands That Never Run on a Remote
 
-Fourteen commands act on what is this machine's, or name their remote
+Fifteen commands act on what is this machine's, or name their remote
 themselves. Each takes `--remote` only to say why it never runs on one,
 and exits with status 2:
 
@@ -4043,6 +4045,7 @@ and exits with status 2:
 | `remote token list` | remote token list reads the tokens of the database a remote is served from, so it takes no --remote. |
 | `remote token revoke` | remote token revoke changes the tokens of the database a remote is served from, so it takes no --remote. |
 | `tool verify` | tool verify runs a tool's tests on this machine, so it takes no --remote. |
+| `run compact` | run compact rewrites this machine's database, so it takes no --remote. |
 
 # Serving a Remote
 
