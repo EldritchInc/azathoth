@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from hashlib import sha256
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -68,6 +68,9 @@ class ProviderModel(BaseModel):
     efforts: SortedFrozenSet[ModelEffort] = frozenset()
     """The efforts the provider says the model can be asked for (ADR 0152)."""
 
+    priced_by: Literal["document"] | None = None
+    """`document` when the prices document filled in the price, not the provider (1.8)."""
+
     @model_serializer(mode="wrap")
     def serialize_without_efforts_it_does_not_take(
         self,
@@ -79,6 +82,9 @@ class ProviderModel(BaseModel):
 
         if not self.efforts:
             serialized.pop("efforts", None)
+
+        if self.priced_by is None:
+            serialized.pop("priced_by", None)
 
         return serialized
 

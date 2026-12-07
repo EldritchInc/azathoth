@@ -272,6 +272,11 @@ from azathoth.providers.portfolio_provenance import PolicyDeclaration, Portfolio
 from azathoth.providers.portfolio_repository import (
     ModelPortfolioRepository,
 )
+from azathoth.providers.price_history import (
+    PriceHistory,
+    PriceInEffect,
+    PriceSource,
+)
 from azathoth.providers.pricing import TOKENS_PER_MILLION, estimated_cost
 from azathoth.providers.protocol import EffortLanguageModel, LanguageModel
 from azathoth.providers.provider_catalog_synchronizer import (
@@ -543,6 +548,9 @@ __all__ = [
     "PromptContentError",
     "PromptPart",
     "ProviderIntegration",
+    "PriceHistory",
+    "PriceInEffect",
+    "PriceSource",
     "ProviderModel",
     "ProviderModelCatalogSynchronizer",
     "ProviderModelDirectory",

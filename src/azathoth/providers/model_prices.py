@@ -306,7 +306,11 @@ class PricedModelDirectory:
 
         price = self._prices.price(model.identifier, self._now())
 
-        return model if price is None else model.model_copy(update={"pricing": price})
+        return (
+            model
+            if price is None
+            else model.model_copy(update={"pricing": price, "priced_by": "document"})
+        )
 
 
 class _NamedTwice(ValueError):
