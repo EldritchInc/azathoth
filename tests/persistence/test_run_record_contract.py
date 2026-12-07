@@ -485,28 +485,22 @@ def executions(
     return found
 
 
-def test_a_step_is_given_the_runs_context_at_its_layer_and_the_inputs_bound_for_it(
+def test_a_step_is_given_the_runs_initial_context_and_the_inputs_bound_for_it(
     recorded: WorkflowRun,
 ) -> None:
-    given_by_layer: dict[int, set[int]] = {}
-
-    for layer, _, execution in executions(recorded):
+    #
+    # No step of the contract's workflow reads the run's context by name
+    # (ADR 0162), so each is given the run's start and its bound inputs alone.
+    #
+    for _, _, execution in executions(recorded):
         events = execution.initial_context.events
         shared = leading(events)
 
-        assert shared == recorded.final_context.events[: len(shared)]
+        assert shared == recorded.initial_context.events
         assert all(
             event.event_type == BOUND_EVENT_TYPE and event.producer == "workflow-runner"
             for event in events[len(shared) :]
         )
-        given_by_layer.setdefault(layer, set()).add(len(shared))
-
-    assert all(len(lengths) == 1 for lengths in given_by_layer.values())
-
-    lengths = [given_by_layer[layer].pop() for layer in sorted(given_by_layer)]
-
-    assert lengths == sorted(lengths)
-    assert lengths[0] == len(INITIAL_CONTEXT.events)
 
 
 def test_a_step_is_given_its_bound_inputs_by_name(

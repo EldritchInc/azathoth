@@ -21,7 +21,7 @@ from azathoth.context import (
 from azathoth.execution import ExecutionResult, StrategyExecutor
 from azathoth.prompting import WORKFLOW_INPUT_BOUND_EVENT_TYPE, ReplaySettings
 from azathoth.sensitivity import effective_sensitivity
-from azathoth.strategies import Strategy
+from azathoth.strategies import Strategy, context_reads
 from azathoth.tools import ToolContentAccess, providing_tool_content
 from azathoth.workflows.attempt import (
     WorkflowStepAttempt,
@@ -504,16 +504,52 @@ class WorkflowRunner:
             values=(value for step_run in completed_steps for value in step_run.values),
         )
 
+    @staticmethod
+    def _given_context(
+        *,
+        initial_context: Context,
+        layer_context: Context,
+        step: WorkflowCandidateStep,
+    ) -> Context:
+        """Return what a step is given before its inputs: the run's start, and what it reads.
+
+        A step is given the run's initial context, then the latest event of
+        each type its strategy reads by name, in the order the run recorded
+        them (ADR 0162). It is given no other event a step produced.
+        """
+
+        reads = context_reads(step.strategy)
+        start = len(initial_context.events)
+        latest: dict[str, int] = {}
+
+        for position, event in enumerate(layer_context.events[start:], start=start):
+            if event.event_type in reads:
+                latest[event.event_type] = position
+
+        return initial_context.model_copy(
+            update={
+                "events": (
+                    *initial_context.events,
+                    *(layer_context.events[position] for position in sorted(latest.values())),
+                )
+            }
+        )
+
     @classmethod
     def _build_step_context(
         cls,
         *,
+        initial_context: Context,
         layer_context: Context,
         step: WorkflowCandidateStep,
         workflow_steps: tuple[WorkflowCandidateStep, ...],
         completed_steps: list[WorkflowStepRun],
     ) -> Context:
-        """Add resolved workflow inputs to a step-local context.
+        """Return what a step is given: the run's start, what it reads by name, and its inputs.
+
+        Inputs are resolved from the step's dependencies, its constants and
+        the run's context as the layer began, and bound after what the step
+        is given (ADR 0162).
 
         Raises:
             WorkflowInputResolutionError: An input value reference has no
@@ -521,7 +557,11 @@ class WorkflowRunner:
                 field.
         """
 
-        step_context = layer_context
+        step_context = cls._given_context(
+            initial_context=initial_context,
+            layer_context=layer_context,
+            step=step,
+        )
 
         for binding in step.inputs:
             source = binding.source
@@ -1415,6 +1455,7 @@ class WorkflowRunner:
                 #
                 try:
                     step_context = self._build_step_context(
+                        initial_context=context,
                         layer_context=layer_context,
                         step=step,
                         workflow_steps=workflow.steps,
