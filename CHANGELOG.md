@@ -13,7 +13,8 @@ items started 100 processes, each loading Azathoth and asking every provider
 for its models; it now starts none, and asks each provider once. It also
 stores a run's context once: a run of 100 steps took 9,592 KiB, and now
 takes 359 KiB. Each step is given only what it reads, and spend prices
-every call at the price in effect when it ran.
+every call at the price in effect when it ran. Tools say what they do and
+what data they may be given, and an instance can refuse what they do.
 
 ### Child Workflows
 
@@ -75,6 +76,46 @@ every call at the price in effect when it ran.
 - A strategy of your own that reads the run's context without declaring it
   no longer finds what it read: "No context event found with type
   'note.written'." Declare `context_reads` to read it.
+
+### What Tools Do and May Be Given
+
+- A tool implementation declares what it may do beyond returning its
+  output, as `side_effects` (`read`, `write`, `delete`, `send` and
+  `spend`), and the labels of the data it may be given, as `data_labels`
+  ([ADR 0163](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0163-declare-what-a-tool-does-and-what-it-may-be-given.md)). One that declares no side effects may do anything,
+  and one that declares no labels may be given public and internal data,
+  never restricted. An implementation that declares neither keeps its
+  digest.
+- Every standard tool declares both: `split_s3_object` may read and write,
+  `read_s3_object` may read, and the rest do neither; each may be given
+  data of every label. `azathoth init` installs their new versions.
+- `azathoth tool implementation-show` prints `Side Effects` and `Data
+  Labels`, and the service API's `ToolImplementationDetail` carries
+  `side_effects`, `side_effects_declared`, `data_labels` and
+  `data_labels_from`.
+- `azathoth tool policy <IMPLEMENTATION_ID> --data-labels <LABELS>`, and
+  `tools.declare_data_labels`, declare the labels one implementation may be
+  given on this instance, whatever its document says, recording who
+  declared them and when. `--clear` returns it to its own.
+- `azathoth tool refuse --side-effects send,spend`, and
+  `tools.refuse_side_effects`, refuse those side effects for the instance;
+  `azathoth tool allow`, and `tools.allow_side_effects`, allow them again.
+  On a remote, all three are `declare_policy` actions, audited as
+  `tool_policy_declared`, `tool_side_effects_refused` and
+  `tool_side_effects_allowed`.
+- A tool step whose tool may do something refused runs nothing, and one
+  whose tool may not be given the run's data sends nothing. Either fails
+  before any input file is written or any process starts, naming the tool
+  and the command that would let it run. A step that names no
+  implementation runs the first that may. `runs.readiness` says so, and a
+  production caller is told why, as for models.
+- A tool of your own that declares no labels, run on restricted data, now
+  fails: "Step <STEP_ID> sent nothing. Tool <TOOL> (implementation
+  <IMPLEMENTATION_ID>) may not be given restricted data: it does not
+  declare the labels it may be given, so it may be given only public and
+  internal data." Declare its `data_labels`, or declare them here with
+  `azathoth tool policy`. Refusing any side effect refuses every tool that
+  declares none, since it may do anything.
 
 ### Runs Stored Once
 

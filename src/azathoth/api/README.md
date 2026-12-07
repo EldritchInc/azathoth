@@ -346,7 +346,9 @@ serves now or a tool not imported. It asks the providers, and saves nothing
 (ADR 0121). With `sensitivity=`, each step is resolved as for a run whose
 input is so labelled: a context prompt step of a restricted run could run
 only on models declared to neither retain nor train on data, and one with
-none says so, as the run's refusal would (ADR 0123).
+none says so, as the run's refusal would (ADR 0123). A tool step whose tool
+may do something this instance refuses, or may not be given data so
+labelled, says so too, in the words the run would fail with (ADR 0163).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
 idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's

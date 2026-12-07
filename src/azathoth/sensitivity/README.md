@@ -62,11 +62,13 @@ If its provider neither retains nor trains on data, declare that with `azathoth 
 
 Labels guard Azathoth's own paths out, to models, child workflows, push,
 pull and telemetry, against mistakes. They are not a boundary against a tool
-written to carry data elsewhere: tools gain data policies after 1.5.
+written to carry data elsewhere: a tool is given restricted data only when
+it, or the operator, declares it may be (ADR 0163), but what it does with
+the data is its author's.
 
 ## Where Labels Are Enforced
 
-In 1.5 a restricted run's data may leave Azathoth through models, and a
+A restricted run's data may leave Azathoth through models and tools, and a
 restricted benchmark through a remote, and every such path is guarded:
 
 | Path | Guard |
@@ -77,9 +79,9 @@ restricted benchmark through a remote, and every such path is guarded:
 | Optimization | Substitution offers a restricted context prompt only private models |
 | Child workflows | A child inherits its parent's label through lineage, so its own prompts are guarded the same way |
 | Pushing and pulling | A push refuses restricted data a remote does not accept, and a pull withholds restricted benchmarks unless it asks for them (ADR 0124) |
+| A tool step | `ToolStrategy` gives a tool nothing of a run whose label it may not be given, by its own declaration or the operator's, and candidate generation tries the implementations that may be given it first (ADR 0163) |
 
-A fixed prompt holds only its own text, so it is not guarded. Tools are not
-guarded in 1.5.
+A fixed prompt holds only its own text, so it is not guarded.
 
 Labels are also shown wherever data is: the API's run, invocation and
 benchmark views carry `sensitivity`, show commands name a label that is not

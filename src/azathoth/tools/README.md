@@ -571,7 +571,9 @@ ToolImplementation
 ├── entrypoint
 ├── source
 ├── command            (process implementations only)
-└── timeout_seconds    (process implementations only)
+├── timeout_seconds    (process implementations only)
+├── side_effects       (left out when undeclared)
+└── data_labels        (left out when undeclared)
 ```
 
 Several identities therefore coexist deliberately:
@@ -624,6 +626,84 @@ version
 
 This separation allows implementation changes without redefining the tool
 capability itself.
+
+# What an Implementation Does, and What It May Be Given
+
+An implementation declares what it may do beyond returning its output, as
+`side_effects`, and the labels of the data it may be given, as
+`data_labels` (ADR 0163):
+
+```text
+side_effects
+    read      reads data beyond its inputs, such as a file or a bucket
+    write     writes data somewhere outside Azathoth
+    delete    deletes data somewhere outside Azathoth
+    send      sends data out of the instance, such as a query to a service
+    spend     costs money to run, such as a paid search
+    []        none of these
+
+data_labels
+    public, internal, restricted: at least one
+```
+
+Each is kept in that order, each name once, so a declaration digests the
+same however it was written. An implementation that declares neither
+serializes without them, so its digest is what it was before 1.8.
+
+What is undeclared is assumed broadly:
+
+```text
+side_effects undeclared   →   SIDE_EFFECTS, all five
+data_labels undeclared    →   UNDECLARED_DATA_LABELS, public and internal
+```
+
+`side_effects_in_effect` and `data_labels_in_effect` return what an
+implementation may do and be given, declared or not, and `may_receive(label)`
+whether it may be given data of a label, data without one counting as
+internal.
+
+Every standard tool declares both. `split_s3_object` may read and write,
+`read_s3_object` may read, and the rest do none of these; each may be given
+data of every label. `run_workflow`, `loop_workflow` and `map_workflow`
+declare none: recording a child's run is Azathoth's own work, and the
+child's own tool steps are guarded as any run's.
+
+A declaration is its author's word. Azathoth does not check that a tool does
+only what it declares.
+
+## The Operator's Word
+
+An instance's operator may declare, for one implementation, the labels it
+may be given here, whatever its document says. A `ToolDataLabelPolicy` is
+kept by a `ToolPolicyRepository` (in memory, SQLite, or the SQL database
+`Repositories.tool_policies` opens) in `tool_data_label_policies`, beside the
+implementation and never in it, with its author and when it was declared.
+It outranks the implementation's own while it stands.
+
+The operator may also refuse side effects for the whole instance. Each
+`RefusedSideEffect` is kept in `tool_refused_side_effects` with who first
+refused it and when, and `refused_tool_side_effects(policies)` returns them
+as a set. Both tables are schema version 11's.
+
+## Guarded Where Data Is Sent
+
+`AzathothRuntime` takes `tool_data_labels`, the labels the operator declared
+by implementation, and `refused_tool_side_effects`, and gives both to its
+`ToolImplementationResolver`, which gives them to each `ToolStrategy` it
+builds. Before a tool step writes any input file or starts any process:
+
+```text
+may the tool do something this instance refuses?
+    yes  →  ToolSideEffectRefusedError, "Step <STEP_ID> ran nothing. ..."
+
+may the tool be given data of the running step's label?
+    no   →  ToolDataRefusedError, "Step <STEP_ID> sent nothing. ..."
+```
+
+`tool_side_effect_refusal` and `tool_data_refusal` write the reasons, each
+naming the tool, its implementation, why, and the command that would let it.
+`ToolStrategy.side_effect_refusal()` and `ToolStrategy.refusal(label)` return
+them without running anything, which is how readiness names them.
 
 # Runtime
 
@@ -844,7 +924,11 @@ must also hold.
 
 `ToolImplementationResolver` returns matching implementations.
 
-It does not decide which one is "best."
+It does not decide which one is "best." It orders them only by what may
+run at all: `resolve_for_requirement` puts those that do nothing the
+instance refuses first, then those that may be given the run's label, then,
+for a requirement that names no runtime, those that run children in process
+(ADRs 0159, 0163).
 
 ```text
 resolution

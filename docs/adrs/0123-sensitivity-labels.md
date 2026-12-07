@@ -1,6 +1,6 @@
 # ADR 0123: Sensitivity Labels
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0163
 - Date: 2026-11-10
 
 ## Context
