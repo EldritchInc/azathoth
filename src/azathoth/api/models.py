@@ -1751,6 +1751,22 @@ class StepMetrics(ApiModel):
         description="The effort the model was asked for, or None when it was asked for none.",
     )
 
+    cached_prompt_tokens: int | None = Field(
+        default=None,
+        description=(
+            "The prompt tokens the provider read from its own prompt cache, or None when the "
+            "reply named none."
+        ),
+    )
+
+    cache_write_prompt_tokens: int | None = Field(
+        default=None,
+        description=(
+            "The prompt tokens the provider wrote to its prompt cache, or None when the reply "
+            "named none."
+        ),
+    )
+
 
 class StepFailure(ApiModel):
     """One attempt of a step that failed."""

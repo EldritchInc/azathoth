@@ -289,6 +289,12 @@ class JudgeCallUsage(BaseModel):
     cost_usd: float | None = Field(ge=0.0)
     cost_basis: CostBasis | None
 
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    cached_prompt_tokens: int | None = Field(default=None, ge=0)
+    cache_write_prompt_tokens: int | None = Field(default=None, ge=0)
+    """The tokens the call used, as its usage recorded them; None for what it did not."""
+
     @property
     def provider(self) -> str:
         """Return the judge's provider: its identifier up to the first slash."""
@@ -306,6 +312,17 @@ class JudgeCallUsage(BaseModel):
         """Return how the cost is known: its own basis, or else its provider's."""
 
         return cost_basis_of(self.provider, self.cost_usd, self.cost_basis)
+
+
+def _count(
+    value: JsonValue,
+) -> int | None:
+    """Return a recorded token count, or None when the record holds none."""
+
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+
+    return None
 
 
 def judge_call_usages(
@@ -345,6 +362,10 @@ def judge_call_usages(
             usages.append(
                 JudgeCallUsage(
                     judge=judge,
+                    prompt_tokens=_count(usage.get("prompt_tokens")),
+                    completion_tokens=_count(usage.get("completion_tokens")),
+                    cached_prompt_tokens=_count(usage.get("cached_prompt_tokens")),
+                    cache_write_prompt_tokens=_count(usage.get("cache_write_prompt_tokens")),
                     cost_usd=known,
                     cost_basis=next(
                         (each for each in COST_BASES if each == basis and known is not None),
@@ -431,6 +452,22 @@ def _result(
     )
 
 
+def _cached_usage(
+    response: ModelResponse,
+) -> dict[str, JsonValue]:
+    """Return the cached and written prompt tokens a judge's reply named, if any (ADR 0146)."""
+
+    named: dict[str, JsonValue] = {}
+
+    if response.cached_prompt_tokens:
+        named["cached_prompt_tokens"] = response.cached_prompt_tokens
+
+    if response.cache_write_prompt_tokens:
+        named["cache_write_prompt_tokens"] = response.cache_write_prompt_tokens
+
+    return named
+
+
 def _judge_call(
     judge: JudgeEntry,
     *,
@@ -452,6 +489,7 @@ def _judge_call(
                 "latency_ms": response.latency_ms,
                 "estimated_cost_usd": response.estimated_cost_usd,
                 "cost_basis": response.cost_basis,
+                **_cached_usage(response),
             }
             if response is not None
             else None

@@ -262,8 +262,20 @@ def test_each_judge_call_that_replied_is_told_with_its_judge_cost_and_basis() ->
     )
 
     assert judge_call_usages(evaluation) == (
-        JudgeCallUsage(judge="judges/beta", cost_usd=0.001, cost_basis="estimated"),
-        JudgeCallUsage(judge="judges/gamma", cost_usd=0.002, cost_basis="billed"),
+        JudgeCallUsage(
+            judge="judges/beta",
+            cost_usd=0.001,
+            cost_basis="estimated",
+            prompt_tokens=100,
+            completion_tokens=10,
+        ),
+        JudgeCallUsage(
+            judge="judges/gamma",
+            cost_usd=0.002,
+            cost_basis="billed",
+            prompt_tokens=100,
+            completion_tokens=10,
+        ),
     )
 
 
