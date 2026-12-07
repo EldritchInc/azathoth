@@ -194,7 +194,7 @@ def test_a_refusal_is_a_setup_error_naming_the_variable_and_the_file(
     ("content", "says"),
     [
         ('{\n  "version": 1,,\n}', "invalid JSON at line 2"),
-        ({"version": 2, "models": {}}, "version"),
+        ({"version": 3, "models": {}}, "version"),
         ({"version": 1, "models": {"claude-opus-5-5": {}}}, "models"),
         ({"version": 1, "models": {"/claude": {}}}, "models"),
         ({"version": 1, "models": {"anthropic/": {}}}, "models"),

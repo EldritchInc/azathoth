@@ -179,6 +179,7 @@ from azathoth.providers.mistral import (
 )
 from azathoth.providers.model_prices import (
     MODEL_PRICES_VARIABLE,
+    DatedModelPricing,
     ModelPrices,
     ModelPricesConfigurationError,
     PricedModelDirectory,
@@ -401,6 +402,7 @@ __all__ = [
     "DEFAULT_ANTHROPIC_MAX_TOKENS",
     "anthropic_request",
     "MODEL_PRICES_VARIABLE",
+    "DatedModelPricing",
     "ModelPrices",
     "ModelPricesConfigurationError",
     "PricedModelDirectory",

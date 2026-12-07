@@ -21,13 +21,45 @@ their full identifier:
 A declared price fills in only where a model's provider gives none. A
 provider's own price is the truth about what it charges, and is never
 overridden.
+
+Version 2 says what a model cost when. Each model has a list of prices, each
+in effect from a date or a time, `from`, until another, `until`:
+
+```json
+{
+  "version": 2,
+  "models": {
+    "anthropic/claude-opus-5-5": [
+      {"until": "2026-11-01", "input_usd_per_million_tokens": 15,
+       "output_usd_per_million_tokens": 75},
+      {"from": "2026-11-01", "input_usd_per_million_tokens": 5,
+       "output_usd_per_million_tokens": 25}
+    ]
+  }
+}
+```
+
+A date is its midnight in UTC, and a time says its offset. A price with no
+`until` runs until the next one's `from`, and the last until it is replaced;
+only a model's first price may name no `from`. Prices are listed in the
+order they took effect, and none overlaps another. A version 1 price is in
+effect at every time.
 """
 
 import json
+from collections.abc import Callable
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from azathoth.providers.exceptions import ProviderSetupError
 from azathoth.providers.models import ModelPricing
@@ -45,24 +77,183 @@ class ModelPricesConfigurationError(ProviderSetupError, ValueError):
     """Raised when the prices document cannot be used."""
 
 
+DATE_LENGTH: Final = len("2026-11-01")
+"""How long a date is, written as the document writes one."""
+
+
+def _utc_now() -> datetime:
+    """Return the current time in UTC."""
+
+    return datetime.now(tz=UTC)
+
+
+class DatedModelPricing(ModelPricing):
+    """A model's price, in effect from `from` until `until`, each None when it is open."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+
+    starts: datetime | None = Field(default=None, alias="from")
+    ends: datetime | None = Field(default=None, alias="until")
+
+    @field_validator("starts", "ends", mode="before")
+    @classmethod
+    def read_a_date_or_a_time(
+        cls,
+        value: object,
+    ) -> object:
+        """Read a date as its midnight in UTC, and refuse a time that says no offset."""
+
+        if not isinstance(value, str):
+            return value
+
+        if len(value) == DATE_LENGTH:
+            return datetime.combine(date.fromisoformat(value), datetime.min.time(), tzinfo=UTC)
+
+        moment = datetime.fromisoformat(value)
+
+        if moment.tzinfo is None:
+            raise ValueError("a time must say its offset, such as 2026-11-01T09:00:00-05:00")
+
+        return moment
+
+    @property
+    def pricing(self) -> ModelPricing:
+        """Return the price itself, without its dates."""
+
+        return ModelPricing.model_validate(
+            self.model_dump(exclude={"starts", "ends"}, by_alias=False)
+        )
+
+
+def _when(
+    moment: datetime | None,
+) -> str:
+    """Return a time as the document's refusals name it."""
+
+    return "the start" if moment is None else moment.isoformat()
+
+
+def _checked(
+    identifier: str,
+    prices: tuple[DatedModelPricing, ...],
+) -> None:
+    """Refuse a model's prices that are empty, out of order, overlapping or ending first.
+
+    Raises:
+        ValueError: They are.
+    """
+
+    if not prices:
+        raise ValueError(f"{identifier}: it has no prices")
+
+    for index, price in enumerate(prices):
+        if index and price.starts is None:
+            raise ValueError(f"{identifier}: only its first price may name no from")
+
+        if price.starts is not None and price.ends is not None and price.ends <= price.starts:
+            raise ValueError(
+                f"{identifier}: its price from {_when(price.starts)} ends at "
+                f"{_when(price.ends)}, before it begins"
+            )
+
+        if not index:
+            continue
+
+        before = prices[index - 1]
+
+        assert price.starts is not None
+
+        if before.starts is not None and price.starts <= before.starts:
+            raise ValueError(
+                f"{identifier}: its price from {_when(price.starts)} comes after its price "
+                f"from {_when(before.starts)}; list its prices in the order they took effect"
+            )
+
+        if before.ends is not None and before.ends > price.starts:
+            raise ValueError(
+                f"{identifier}: its price from {_when(price.starts)} begins before its price "
+                f"from {_when(before.starts)} ends, at {_when(before.ends)}"
+            )
+
+
 class ModelPrices(BaseModel):
-    """The prices document."""
+    """The prices document: each model's prices, in the order they took effect."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    version: Literal[1] = 1
+    version: Literal[1, 2] = 1
 
-    models: dict[Annotated[str, Field(pattern=IDENTIFIER_PATTERN)], ModelPricing] = Field(
+    models: dict[
+        Annotated[str, Field(pattern=IDENTIFIER_PATTERN)], tuple[DatedModelPricing, ...]
+    ] = Field(
         default_factory=dict,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def list_each_models_prices(
+        cls,
+        data: object,
+    ) -> object:
+        """Read a version 1 model's one price as a list of one, in effect at every time.
+
+        Raises:
+            ValueError: A version 1 price names dates, or a version 2 model
+                is not a list of prices.
+        """
+
+        if not isinstance(data, dict) or not isinstance(data.get("models"), dict):
+            return data
+
+        version = data.get("version", 1)
+        models: dict[str, object] = {}
+
+        for identifier, given in data["models"].items():
+            if version == 1 and isinstance(given, dict):
+                if {"from", "until"} & set(given):
+                    raise ValueError(
+                        f"{identifier}: a version 1 price names no dates; dated prices are "
+                        "version 2"
+                    )
+
+                models[identifier] = [given]
+            elif version == 2 and not isinstance(given, list):
+                raise ValueError(f"{identifier}: version 2 lists each model's prices")
+            else:
+                models[identifier] = given
+
+        return {**data, "models": models}
+
+    @model_validator(mode="after")
+    def check_each_models_dates(self) -> "ModelPrices":
+        """Refuse a model's prices that overlap, come out of order or end before they begin."""
+
+        for identifier, prices in self.models.items():
+            _checked(identifier, prices)
+
+        return self
 
     def price(
         self,
         identifier: str,
+        at: datetime | None = None,
     ) -> ModelPricing | None:
-        """Return the price the document gives one model, or None when it gives none."""
+        """Return the price the document gives one model at a time, now when none is given.
 
-        return self.models.get(identifier)
+        None when the document gives the model no price in effect then.
+        """
+
+        moment = _utc_now() if at is None else at
+        prices = self.models.get(identifier, ())
+
+        for index, price in enumerate(prices):
+            following = prices[index + 1].starts if index + 1 < len(prices) else None
+            ends = price.ends if price.ends is not None else following
+
+            if (price.starts is None or price.starts <= moment) and (ends is None or moment < ends):
+                return price.pricing
+
+        return None
 
 
 class PricedModelDirectory:
@@ -72,9 +263,12 @@ class PricedModelDirectory:
         self,
         directory: ProviderModelDirectory,
         prices: ModelPrices,
+        *,
+        now: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._directory = directory
         self._prices = prices
+        self._now = now
 
     @property
     def provider(
@@ -105,12 +299,12 @@ class PricedModelDirectory:
         self,
         model: ProviderModel,
     ) -> ProviderModel:
-        """Return the model with the document's price, when the provider gives none."""
+        """Return the model with the document's price in effect now, if the provider has none."""
 
         if model.pricing is not None:
             return model
 
-        price = self._prices.price(model.identifier)
+        price = self._prices.price(model.identifier, self._now())
 
         return model if price is None else model.model_copy(update={"pricing": price})
 
@@ -180,6 +374,7 @@ def _invalid(
 
 __all__ = [
     "MODEL_PRICES_VARIABLE",
+    "DatedModelPricing",
     "ModelPrices",
     "ModelPricesConfigurationError",
     "PricedModelDirectory",
