@@ -511,7 +511,7 @@ def test_runner_executes_steps_in_candidate_order() -> None:
     )
 
 
-def test_runner_passes_next_layer_the_previous_layer_final_context() -> None:
+def test_a_later_layer_is_given_the_runs_start_and_no_event_it_did_not_name() -> None:
     candidate = create_candidate()
     initial_context = Context()
     executor = RecordingExecutor()
@@ -530,12 +530,7 @@ def test_runner_passes_next_layer_the_previous_layer_final_context() -> None:
     second_received_context = executor.calls[1][1]
 
     assert first_received_context == initial_context
-
-    assert tuple(
-        event.payload["strategy_name"]
-        for event in second_received_context.events
-        if event.event_type == "workflow.step.completed"
-    ) == ("Classifier",)
+    assert second_received_context == initial_context
 
 
 def test_runner_records_workflow_step_and_strategy_identities() -> None:
@@ -624,14 +619,14 @@ def test_steps_in_same_layer_receive_same_starting_context() -> None:
     assert question_context == initial_context
 
 
-def test_next_layer_receives_merged_previous_layer_context() -> None:
+def test_the_runs_context_merges_a_layer_no_later_step_is_given() -> None:
     candidate = create_layered_candidate()
     executor = RecordingExecutor()
     runner = WorkflowRunner(
         executor=executor,
     )
 
-    asyncio.run(
+    run = asyncio.run(
         runner.run(
             workflow=candidate,
             context=Context(),
@@ -640,11 +635,12 @@ def test_next_layer_receives_merged_previous_layer_context() -> None:
 
     reasoning_context = executor.calls[2][1]
 
+    assert reasoning_context == Context()
     assert tuple(
         event.payload["strategy_name"]
-        for event in reasoning_context.events
+        for event in run.final_context.events
         if event.event_type == "workflow.step.completed"
-    ) == (
+    )[:2] == (
         "Classifier",
         "Question detector",
     )
@@ -790,7 +786,7 @@ def test_original_strategy_exception_is_preserved() -> None:
         )
 
 
-def test_completed_layer_context_reaches_later_failing_layer() -> None:
+def test_a_later_failing_layers_steps_are_given_the_same_context() -> None:
     candidate = create_three_layer_candidate()
     executor = RecordingExecutor(
         fail_on="Question detector",
@@ -813,13 +809,7 @@ def test_completed_layer_context_reaches_later_failing_layer() -> None:
     classifier_context = executor.calls[1][1]
     question_context = executor.calls[2][1]
 
-    assert classifier_context == question_context
-
-    assert tuple(
-        event.payload["strategy_name"]
-        for event in classifier_context.events
-        if event.event_type == "workflow.step.completed"
-    ) == ("Preparation",)
+    assert classifier_context == question_context == Context()
 
 
 def test_failure_prevents_future_layers_from_executing() -> None:

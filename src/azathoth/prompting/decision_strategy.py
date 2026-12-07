@@ -68,6 +68,12 @@ class ContextDecisionStrategy:
         return self._template
 
     @property
+    def context_reads(self) -> frozenset[str]:
+        """Return the event types the template reads from the run's context by name."""
+
+        return self._template.context_reads
+
+    @property
     def questions(self) -> tuple[DecisionQuestion, ...]:
         """Return the questions asked of the input."""
 

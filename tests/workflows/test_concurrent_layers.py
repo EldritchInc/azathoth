@@ -401,11 +401,11 @@ def test_concurrent_siblings_receive_the_same_layer_context() -> None:
     assert received["Right"] == initial_context
     assert received["Third"] == initial_context
 
-    assert completed_strategy_names(received["Downstream"]) == (
-        "Left",
-        "Right",
-        "Third",
-    )
+    #
+    # Downstream names none of its siblings' events, so it is given the
+    # run's start alone, however they finished (ADR 0162).
+    #
+    assert received["Downstream"] == initial_context
 
 
 def test_fail_workflow_lets_running_siblings_finish() -> None:

@@ -1,6 +1,6 @@
 # ADR 0019: Explicit Workflow Value Dataflow
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0161
 - Date: 2026-08-09
 
 ## Context

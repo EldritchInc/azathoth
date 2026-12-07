@@ -43,6 +43,12 @@ class ToolStrategy:
         return self._metadata
 
     @property
+    def context_reads(self) -> frozenset[str]:
+        """Return no event types: a tool reads only its bound inputs."""
+
+        return frozenset()
+
+    @property
     def implementation(self) -> ToolImplementation:
         """Return the resolved tool implementation."""
 

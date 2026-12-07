@@ -34,6 +34,7 @@ from azathoth.strategies import (
     Strategy,
     StrategyMetadata,
     StrategyOutcome,
+    context_reads,
 )
 from azathoth.workflows.execution import WorkflowRun, WorkflowStepStatus
 from azathoth.workflows.replay_answer_repository import ReplayAnswerRepository
@@ -271,6 +272,12 @@ class ReplayedStrategy:
         """Return the metadata of the strategy whose answer is given."""
 
         return self.strategy.metadata
+
+    @property
+    def context_reads(self) -> frozenset[str]:
+        """Return what the strategy whose answer is given reads from the run's context by name."""
+
+        return context_reads(self.strategy)
 
     async def run(
         self,

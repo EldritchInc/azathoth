@@ -311,7 +311,7 @@ The eligible steps of one layer execute concurrently:
 
 ```text
 layer 0:  A ──┐
-          B ──┼── run together, each with the same layer context
+          B ──┼── run together, each given what it reads
           C ──┘
                  │
                  ▼  commit A, B, C in declared order
@@ -330,6 +330,28 @@ use `continue`.
 
 There is no concurrency limit inside a layer: the width of the specification
 bounds it.
+
+### What a Step Is Given
+
+A step is given only what it reads (ADR 0161):
+
+```text
+the run's initial context          input, resolved content, sensitivity, lineage
+the latest event of each type      what its strategy reads by name: context_reads
+its bound inputs                   from named steps, constants, the run's context
+```
+
+A strategy declares the event types it reads from the run's context by name
+as `context_reads`. A prompt or decision template reads the types its
+event-field bindings name, and a tool reads only its bound inputs. A strategy
+that declares nothing reads nothing by name, and one that reads an event it
+did not declare does not find it. Inputs are still resolved from the run's
+context as the layer began, so an input bound to an event of the run's
+context needs no declaration.
+
+The step's evidence records exactly what it was given. Its events are still
+committed to the run's context, so the run's final context is its start and
+every step's events, in declared order.
 
 ### Run Success
 

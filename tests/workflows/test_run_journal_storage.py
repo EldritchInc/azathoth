@@ -119,11 +119,11 @@ def test_a_journal_grows_with_its_steps_not_their_square(
     whole_long = sum(len(entry.model_dump_json()) for entry in journal.entries(long.id))
 
     #
-    # Four times the steps: about four times the journal, where written whole
-    # it is many times more.
+    # Four times the steps: about four times the journal, and less than the
+    # journal written whole.
     #
     assert stored_long < stored_short * 5
-    assert stored_long * 5 < whole_long
+    assert stored_long < whole_long
 
 
 def test_the_initial_context_is_stored_once(
@@ -136,7 +136,7 @@ def test_the_initial_context_is_stored_once(
     assert stored.count(str(INITIAL_CONTEXT.events[0].id)) == 1
 
 
-def test_each_attempt_begins_with_the_log_as_its_layer_began(
+def test_each_attempt_begins_with_the_runs_initial_context(
     database: SQLiteDatabase,
 ) -> None:
     run = chain(3, SqlRunJournalRepository(database))
@@ -149,7 +149,7 @@ def test_each_attempt_begins_with_the_log_as_its_layer_began(
 
     assert [
         event["attempt"]["execution"]["initial_context"][LOG_PREFIX_KEY] for event in finished
-    ] == [1, 2, 3]
+    ] == [1, 1, 1]
 
 
 def test_a_journal_written_before_1_8_reads_back_as_written(

@@ -40,6 +40,12 @@ class PromptStrategy:
         return self._metadata
 
     @property
+    def context_reads(self) -> frozenset[str]:
+        """Return no event types: a fixed prompt reads nothing from the run's context."""
+
+        return frozenset()
+
+    @property
     def prompt(self) -> Prompt:
         """Return the rendered prompt executed by this strategy."""
 

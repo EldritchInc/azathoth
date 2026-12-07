@@ -895,6 +895,11 @@ payload["text"]
 This connects context-dependent prompting to the event-backed context
 architecture without requiring mutable shared state.
 
+The template declares the event types its bindings read as `context_reads`,
+and so does the strategy that renders it. In a workflow, a step is given the
+latest event of each of those types, and no other event a step produced
+(ADR 0161).
+
 # PromptInputBinding
 
 A `PromptInputBinding` maps one template variable to one workflow step input,
