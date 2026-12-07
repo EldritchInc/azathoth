@@ -177,6 +177,21 @@ azathoth
 │   ├── --output text|json|csv
 │   └── --output-file <PATH>
 │
+├── budget
+│   ├── show
+│   ├── set
+│   │   ├── --per-run <USD> [--workflow <WORKFLOW_ID>]
+│   │   ├── --per-day <USD>
+│   │   ├── --per-week <USD>
+│   │   ├── --per-month <USD>
+│   │   └── --output-allowance <TOKENS>
+│   └── clear
+│       ├── --per-run [--workflow <WORKFLOW_ID>]
+│       ├── --per-day
+│       ├── --per-week
+│       ├── --per-month
+│       └── --output-allowance
+│
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
 │   ├── list
@@ -3915,6 +3930,56 @@ then is what the calls recorded.
 `--output-file <PATH>` writes the report there instead. `spend` reads durable
 state, and the prices document `AZATHOTH_MODEL_PRICES` names, when it names
 one. It does not require provider credentials or runtime bootstrap.
+
+# Cap What an Instance Spends
+
+Set a budget with `budget set`, naming exactly one:
+
+```bash
+azathoth budget set --per-day 5
+```
+
+```text
+Set the budget per day to $5.00.
+Budgets:
+  per day: $5.00, by <AUTHOR>, <TIME>
+Output Allowance: 4096 tokens, the default
+```
+
+`--per-run <USD>` caps everything one run spends, its children included;
+with `--workflow <WORKFLOW_ID>` it caps that workflow's runs in place of the
+budget per run that names none. `--per-day`, `--per-week` and `--per-month`
+cap everything this instance spends in a UTC calendar day, ISO week or
+month. An amount is US dollars, 0 or more, such as `5`, `0.25` or `$5`.
+Setting a budget again replaces it. Each is kept in this instance's database
+with who set it, `AZATHOTH_AUTHOR` or the operating system's username, and
+when (ADR 0164).
+
+`budget show` lists every budget, per run, then per day, week and month, and
+the output allowance:
+
+```text
+Budgets:
+  per run: $0.50, by <AUTHOR>, <TIME>
+  per run of workflow <WORKFLOW_ID>: $2.00, by <AUTHOR>, <TIME>
+  per day: $5.00, by <AUTHOR>, <TIME>
+Output Allowance: 2048 tokens, by <AUTHOR>, <TIME>
+```
+
+`budget clear` clears one, named as `budget set` names it, and says so;
+clearing one that is not set is refused:
+
+```text
+No budget per week is set.
+```
+
+The output allowance is the number of output tokens a call is taken to be
+able to cost before it is asked, since a reply's length cannot yet be
+capped: 4096 until `budget set --output-allowance <TOKENS>` sets it, and
+again after `budget clear --output-allowance`.
+
+Given `--remote`, `budget show` is the remote's `read_spend` action, and
+`budget set` and `budget clear` its `set_budget` action.
 
 # Trace Model Usage
 

@@ -2856,6 +2856,51 @@ class SpendReport(ApiModel):
     )
 
 
+BudgetScope = Literal["run", "day", "week", "month"]
+"""What a budget caps: one run's tree, or what the instance spends in a UTC day, week or month."""
+
+
+class Budget(ApiModel):
+    """One cap on what an instance spends, as `azathoth budget show` lists it (ADR 0164)."""
+
+    scope: BudgetScope
+
+    workflow_id: UUID | None = Field(
+        description="The workflow whose runs a budget per run caps, or None for every other run.",
+    )
+
+    limit_usd: float = Field(ge=0.0)
+
+    set_by: Author | None = Field(
+        description="Who set it, or None when no author was recorded.",
+    )
+
+    set_at: datetime
+
+
+class Budgets(ApiModel):
+    """Every cap on what an instance spends, and the output allowance (ADR 0164).
+
+    Before a call, what it may cost is its prompt at the input price and the
+    output allowance at the output price, since a reply's length cannot yet
+    be capped.
+    """
+
+    budgets: tuple[Budget, ...] = Field(
+        description="Per run, then per day, week and month; a run's naming no workflow first.",
+    )
+
+    output_allowance_tokens: int = Field(gt=0)
+
+    output_allowance_set_by: Author | None = Field(
+        description="Who set the output allowance, or None for the default or no author recorded.",
+    )
+
+    output_allowance_set_at: datetime | None = Field(
+        description="When the output allowance was set, or None while it is the default.",
+    )
+
+
 RunEvent = Annotated[
     RunStarted | StepStarted | StepFinished | ContextChanged | RunFinished | InvocationFinished,
     Field(discriminator="type"),
@@ -3050,6 +3095,9 @@ __all__ = [
     "BenchmarkDetail",
     "BenchmarkImport",
     "BenchmarkSummary",
+    "Budget",
+    "BudgetScope",
+    "Budgets",
     "ContextChanged",
     "DocumentProblem",
     "EvaluationEvidence",

@@ -1,5 +1,18 @@
 """What this instance spends on models, call by call, and the caps it keeps to (ADR 0164)."""
 
+from azathoth.budgets.caps import (
+    BUDGET_SCOPES,
+    BUDGET_TABLES,
+    DEFAULT_OUTPUT_ALLOWANCE,
+    DEFAULT_OUTPUT_ALLOWANCE_TOKENS,
+    Budget,
+    BudgetRepository,
+    BudgetScope,
+    InMemoryBudgetRepository,
+    OutputAllowance,
+    SqlBudgetRepository,
+    SQLiteBudgetRepository,
+)
 from azathoth.budgets.metering import (
     MeteredDecisionModel,
     MeteredEffortLanguageModel,
@@ -23,6 +36,17 @@ from azathoth.budgets.spend import (
 )
 
 __all__ = [
+    "BUDGET_SCOPES",
+    "BUDGET_TABLES",
+    "DEFAULT_OUTPUT_ALLOWANCE",
+    "DEFAULT_OUTPUT_ALLOWANCE_TOKENS",
+    "Budget",
+    "BudgetRepository",
+    "BudgetScope",
+    "InMemoryBudgetRepository",
+    "OutputAllowance",
+    "SQLiteBudgetRepository",
+    "SqlBudgetRepository",
     "MODEL_SPEND_TABLES",
     "SPEND_KINDS",
     "InMemoryModelSpendRepository",

@@ -29,10 +29,12 @@ from azathoth.cli.benchmarks import (
     show_benchmark_case,
     show_benchmark_execution,
 )
+from azathoth.cli.budgets import clear_budget, set_budget, show_budgets
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.dispatching import (
     dispatch_benchmark_authoring_command,
     dispatch_benchmark_command,
+    dispatch_budget_command,
     dispatch_diff_command,
     dispatch_experiment_command,
     dispatch_goal_command,
@@ -77,6 +79,7 @@ from azathoth.cli.models import (
 )
 from azathoth.cli.parsing import (
     BENCHMARK_COMMAND,
+    BUDGET_COMMAND,
     COMMAND_ATTRIBUTE,
     EXPERIMENT_COMMAND,
     GOAL_COMMAND,
@@ -450,6 +453,14 @@ def _dispatch(
             add_judge=add_judge,
             list_judges=list_judges,
             remove_judge=remove_judge,
+        )
+
+    if command == BUDGET_COMMAND:
+        return dispatch_budget_command(
+            arguments,
+            show_budgets=show_budgets,
+            set_budget=set_budget,
+            clear_budget=clear_budget,
         )
 
     if command == SPEND_COMMAND:

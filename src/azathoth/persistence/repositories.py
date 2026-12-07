@@ -11,8 +11,12 @@ from pathlib import Path
 from typing import Final
 
 from azathoth.budgets import (
+    BUDGET_TABLES,
     MODEL_SPEND_TABLES,
+    BudgetRepository,
     ModelSpendRepository,
+    SqlBudgetRepository,
+    SQLiteBudgetRepository,
     SQLiteModelSpendRepository,
     SqlModelSpendRepository,
 )
@@ -168,6 +172,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *REPLAY_ANSWER_TABLES,
     *TOOL_POLICY_TABLES,
     *MODEL_SPEND_TABLES,
+    *BUDGET_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -325,6 +330,20 @@ class Repositories:
             SQLiteModelSpendRepository(path)
             if path is not None
             else SqlModelSpendRepository(self._database)
+        )
+
+    @cached_property
+    def budgets(
+        self,
+    ) -> BudgetRepository:
+        """Return where the caps the operator sets on spend are kept (ADR 0164)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteBudgetRepository(path)
+            if path is not None
+            else SqlBudgetRepository(self._database)
         )
 
     @cached_property

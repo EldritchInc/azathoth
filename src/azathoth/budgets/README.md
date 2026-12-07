@@ -1,7 +1,7 @@
 # Budgets
 
-`azathoth.budgets` keeps what this instance spends on models, call by call
-(ADR 0164).
+`azathoth.budgets` keeps what this instance spends on models, call by call,
+and the caps its operator sets on that (ADR 0164).
 
 ```python
 from azathoth.budgets import SpendMeter, SpentCall, metered_registry
@@ -55,3 +55,32 @@ through a meter too.
 A step's call is written with the step current when it was asked, so the
 ledger knows each call's run and the root run of its tree (ADR 0104). A
 judge's call and an embedding are asked outside any step.
+
+# Caps on Spend
+
+A `Budget` caps what the instance spends, and is kept with who set it and
+when:
+
+```text
+Budget
+├── scope        run, day, week or month
+├── workflow_id  a budget per run's workflow, or None for every other run
+├── limit_usd    0 or more, finite
+├── author
+└── set_at
+```
+
+A budget per run caps everything one run's tree spends: the run, and every
+child it starts. One that names a workflow caps that workflow's runs in
+place of the one that names none. A budget per day, week or month caps
+everything the instance spends in that UTC calendar period, a week starting
+on Monday. Setting a budget again replaces it.
+
+The `OutputAllowance` is the number of output tokens a call is taken to be
+able to cost before it is asked, since a reply's length cannot yet be
+capped: `DEFAULT_OUTPUT_ALLOWANCE_TOKENS`, 4,096, until the operator sets it.
+
+A `BudgetRepository` (in memory, SQLite, or the SQL database
+`Repositories.budgets` opens) keeps budgets in `budgets` and the allowance
+in `budget_settings`, tables of schema version 11. `azathoth budget` and the
+service API's `budgets` show and set them.

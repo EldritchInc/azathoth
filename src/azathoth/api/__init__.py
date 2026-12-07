@@ -14,6 +14,7 @@ from azathoth.api.browsing import (
     Tools,
     Workflows,
 )
+from azathoth.api.budgets import Budgeting
 from azathoth.api.calls import SERVICE_CALLS, ServiceCall, service_call
 from azathoth.api.catalog import (
     MatchScope,
@@ -82,6 +83,9 @@ from azathoth.api.models import (
     BenchmarkExecutionSummary,
     BenchmarkImport,
     BenchmarkSummary,
+    Budget,
+    Budgets,
+    BudgetScope,
     CandidateFinished,
     CandidateScorecard,
     CaseCitations,
@@ -296,6 +300,10 @@ __all__ = [
     "BenchmarkCaseDetail",
     "BenchmarkCaseSummary",
     "BenchmarkDetail",
+    "Budget",
+    "BudgetScope",
+    "Budgeting",
+    "Budgets",
     "BenchmarkImport",
     "BenchmarkSummary",
     "Benchmarks",

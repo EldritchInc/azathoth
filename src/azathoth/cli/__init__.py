@@ -32,6 +32,7 @@ from azathoth.cli.benchmarks import (
     show_benchmark_execution,
 )
 from azathoth.cli.bootstrap import load_runtime
+from azathoth.cli.budgets import clear_budget, set_budget, show_budgets
 from azathoth.cli.configuration import (
     DATABASE_ENVIRONMENT_VARIABLE,
     DEFAULT_DATABASE,
@@ -155,6 +156,9 @@ from azathoth.cli.workflows import (
 )
 
 __all__ = [
+    "clear_budget",
+    "set_budget",
+    "show_budgets",
     "CLI_INPUT_POLICY",
     "CONFIGURED_RUN_PRODUCER",
     "DATABASE_ENVIRONMENT_VARIABLE",

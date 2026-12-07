@@ -34,6 +34,22 @@ from azathoth.cli.parsing.benchmarks import (
     BENCHMARK_WORKFLOW_IDS_ATTRIBUTE,
     add_benchmark_parser,
 )
+from azathoth.cli.parsing.budgets import (
+    BUDGET_ACTION_ATTRIBUTE,
+    BUDGET_CLEAR_ACTION,
+    BUDGET_COMMAND,
+    BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE,
+    BUDGET_PER_DAY_ATTRIBUTE,
+    BUDGET_PER_MONTH_ATTRIBUTE,
+    BUDGET_PER_RUN_ATTRIBUTE,
+    BUDGET_PER_WEEK_ATTRIBUTE,
+    BUDGET_SCOPE_ATTRIBUTES,
+    BUDGET_SET_ACTION,
+    BUDGET_SHOW_ACTION,
+    BUDGET_WORKFLOW_ATTRIBUTE,
+    add_budget_parser,
+    dollars,
+)
 from azathoth.cli.parsing.common import COMMAND_ATTRIBUTE
 from azathoth.cli.parsing.experiments import (
     EXPERIMENT_ACTION_ATTRIBUTE,
@@ -322,6 +338,8 @@ def build_parser() -> ArgumentParser:
 
     add_spend_parser(commands)
 
+    add_budget_parser(commands)
+
     add_init_parser(commands)
     add_job_parser(commands)
     add_worker_parser(commands)
@@ -332,6 +350,20 @@ def build_parser() -> ArgumentParser:
 
 
 __all__ = [
+    "BUDGET_ACTION_ATTRIBUTE",
+    "BUDGET_CLEAR_ACTION",
+    "BUDGET_COMMAND",
+    "BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE",
+    "BUDGET_PER_DAY_ATTRIBUTE",
+    "BUDGET_PER_MONTH_ATTRIBUTE",
+    "BUDGET_PER_RUN_ATTRIBUTE",
+    "BUDGET_PER_WEEK_ATTRIBUTE",
+    "BUDGET_SCOPE_ATTRIBUTES",
+    "BUDGET_SET_ACTION",
+    "BUDGET_SHOW_ACTION",
+    "BUDGET_WORKFLOW_ATTRIBUTE",
+    "add_budget_parser",
+    "dollars",
     "BENCHMARK_ACTION_ATTRIBUTE",
     "BENCHMARK_ADD_CASE_ACTION",
     "BENCHMARK_CASES_ACTION",

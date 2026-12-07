@@ -155,7 +155,7 @@ def test_only_the_owner_may_do_anything() -> None:
     )
 
 
-def test_the_catalog_is_every_action_of_adrs_0127_and_0133_in_their_order() -> None:
+def test_the_catalog_is_every_action_of_adrs_0127_0133_and_0164_in_their_order() -> None:
     assert [action.value for action in Action] == [
         "read_capabilities",
         "push",
@@ -183,6 +183,7 @@ def test_the_catalog_is_every_action_of_adrs_0127_and_0133_in_their_order() -> N
         "run_benchmark",
         "optimize",
         "read_spend",
+        "set_budget",
         "manage_tokens",
     ]
 
@@ -224,6 +225,7 @@ def test_actions_are_named_as_messages_name_them() -> None:
         Action.RUN_BENCHMARK: "run benchmark",
         Action.OPTIMIZE: "optimize",
         Action.READ_SPEND: "read spend",
+        Action.SET_BUDGET: "set budgets",
         Action.MANAGE_TOKENS: "manage tokens",
     }
 
@@ -302,6 +304,8 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "benchmark_case_removed",
         "benchmark_run",
         "workflow_optimized",
+        "budget_set",
+        "budget_cleared",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -351,6 +355,8 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.BENCHMARK_CASE_REMOVED: Action.EDIT_BENCHMARK,
         AuditEventKind.BENCHMARK_RUN: Action.RUN_BENCHMARK,
         AuditEventKind.WORKFLOW_OPTIMIZED: Action.OPTIMIZE,
+        AuditEventKind.BUDGET_SET: Action.SET_BUDGET,
+        AuditEventKind.BUDGET_CLEARED: Action.SET_BUDGET,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 

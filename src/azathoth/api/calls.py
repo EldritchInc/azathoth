@@ -395,8 +395,16 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         audit=(AuditEventKind.WORKFLOW_OPTIMIZED,),
         job=True,
     ),
-    # Spend
+    # Spend and budgets
     ServiceCall("spend.report", (Action.READ_SPEND,)),
+    ServiceCall("budgets.list", (Action.READ_SPEND,)),
+    ServiceCall("budgets.set", (Action.SET_BUDGET,), audit=(AuditEventKind.BUDGET_SET,)),
+    ServiceCall("budgets.clear", (Action.SET_BUDGET,), audit=(AuditEventKind.BUDGET_CLEARED,)),
+    ServiceCall(
+        "budgets.set_output_allowance",
+        (Action.SET_BUDGET,),
+        audit=(AuditEventKind.BUDGET_SET,),
+    ),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

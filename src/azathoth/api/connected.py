@@ -44,6 +44,7 @@ import httpx
 from pydantic import ValidationError
 
 from azathoth.api.browsing import Benchmarks, Tools, Workflows
+from azathoth.api.budgets import Budgeting
 from azathoth.api.calls import service_call
 from azathoth.api.catalog import Models, Portfolio
 from azathoth.api.errors import (
@@ -673,6 +674,11 @@ class Instance(Protocol):
     ) -> Spend: ...
 
     @property
+    def budgets(
+        self,
+    ) -> Budgeting: ...
+
+    @property
     def runs(
         self,
     ) -> Runs: ...
@@ -991,6 +997,14 @@ class ConnectedInstance:
         """Read what the remote spent, and when."""
 
         return cast(Spend, self._collection("spend"))
+
+    @property
+    def budgets(
+        self,
+    ) -> Budgeting:
+        """Read and set the caps on what the remote spends."""
+
+        return cast(Budgeting, self._collection("budgets"))
 
     @property
     def runs(

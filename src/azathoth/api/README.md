@@ -538,6 +538,32 @@ neither configured nor spent on is a `NotFoundError`.
 group for a period nothing was spent in. It is RFC 4180, its times ISO 8601
 with their offsets and its amounts unrounded.
 
+## Budgets
+
+`instance.budgets` reads and sets the caps on what an instance spends (ADR
+0164). Each call returns `Budgets`: every `Budget`, per run, then per day,
+week and month, and the output allowance, each with who set it and when.
+
+| Call | Returns |
+| --- | --- |
+| `budgets.list()` | Every budget and the output allowance, as `azathoth budget show` prints them. |
+| `budgets.set(scope, limit_usd, *, workflow_id=None)` | Sets one budget, replacing any of its scope and workflow, as `azathoth budget set` does. |
+| `budgets.clear(scope, *, workflow_id=None)` | Clears one budget, as `azathoth budget clear` does. |
+| `budgets.set_output_allowance(tokens)` | Sets the output allowance; `None` returns it to the default, 4,096 tokens. |
+
+`scope` is `run`, which caps everything a run's tree spends, or `day`,
+`week` or `month`, which cap everything the instance spends in that UTC
+calendar period. A budget per run that names `workflow_id` caps that
+workflow's runs in place of the budget per run that names none. A scope not
+listed, an amount below 0 or not finite, a budget per day, week or month
+that names a workflow, or an output allowance below 1 token is an
+`InvalidArgumentError`. Setting a budget for a `workflow_id` not configured,
+or clearing a budget not set, is a `NotFoundError`.
+
+Before a call, what it may cost is its prompt at the input price and the
+output allowance at the output price, since a reply's length cannot yet be
+capped.
+
 ## Invocations
 
 `instance.invocations.get(invocation_id)` reads one invocation back, as
@@ -900,6 +926,10 @@ refused.
 | `experiments.promotable` | `read_runs` |  |  |
 | `optimization.optimize` | `optimize` |  | `workflow_optimized` |
 | `spend.report` | `read_spend` |  |  |
+| `budgets.list` | `read_spend` |  |  |
+| `budgets.set` | `set_budget` |  | `budget_set` |
+| `budgets.clear` | `set_budget` |  | `budget_cleared` |
+| `budgets.set_output_allowance` | `set_budget` |  | `budget_set` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

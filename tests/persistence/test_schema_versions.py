@@ -23,7 +23,7 @@ from uuid import UUID
 
 import pytest
 
-from azathoth.budgets import MODEL_SPEND_TABLES
+from azathoth.budgets import BUDGET_TABLES, MODEL_SPEND_TABLES
 from azathoth.persistence import (
     SCHEMA_TABLE,
     SCHEMA_VERSION,
@@ -119,6 +119,8 @@ VERSION_11_TABLE_NAMES = (
     "tool_data_label_policies",
     "tool_refused_side_effects",
     "model_spend",
+    "budgets",
+    "budget_settings",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
@@ -137,7 +139,7 @@ VERSION_9_TABLES = REMOTE_TOKEN_COMMAND_TABLES
 
 VERSION_10_TABLES = REPLAY_ANSWER_TABLES
 
-VERSION_11_TABLES = (*TOOL_POLICY_TABLES, *MODEL_SPEND_TABLES)
+VERSION_11_TABLES = (*TOOL_POLICY_TABLES, *MODEL_SPEND_TABLES, *BUDGET_TABLES)
 
 VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)
 
