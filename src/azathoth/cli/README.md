@@ -510,6 +510,13 @@ the rows it already holds, keeps everything it holds, and marks it upgraded:
 Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 10)
 ```
 
+When the database holds runs or journals recorded before 1.8, which store
+each context whole, `init` says how many, before it installs the tools:
+
+```text
+3 runs and 2 journals were stored before 1.8; azathoth run compact stores each once.
+```
+
 `init` stops at the database and its tools. It needs no provider key.
 Authorizing models needs provider credentials and the models they make
 available, so `model authorize` stays a separate step.
@@ -1748,6 +1755,68 @@ Workflow <WORKFLOW_ID> is not configured.
 ```
 
 so a mistyped identifier is not mistaken for a workflow that never ran.
+
+# Compact Runs Recorded Before 1.8
+
+Azathoth 1.8 stores a run's context once (ADR 0160): every context a run
+records is stored as the prefix of the run's final context it begins with,
+and the events after it, and a journal is stored the same way. Runs and
+journals recorded before 1.8 hold every context whole. They read as they
+always did, and take far more room. Store them once with:
+
+```bash
+azathoth run compact
+```
+
+```text
+Runs: 100 of 230 stored once.
+Runs: 200 of 230 stored once.
+Runs: 230 of 230 stored once.
+Journals: 12 of 12 stored once.
+```
+
+Runs come first, then journals, each a batch at a time: `--batch-size
+<COUNT>` runs or journals, 100 by default, with a line after each batch.
+Each batch is kept once it is written, so a compaction that is stopped is
+finished by running it again. With nothing to compact, it says:
+
+```text
+Every run and journal is already stored once.
+```
+
+A database it cannot open is reported, and it exits with status 1:
+
+```text
+Unable to compact the runs in <DATABASE>: <ERROR>
+```
+
+# Prune Runs
+
+Every run is kept until it is pruned. Remove the runs that finished before
+a date or a time, and that nothing still needs, with:
+
+```bash
+azathoth run prune --before 2026-11-01
+```
+
+```text
+Removed 120 runs that finished before 2026-11-01T00:00:00+00:00.
+Kept 14 that production, a benchmark, an experiment, feedback or replay still names, with the runs they started or were started by.
+```
+
+`--before` takes a date, its midnight in UTC, or an ISO 8601 time, in UTC
+when it names no offset. A run goes with its journal, its lease, its place
+among its parent's children, its judges' evaluations and its replay
+answers. A run is kept, however old, when production made it, a
+benchmark's execution or an experiment ran it, a benchmark case was made
+from it, or a person judged it, and while it holds one of the latest 999
+answers replay could give under a key, so pruning never changes what
+replay gives. A run is removed or kept with the run that started it and
+the runs it started. A run that never saved its record is left to be
+resumed.
+
+`--dry-run` says the same, as "Would remove" and "Would keep", and removes
+nothing.
 
 # Show a Run
 

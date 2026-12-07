@@ -156,6 +156,13 @@ def test_the_decision_quotes_what_the_command_line_says() -> None:
     assert f"up to {CANCEL_WAIT_SECONDS:g} seconds" in decision
 
 
+def test_a_later_decision_names_each_command_it_added() -> None:
+    later = flat(ADRS / "0160-store-a-runs-context-once.md")
+
+    for command in DECIDED_LATER:
+        assert NEVER_ON_A_REMOTE[command] in later, command
+
+
 def test_the_decision_amends_the_one_it_says_and_is_listed() -> None:
     status = next(
         line

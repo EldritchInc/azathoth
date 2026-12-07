@@ -10,7 +10,9 @@ release dates are on the
 
 Azathoth 1.8 runs child workflows in their parent's process. A map of 100
 items started 100 processes, each loading Azathoth and asking every provider
-for its models; it now starts none, and asks each provider once.
+for its models; it now starts none, and asks each provider once. It also
+stores a run's context once: a run of 100 steps took 9,592 KiB, and now
+takes 359 KiB.
 
 ### Child Workflows
 
@@ -38,6 +40,31 @@ for its models; it now starts none, and asks each provider once.
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
+
+### Runs Stored Once
+
+- A run's final context is its log, and every other context it records is
+  stored as the prefix of the log it begins with and the events after it
+  ([ADR 0160](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0160-store-a-runs-context-once.md)). Each step repeated the run's context up to its layer,
+  so a run's record grew with the square of its steps; it now grows with
+  its steps. A run reads back exactly as it was recorded.
+- A run's journal is stored the same way, against the run's initial context
+  and the events of each layer it committed.
+- Runs and journals recorded before 1.8 read as written. `azathoth run
+  compact` stores them once, a batch at a time (`--batch-size`, 100 by
+  default), and is finished by running it again if it is stopped. `azathoth
+  init` says how many are left: "3 runs and 2 journals were stored before
+  1.8; azathoth run compact stores each once."
+- `azathoth run prune --before <DATE_OR_TIME>` removes the runs that
+  finished before then, with their journals, evaluations and replay
+  answers, and `--dry-run` says what it would remove. It keeps any run that
+  production, a benchmark's execution, an experiment, a benchmark case or a
+  person's feedback names, or that holds an answer replay could still give,
+  with every run in its tree.
+- `run compact` and `run prune` act on this machine's database and take no
+  `--remote`.
+- Azathoth 1.7 cannot read the runs 1.8 stores. Once 1.8 has written to an
+  SQLite database, do not open it with 1.7 again.
 
 ## 1.7.2
 

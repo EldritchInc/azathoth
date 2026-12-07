@@ -182,3 +182,4 @@ requests that made it:
 - [ADR 0157: Pricing xAI's Models From Its Listing](0157-pricing-xais-models-from-its-listing.md)
 - [ADR 0158: Stable Sets, Child Grants and Refusal Messages](0158-stable-sets-child-grants-and-refusal-messages.md)
 - [ADR 0159: Run Child Workflows in Their Parent's Process](0159-run-child-workflows-in-their-parents-process.md)
+- [ADR 0160: Store a Run's Context Once](0160-store-a-runs-context-once.md)
