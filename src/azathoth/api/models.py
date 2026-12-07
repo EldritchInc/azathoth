@@ -298,6 +298,18 @@ class ToolImplementationDetail(ToolImplementationSummary):
     )
 
 
+class ToolSideEffectRefusal(ApiModel):
+    """One side effect this instance runs no tool to do, as `tool refuse` lists it (ADR 0163)."""
+
+    side_effect: SideEffect
+
+    refused_by: Author | None = Field(
+        description="Who refused it, or None when no author was recorded.",
+    )
+
+    refused_at: datetime
+
+
 class ToolTestCaseSummary(ApiModel):
     """One verification case of one tool, as `tool test-cases` lists it."""
 

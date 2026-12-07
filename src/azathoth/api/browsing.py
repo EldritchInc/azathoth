@@ -78,6 +78,7 @@ from azathoth.api.models import (
     ToolImplementationDetail,
     ToolImplementationSummary,
     ToolImport,
+    ToolSideEffectRefusal,
     ToolSummary,
     ToolTestCaseDetail,
     ToolTestCaseSummary,
@@ -112,6 +113,8 @@ from azathoth.persistence.repositories import Repositories
 from azathoth.revisions import BaseRevisionError, LineageRecord
 from azathoth.sensitivity import Sensitivity
 from azathoth.tools import (
+    RefusedSideEffect,
+    SideEffect,
     ToolDocumentError,
     ToolDocumentRevision,
     decode_tool_document,
@@ -1014,6 +1017,79 @@ class Tools:
 
         return implementation_detail(
             implementation, repositories.tool_policies.data_label_policy(implementation_id)
+        )
+
+    def refused_side_effects(
+        self,
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Return each side effect this instance runs no tool to do, as `tool refuse` lists them.
+
+        It is the `read_catalog` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in self._repositories().tool_policies.refused_side_effects()
+        )
+
+    def refuse_side_effects(
+        self,
+        side_effects: tuple[SideEffect, ...],
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Refuse to run any tool that may do these, as `azathoth tool refuse` does (ADR 0163).
+
+        A tool that declares a side effect refused here, or declares none
+        and so may do anything, fails its step before it runs. One refused
+        already keeps who refused it and when. Who refuses them, as the
+        author the instance records, and when, are recorded. Every refusal
+        that stands is returned.
+
+        It is the `declare_policy` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: No side effect is named.
+            InvalidAuthorError: Who is refusing them could not be told.
+        """
+
+        if not side_effects:
+            raise InvalidArgumentError("Name at least one side effect.")
+
+        repositories = self._repositories()
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in repositories.tool_policies.refuse_side_effects(
+                tuple(side_effects), author=self._author()
+            )
+        )
+
+    def allow_side_effects(
+        self,
+        side_effects: tuple[SideEffect, ...],
+    ) -> tuple[ToolSideEffectRefusal, ...]:
+        """Allow tools that may do these to run again, as `azathoth tool allow` does (ADR 0163).
+
+        Every refusal that still stands is returned.
+
+        It is the `declare_policy` action (ADR 0134).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: No side effect is named.
+        """
+
+        if not side_effects:
+            raise InvalidArgumentError("Name at least one side effect.")
+
+        return tuple(
+            _refusal(refusal)
+            for refusal in self._repositories().tool_policies.allow_side_effects(
+                tuple(side_effects)
+            )
         )
 
     def declare_data_labels(
@@ -2221,3 +2297,15 @@ __all__ = [
     "Tools",
     "Workflows",
 ]
+
+
+def _refusal(
+    refusal: RefusedSideEffect,
+) -> ToolSideEffectRefusal:
+    """Return the API's view of one side effect the instance refuses."""
+
+    return ToolSideEffectRefusal(
+        side_effect=refusal.side_effect,
+        refused_by=author_view(refusal.author),
+        refused_at=refusal.refused_at,
+    )

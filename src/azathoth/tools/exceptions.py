@@ -18,3 +18,10 @@ class ToolDataRefusedError(ToolExecutionError):
 
     Nothing is given: the tool does not run.
     """
+
+
+class ToolSideEffectRefusedError(ToolExecutionError):
+    """Raised when a step would run a tool that may do what its instance refuses (ADR 0163).
+
+    The tool does not run.
+    """

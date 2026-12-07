@@ -61,6 +61,7 @@ from azathoth.tools.exceptions import (
     ToolDataRefusedError,
     ToolEntrypointError,
     ToolExecutionError,
+    ToolSideEffectRefusedError,
     UnsupportedToolRuntimeError,
 )
 from azathoth.tools.execution import (
@@ -110,17 +111,21 @@ from azathoth.tools.memory_repository import (
     require_tool_repository,
 )
 from azathoth.tools.policy import (
+    SIDE_EFFECT_ALLOW_HINT,
     TOOL_POLICY_HINT,
     TOOL_POLICY_TABLES,
     DataLabelsFrom,
     InMemoryToolPolicyRepository,
+    RefusedSideEffect,
     SQLiteToolPolicyRepository,
     SqlToolPolicyRepository,
     ToolDataLabelPolicy,
     ToolPolicyRepository,
     data_labels_in_effect,
     declared_tool_data_labels,
+    refused_tool_side_effects,
     tool_data_refusal,
+    tool_side_effect_refusal,
 )
 from azathoth.tools.process import (
     PROCESS_STDERR_TAIL_CHARACTERS,
@@ -195,6 +200,11 @@ __all__ = [
     "ToolDataLabelPolicy",
     "ToolDataRefusedError",
     "tool_data_refusal",
+    "tool_side_effect_refusal",
+    "refused_tool_side_effects",
+    "SIDE_EFFECT_ALLOW_HINT",
+    "RefusedSideEffect",
+    "ToolSideEffectRefusedError",
     "declared_tool_data_labels",
     "ToolPolicyRepository",
     "data_labels_in_effect",

@@ -515,6 +515,8 @@ def dispatched(
         show_tool_implementation=unused,
         show_tool_test_case=unused,
         tool_policy=unused,
+        refuse_tool_side_effects=unused,
+        allow_tool_side_effects=unused,
         tool_usage=unused,
         verify_tool=unused,
         tool_from_mcp=tool_from_mcp,

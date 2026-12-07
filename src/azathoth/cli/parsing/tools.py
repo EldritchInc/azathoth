@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from argparse import ArgumentParser, ArgumentTypeError, _SubParsersAction
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 from azathoth.cli.parsing.common import positive_integer
 from azathoth.cli.parsing.revision_diffs import add_diff_parser
 from azathoth.sensitivity import Sensitivity
+from azathoth.tools import SIDE_EFFECTS, SideEffect
 
 TOOL_COMMAND = "tool"
 
@@ -23,6 +25,8 @@ TOOL_IMPORT_ACTION = "import"
 TOOL_INSTALL_STANDARD_ACTION = "install-standard"
 TOOL_LIST_ACTION = "list"
 TOOL_POLICY_ACTION = "policy"
+TOOL_REFUSE_ACTION = "refuse"
+TOOL_ALLOW_ACTION = "allow"
 TOOL_SHOW_ACTION = "show"
 TOOL_TEST_CASES_ACTION = "test-cases"
 TOOL_TEST_CASE_SHOW_ACTION = "test-case-show"
@@ -38,6 +42,7 @@ TOOL_MCP_TIMEOUT_ATTRIBUTE = "tool_mcp_timeout_seconds"
 TOOL_MCP_TOOL_ATTRIBUTE = "tool_mcp_tool"
 TOOL_MCP_URL_ATTRIBUTE = "tool_mcp_url"
 TOOL_DATA_LABELS_ATTRIBUTE = "tool_data_labels"
+TOOL_SIDE_EFFECTS_ATTRIBUTE = "tool_side_effects"
 TOOL_CLEAR_DATA_LABELS_ATTRIBUTE = "tool_clear_data_labels"
 TOOL_HISTORY_LIMIT_ATTRIBUTE = "tool_history_limit"
 TOOL_HISTORY_VERSION_ATTRIBUTE = "tool_history_version"
@@ -64,6 +69,23 @@ def data_labels(
         raise ArgumentTypeError("name each label once")
 
     return tuple(Sensitivity(name) for name in names)
+
+
+def side_effects(
+    text: str,
+) -> tuple[SideEffect, ...]:
+    """Read side effects separated by commas, each read, write, delete, send or spend, each once."""
+
+    names = [name.strip() for name in text.split(",")]
+
+    for name in names:
+        if name not in SIDE_EFFECTS:
+            raise ArgumentTypeError(f"{name!r} is not read, write, delete, send or spend")
+
+    if len(set(names)) != len(names):
+        raise ArgumentTypeError("name each side effect once")
+
+    return tuple(cast(SideEffect, name) for name in names)
 
 
 def add_tool_parser(
@@ -319,6 +341,36 @@ def add_tool_parser(
         dest=TOOL_CLEAR_DATA_LABELS_ATTRIBUTE,
         action="store_true",
         help="Clear the labels declared here, so it may be given those it declares.",
+    )
+
+    tool_refuse_parser = tool_actions.add_parser(
+        TOOL_REFUSE_ACTION,
+        help="Show, or add to, what this instance refuses tools do (ADR 0163).",
+    )
+
+    tool_refuse_parser.add_argument(
+        "--side-effects",
+        dest=TOOL_SIDE_EFFECTS_ATTRIBUTE,
+        type=side_effects,
+        metavar="SIDE_EFFECTS",
+        help=(
+            "Side effects separated by commas, from read, write, delete, send and spend: no tool "
+            "that may do one runs, and a tool that declares nothing may do anything."
+        ),
+    )
+
+    tool_allow_parser = tool_actions.add_parser(
+        TOOL_ALLOW_ACTION,
+        help="Allow tools that do what this instance refused to run again (ADR 0163).",
+    )
+
+    tool_allow_parser.add_argument(
+        "--side-effects",
+        dest=TOOL_SIDE_EFFECTS_ATTRIBUTE,
+        type=side_effects,
+        metavar="SIDE_EFFECTS",
+        required=True,
+        help="Side effects separated by commas, from read, write, delete, send and spend.",
     )
 
     tool_test_cases_parser = tool_actions.add_parser(

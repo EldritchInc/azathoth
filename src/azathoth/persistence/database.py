@@ -29,8 +29,9 @@ tables of a remote's jobs, their events and its runners (ADR 0138).
 Version 9 adds the table of the commands named remotes' tokens are printed
 by (ADR 0141). Version 10 adds the tables of the answers models gave, by
 replay key, and of the runs whose answers are never replayed (ADR 0153).
-Version 11 adds the table of the data labels an operator declares each tool
-implementation may be given (ADR 0163).
+Version 11 adds the tables of the data labels an operator declares each tool
+implementation may be given, and of the side effects the instance refuses
+tools do (ADR 0163).
 """
 
 Parameter = str | int | float | bytes | None

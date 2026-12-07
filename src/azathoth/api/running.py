@@ -124,7 +124,12 @@ from azathoth.strategies import Strategy
 from azathoth.telemetry import Telemetry
 from azathoth.telemetry.invocations import traced_job_invoker
 from azathoth.telemetry.runs import tracing_runner
-from azathoth.tools import ToolCatalogLoader, ToolStrategy, declared_tool_data_labels
+from azathoth.tools import (
+    ToolCatalogLoader,
+    ToolStrategy,
+    declared_tool_data_labels,
+    refused_tool_side_effects,
+)
 from azathoth.workflows import (
     WORKFLOW_INPUT_EVENT_TYPE,
     InvocationIdempotency,
@@ -1164,6 +1169,7 @@ def configured_runtime(
         tool_implementations=tool_loader.load_implementation_catalog(),
         judges=repositories.judges.rotation(),
         tool_data_labels=declared_tool_data_labels(repositories.tool_policies),
+        refused_tool_side_effects=refused_tool_side_effects(repositories.tool_policies),
     )
 
 
@@ -1672,7 +1678,7 @@ def _step_readiness(
         assert isinstance(tool, ToolStrategy)
 
         implementation = tool.implementation
-        refused = tool.refusal(sensitivity)
+        refused = tool.side_effect_refusal() or tool.refusal(sensitivity)
 
         return unready.model_copy(
             update={

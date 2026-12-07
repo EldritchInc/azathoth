@@ -84,6 +84,8 @@ ELSEWHERE: dict[str, str] = {
             "tool implementations",
             "tool implementation-show",
             "tool policy",
+            "tool refuse",
+            "tool allow",
             "tool test-cases",
             "tool test-case-show",
             "tool install-standard",

@@ -4,7 +4,8 @@ The labels of the data an implementation may be given here are kept with
 who declared them and when, in a table of their own, never in the
 implementation, and outrank what it declares itself while they stand. Each
 declaration replaces the last; clearing one returns the implementation to
-its own.
+its own. The side effects the instance refuses tools do are kept too, each
+with who refused it first and when.
 """
 
 from collections.abc import Iterator
@@ -22,6 +23,7 @@ from azathoth.tools import (
     SQLiteToolPolicyRepository,
     ToolPolicyRepository,
     data_labels_in_effect,
+    refused_tool_side_effects,
 )
 from tests.tools.test_tool_declarations import declaring
 from tests.tools.test_tool_guard_contract import IMPLEMENTATION_ID, implementation
@@ -117,3 +119,48 @@ def test_the_operators_labels_outrank_the_implementations_own(
         Sensitivity.PUBLIC,
         Sensitivity.INTERNAL,
     )
+
+
+# Refusing what tools do
+
+
+def test_nothing_is_refused_until_it_is(
+    policies: ToolPolicyRepository,
+) -> None:
+    assert policies.refused_side_effects() == ()
+
+
+def test_refusals_are_listed_in_order_with_who_refused_each_and_when(
+    policies: ToolPolicyRepository,
+) -> None:
+    before = datetime.now(UTC)
+
+    refused = policies.refuse_side_effects(("spend", "send"), author=ERIS)
+
+    assert [each.side_effect for each in refused] == ["send", "spend"]
+    assert {each.author for each in refused} == {ERIS}
+    assert all(before <= each.refused_at <= datetime.now(UTC) for each in refused)
+    assert policies.refused_side_effects() == refused
+
+
+def test_refusing_again_keeps_who_refused_first(
+    policies: ToolPolicyRepository,
+) -> None:
+    (first,) = policies.refuse_side_effects(("send",), author=ERIS)
+
+    again = policies.refuse_side_effects(("send", "delete"))
+
+    assert [each.side_effect for each in again] == ["delete", "send"]
+    assert again[1] == first
+    assert again[0].author is None
+
+
+def test_allowing_removes_only_what_is_named(
+    policies: ToolPolicyRepository,
+) -> None:
+    policies.refuse_side_effects(("send", "spend", "write"))
+
+    remaining = policies.allow_side_effects(("spend", "read"))
+
+    assert [each.side_effect for each in remaining] == ["write", "send"]
+    assert refused_tool_side_effects(policies) == frozenset({"write", "send"})

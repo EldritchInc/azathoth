@@ -2,9 +2,9 @@
 
 `model list`, `model show`, `model portfolio`, `model authorize`, `model
 policy` and `model deauthorize`, and `tool show`, `tool implementations`,
-`tool implementation-show`, `tool policy`, `tool test-cases`, `tool
-test-case-show` and `tool install-standard`, given `--remote` ask that
-remote's service API.
+`tool implementation-show`, `tool policy`, `tool refuse`, `tool allow`,
+`tool test-cases`, `tool test-case-show` and `tool install-standard`, given
+`--remote` ask that remote's service API.
 Since most of them change what they act on, each script of commands is
 run twice from the same start: here, over one database, and on a remote
 serving a copy of it. What each step printed here is compared with what
@@ -439,6 +439,80 @@ def test_labels_the_command_line_cannot_read_are_refused_before_anything_is_aske
 ) -> None:
     with pytest.raises(SystemExit) as exited:
         main(("tool", "policy", str(IMPLEMENTATION_ID), "--data-labels", labels))
+
+    assert exited.value.code == 2
+    assert capsys.readouterr().err.endswith(f"error: {message}\n")
+
+
+def test_refusing_what_tools_do_says_the_same_here_and_on_a_remote(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    scripted(
+        capsys,
+        [
+            ("tool", "refuse"),
+            ("tool", "refuse", "--side-effects", "spend,send"),
+            ("tool", "refuse", "--side-effects", "send,delete"),
+            ("tool", "refuse"),
+            ("tool", "allow", "--side-effects", "send,read"),
+            ("tool", "allow", "--side-effects", "delete,spend"),
+            ("tool", "refuse"),
+        ],
+    )
+
+
+def test_refusing_on_a_remote_names_the_caller_as_who_refused(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status, printed, _ = said(
+        capsys, "tool", "refuse", "--side-effects", "spend,send", "--remote", "origin"
+    )
+
+    assert status == 0
+    assert printed.splitlines() == [
+        "Refused tools that may spend or send.",
+        "Refused Side Effects: send, spend",
+        f"  send: by {ERIS.name}, <TIME>",
+        f"  spend: by {ERIS.name}, <TIME>",
+    ]
+
+    status, printed, _ = said(
+        capsys, "tool", "allow", "--side-effects", "send,spend", "--remote", "origin"
+    )
+
+    assert printed.splitlines() == [
+        "Allowed tools that may send or spend.",
+        "Refused Side Effects: none",
+    ]
+
+    with api.open(databases.here) as instance:
+        assert instance.tools.refused_side_effects() == ()
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        (
+            ("refuse", "--side-effects", "launch"),
+            "argument --side-effects: 'launch' is not read, write, delete, send or spend",
+        ),
+        (
+            ("allow", "--side-effects", "send,send"),
+            "argument --side-effects: name each side effect once",
+        ),
+        (("allow",), "the following arguments are required: --side-effects"),
+    ],
+)
+def test_side_effects_the_command_line_cannot_read_are_refused_before_anything_is_asked(
+    databases: Databases,
+    capsys: pytest.CaptureFixture[str],
+    arguments: tuple[str, ...],
+    message: str,
+) -> None:
+    with pytest.raises(SystemExit) as exited:
+        main(("tool", *arguments))
 
     assert exited.value.code == 2
     assert capsys.readouterr().err.endswith(f"error: {message}\n")

@@ -11,8 +11,9 @@ names (ADR 0126); version 8 adds the tables of a remote's jobs, their
 events and its runners (ADR 0138); version 9 adds the table of the commands
 named remotes' tokens are printed by (ADR 0141); version 10 adds the tables
 of the answers models gave, by replay key, and of the runs whose answers are
-never replayed (ADR 0153); version 11 adds the table of the data labels an
-operator declares each tool implementation may be given (ADR 0163). A table
+never replayed (ADR 0153); version 11 adds the tables of the data labels an
+operator declares each tool implementation may be given, and of the side
+effects the instance refuses tools do (ADR 0163). A table
 added without a new version, or a version that drops a table, fails here.
 """
 
@@ -113,7 +114,7 @@ VERSION_9_TABLE_NAMES = ("remote_token_commands",)
 
 VERSION_10_TABLE_NAMES = ("replay_answers", "replay_evicted_runs")
 
-VERSION_11_TABLE_NAMES = ("tool_data_label_policies",)
+VERSION_11_TABLE_NAMES = ("tool_data_label_policies", "tool_refused_side_effects")
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
 

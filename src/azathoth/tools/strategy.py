@@ -14,10 +14,14 @@ from azathoth.strategies import (
     StrategyResourceBinding,
 )
 from azathoth.tools.content import active_tool_content, content_input_files
-from azathoth.tools.exceptions import ToolDataRefusedError, ToolExecutionError
+from azathoth.tools.exceptions import (
+    ToolDataRefusedError,
+    ToolExecutionError,
+    ToolSideEffectRefusedError,
+)
 from azathoth.tools.extraction import keep_extraction
-from azathoth.tools.implementation import ToolImplementation
-from azathoth.tools.policy import DataLabelsFrom, tool_data_refusal
+from azathoth.tools.implementation import SideEffect, ToolImplementation
+from azathoth.tools.policy import DataLabelsFrom, tool_data_refusal, tool_side_effect_refusal
 from azathoth.tools.protocols import ToolExecutor
 
 _WORKFLOW_INPUT_EVENT_TYPE = "workflow.input.bound"
@@ -28,8 +32,10 @@ class ToolStrategy:
     """Execute one resolved durable tool implementation as a strategy.
 
     `declared_here` is the labels this instance's operator declares the
-    implementation may be given, which outrank its own (ADR 0163). A step
-    whose run is labelled otherwise gives the tool nothing, and fails.
+    implementation may be given, which outrank its own, and `refused` the
+    side effects the instance refuses (ADR 0163). A step whose tool may do
+    something refused, or whose run is labelled otherwise, gives the tool
+    nothing, and fails.
     """
 
     def __init__(
@@ -39,11 +45,22 @@ class ToolStrategy:
         implementation: ToolImplementation,
         executor: ToolExecutor,
         declared_here: tuple[Sensitivity, ...] | None = None,
+        refused: frozenset[SideEffect] = frozenset(),
     ) -> None:
         self._metadata = metadata
         self._implementation = implementation
         self._executor = executor
         self._declared_here = declared_here
+        self._refused = refused
+
+    def side_effect_refusal(self) -> str | None:
+        """Return why the tool may not run here, for what it may do, or None when it may."""
+
+        return tool_side_effect_refusal(
+            tool=self._metadata.name,
+            implementation=self._implementation,
+            refused=self._refused,
+        )
 
     @property
     def data_labels(self) -> tuple[tuple[Sensitivity, ...], DataLabelsFrom]:
@@ -108,11 +125,18 @@ class ToolStrategy:
         """
 
         step = active_step_lineage()
+        ran_nothing = "" if step is None else f"Step {step.step.step_id} ran nothing. "
 
         #
-        # A tool is given nothing of a run whose label it may not be given:
-        # the step fails before any input is written or any process starts.
+        # A tool that may do what this instance refuses does not run, and
+        # one is given nothing of a run whose label it may not be given: the
+        # step fails before any input is written or any process starts.
         #
+        side_effects = self.side_effect_refusal()
+
+        if side_effects is not None:
+            raise ToolSideEffectRefusedError(f"{ran_nothing}{side_effects}")
+
         refused = None if step is None else self.refusal(step.sensitivity)
 
         if step is not None and refused is not None:

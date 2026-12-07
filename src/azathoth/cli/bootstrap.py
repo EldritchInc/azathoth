@@ -21,6 +21,7 @@ from azathoth.runtime import AzathothRuntime
 from azathoth.tools import (
     ToolCatalogLoader,
     declared_tool_data_labels,
+    refused_tool_side_effects,
 )
 from azathoth.workflows import (
     WorkflowCatalogLoader,
@@ -102,6 +103,9 @@ def compose_runtime(
         tool_implementations=tool_implementations,
         judges=repositories(configuration).judges.rotation(),
         tool_data_labels=declared_tool_data_labels(repositories(configuration).tool_policies),
+        refused_tool_side_effects=refused_tool_side_effects(
+            repositories(configuration).tool_policies
+        ),
     )
 
 

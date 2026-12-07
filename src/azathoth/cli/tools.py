@@ -27,6 +27,7 @@ from azathoth.cli.service import (
     service_instance,
 )
 from azathoth.sensitivity import Sensitivity
+from azathoth.tools import SideEffect
 
 
 def list_tools() -> int:
@@ -172,6 +173,77 @@ def tool_policy(
     _print_data_label_policy(detail)
 
     return 0
+
+
+def refuse_tool_side_effects(
+    side_effects: tuple[SideEffect, ...] | None = None,
+) -> int:
+    """Show, or add to, what this instance refuses tools do (ADR 0163).
+
+    Given side effects, no tool that may do one of them runs here, and a
+    tool that declares nothing may do anything; given none, what is refused
+    is shown and nothing is written. It asks `tools.refuse_side_effects`,
+    here or on a remote, which records who refused them and when.
+    """
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        instance = service_instance(configuration)
+
+        if side_effects is None:
+            _print_refusals(instance.tools.refused_side_effects())
+
+            return 0
+
+        refusals = instance.tools.refuse_side_effects(side_effects)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(f"Refused tools that may {_listed(side_effects, 'or')}.")
+    _print_refusals(refusals)
+
+    return 0
+
+
+def allow_tool_side_effects(
+    side_effects: tuple[SideEffect, ...],
+) -> int:
+    """Allow tools that do what this instance refused to run again (ADR 0163)."""
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    try:
+        refusals = service_instance(configuration).tools.allow_side_effects(side_effects)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    print(f"Allowed tools that may {_listed(side_effects, 'or')}.")
+    _print_refusals(refusals)
+
+    return 0
+
+
+def _print_refusals(
+    refusals: Sequence[api.ToolSideEffectRefusal],
+) -> None:
+    """Render what this instance refuses tools do, and who refused each, and when."""
+
+    names = ", ".join(refusal.side_effect for refusal in refusals) or "none"
+
+    print(f"Refused Side Effects: {names}")
+
+    for refusal in refusals:
+        author = refusal.refused_by
+
+        print(
+            f"  {refusal.side_effect}: by {'unknown' if author is None else author.name}, "
+            f"{refusal.refused_at.isoformat()}"
+        )
 
 
 def _print_data_label_policy(
@@ -567,5 +639,7 @@ __all__ = [
     "show_tool",
     "show_tool_implementation",
     "tool_policy",
+    "refuse_tool_side_effects",
+    "allow_tool_side_effects",
     "show_tool_test_case",
 ]

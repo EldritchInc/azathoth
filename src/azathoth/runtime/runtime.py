@@ -27,6 +27,7 @@ from azathoth.sensitivity import (
 )
 from azathoth.strategies import Strategy
 from azathoth.tools import (
+    SideEffect,
     ToolCatalog,
     ToolImplementationCatalog,
     ToolImplementationResolver,
@@ -57,11 +58,13 @@ class AzathothRuntime:
         tool_implementations: ToolImplementationCatalog | None = None,
         judges: JudgeRotation | None = None,
         tool_data_labels: Mapping[UUID, tuple[Sensitivity, ...]] | None = None,
+        refused_tool_side_effects: frozenset[SideEffect] = frozenset(),
     ) -> None:
         """Compose a runtime.
 
         `tool_data_labels` holds the labels this instance's operator declares
-        each tool implementation may be given, by implementation (ADR 0163).
+        each tool implementation may be given, by implementation, and
+        `refused_tool_side_effects` what it refuses tools do (ADR 0163).
         """
 
         self._workflows = workflows
@@ -90,7 +93,7 @@ class AzathothRuntime:
         self._tool_resolver = ToolResolver(self._tools)
 
         self._tool_implementation_resolver = ToolImplementationResolver(
-            self._tool_implementations, tool_data_labels
+            self._tool_implementations, tool_data_labels, refused_tool_side_effects
         )
 
         self._judges = judges if judges is not None else JudgeRotation()

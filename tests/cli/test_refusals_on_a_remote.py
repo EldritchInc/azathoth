@@ -67,6 +67,9 @@ def _value(
     if "json" in kind:
         return '"x"'
 
+    if kind == "side_effects":
+        return "send"
+
     if action.type in (int, float) or "integer" in kind or "positive" in kind:
         return "1"
 
@@ -124,7 +127,7 @@ COMMANDS = [
 
 
 def test_every_command_is_given_what_its_parser_accepts() -> None:
-    assert len(COMMANDS) == 76
+    assert len(COMMANDS) == 78
 
     for command in COMMANDS:
         build_parser().parse_args(command)

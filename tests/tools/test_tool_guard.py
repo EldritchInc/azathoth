@@ -7,13 +7,17 @@ declares here outranks what the tool declares, and an implementation that
 may be given the run's data is chosen before one that may not.
 """
 
+import asyncio
 from uuid import UUID
 
 import pytest
 
+from azathoth.context import Context
 from azathoth.sensitivity import Sensitivity
 from azathoth.strategies import StrategyMetadata
 from azathoth.tools import (
+    SIDE_EFFECTS,
+    SideEffect,
     ToolDataRefusedError,
     ToolDefinition,
     ToolImplementation,
@@ -22,6 +26,7 @@ from azathoth.tools import (
     ToolInputSchema,
     ToolOutputSchema,
     ToolRequirement,
+    ToolSideEffectRefusedError,
     ToolStrategy,
 )
 from tests.tools.test_tool_declarations import declaring
@@ -193,3 +198,80 @@ def test_what_this_instance_declares_decides_which_is_chosen() -> None:
         (Sensitivity.PUBLIC, Sensitivity.INTERNAL),
         "undeclared",
     )
+
+
+# What an instance refuses tools do
+
+
+ALLOW = (
+    "Allow it with `azathoth tool allow --side-effects {effects}`, or choose a tool that does not."
+)
+
+
+def refusing(
+    chosen: ToolImplementation,
+    *refused: SideEffect,
+) -> ToolStrategy:
+    """Return a step's strategy where this instance refuses these side effects."""
+
+    return ToolStrategy(
+        metadata=StrategyMetadata(
+            id=UUID(int=21), name="echo", description="Echo.", version="1.0.0"
+        ),
+        implementation=chosen,
+        executor=RecordingExecutor(),
+        refused=frozenset(refused),
+    )
+
+
+def test_a_tool_that_declares_nothing_may_do_anything_and_so_runs_nowhere_anything_is_refused() -> (
+    None
+):
+    assert refusing(implementation(), "send").side_effect_refusal() == (
+        f"Tool echo (implementation {IMPLEMENTATION_ID}) may send, which this instance refuses: "
+        "it does not declare what it does, so it may do anything. " + ALLOW.format(effects="send")
+    )
+
+
+def test_a_tool_that_declares_a_refused_side_effect_does_not_run() -> None:
+    found = refusing(declaring(side_effects=["read", "send", "spend"]), "spend", "send", "delete")
+
+    assert found.side_effect_refusal() == (
+        f"Tool echo (implementation {IMPLEMENTATION_ID}) may send or spend, which this instance "
+        "refuses: it declares it may send and spend. " + ALLOW.format(effects="send,spend")
+    )
+
+
+def test_a_tool_that_does_nothing_refused_runs() -> None:
+    assert refusing(declaring(side_effects=[]), *SIDE_EFFECTS).side_effect_refusal() is None
+    assert refusing(declaring(side_effects=["read"]), "send").side_effect_refusal() is None
+    assert refusing(implementation()).side_effect_refusal() is None
+
+
+def test_a_refused_tool_is_given_nothing_whatever_its_run() -> None:
+    executor = RecordingExecutor()
+    found = ToolStrategy(
+        metadata=StrategyMetadata(
+            id=UUID(int=21), name="echo", description="Echo.", version="1.0.0"
+        ),
+        implementation=implementation(),
+        executor=executor,
+        refused=frozenset({"write"}),
+    )
+
+    with pytest.raises(ToolSideEffectRefusedError) as raised:
+        asyncio.run(found.run(Context()))
+
+    assert str(raised.value).startswith("Tool echo")
+    assert executor.calls == []
+
+
+def test_an_implementation_that_does_nothing_refused_is_chosen_first() -> None:
+    reading = declaring(id="81630000-0000-4000-8000-000000000045", side_effects=["read"])
+
+    found = ToolImplementationResolver(
+        ToolImplementationCatalog(implementations=(UNDECLARED, reading)),
+        refused=frozenset({"send"}),
+    ).resolve_for_requirement(DEFINITION, ToolRequirement(name="echo", version="1.0.0"))
+
+    assert found == (reading, UNDECLARED)

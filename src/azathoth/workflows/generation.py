@@ -220,6 +220,7 @@ def _generate_tool_strategy(
             implementation=implementation,
             executor=executor,
             declared_here=_declared_here(tool_implementation_resolver, implementation),
+            refused=tool_implementation_resolver.refused,
         )
 
     raise WorkflowGenerationError(

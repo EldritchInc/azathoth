@@ -241,6 +241,10 @@ azathoth
 │   ├── policy <IMPLEMENTATION_ID>
 │   │   ├── --data-labels <LABELS>
 │   │   └── --clear
+│   ├── refuse
+│   │   └── --side-effects <SIDE_EFFECTS>
+│   ├── allow
+│   │   └── --side-effects <SIDE_EFFECTS>
 │   ├── test-cases <TOOL_ID>
 │   ├── test-case-show <TEST_CASE_ID>
 │   ├── verify <TOOL_ID>
@@ -4469,6 +4473,8 @@ azathoth tool
 ├── implementations
 ├── implementation-show
 ├── policy
+├── refuse
+├── allow
 ├── test-cases
 ├── test-case-show
 ├── verify
