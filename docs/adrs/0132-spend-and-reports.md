@@ -1,6 +1,6 @@
 # ADR 0132: Spend and Reports
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0162
 - Date: 2026-11-19
 
 ## Context
