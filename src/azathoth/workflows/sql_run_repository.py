@@ -1,9 +1,13 @@
-"""Durable workflow run evidence, in either database (ADR 0102)."""
+"""Durable workflow run evidence, in either database (ADR 0102).
+
+A run is stored with its context once (ADR 0160): see `run_storage`.
+"""
 
 from uuid import UUID
 
 from azathoth.persistence import Database, IntegrityError, Table
 from azathoth.workflows.execution import WorkflowRun
+from azathoth.workflows.run_storage import read_run, store_run
 
 WORKFLOW_RUN_TABLES = (
     Table(
@@ -65,7 +69,7 @@ class SqlWorkflowRunRepository:
                     (
                         str(run.id),
                         str(run.workflow.id),
-                        run.model_dump_json(),
+                        store_run(run),
                     ),
                 )
         except IntegrityError as exc:
@@ -95,7 +99,7 @@ class SqlWorkflowRunRepository:
         if not isinstance(payload, str):
             raise TypeError(f"Persisted workflow run payload for {run_id} was not text.")
 
-        return WorkflowRun.model_validate_json(payload)
+        return read_run(payload)
 
     def runs(
         self,
@@ -141,7 +145,7 @@ class SqlWorkflowRunRepository:
         if not isinstance(payload, str):
             raise TypeError("Persisted workflow run payload was not text.")
 
-        return WorkflowRun.model_validate_json(payload)
+        return read_run(payload)
 
 
 __all__ = [
