@@ -85,6 +85,12 @@ class ContextPromptStrategy:
         return self._template
 
     @property
+    def context_reads(self) -> frozenset[str]:
+        """Return the event types the template reads from the run's context by name."""
+
+        return self._template.context_reads
+
+    @property
     def model_requirements(self) -> ModelRequirements | None:
         """Return the requirements declared for the backing model."""
 

@@ -125,6 +125,14 @@ class PromptTemplate(BaseModel):
     text: str = Field(min_length=1)
     bindings: tuple[PromptBinding | PromptInputBinding, ...] = ()
 
+    @property
+    def context_reads(self) -> frozenset[str]:
+        """Return the event types this template's event-field bindings read by name (ADR 0162)."""
+
+        return frozenset(
+            binding.event_type for binding in self.bindings if isinstance(binding, PromptBinding)
+        )
+
     def render(
         self,
         context: Context,

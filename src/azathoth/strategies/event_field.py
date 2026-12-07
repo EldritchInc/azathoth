@@ -20,6 +20,12 @@ class EventFieldStrategy(BaseModel):
     field_name: str = Field(min_length=1)
     output_event_type: str | None = None
 
+    @property
+    def context_reads(self) -> frozenset[str]:
+        """Return the one event type this strategy reads from the run's context by name."""
+
+        return frozenset({self.event_type})
+
     async def run(self, context: Context) -> StrategyOutcome:
         """Extract the configured field from the latest matching event."""
 

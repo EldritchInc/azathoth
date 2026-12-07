@@ -13,10 +13,16 @@ from azathoth.strategies.models import (
     StrategyOutcome,
     StrategyResourceBinding,
 )
-from azathoth.strategies.protocols import ReplayableStrategy, Strategy
+from azathoth.strategies.protocols import (
+    ReadsContext,
+    ReplayableStrategy,
+    Strategy,
+    context_reads,
+)
 
 __all__ = [
     "EventFieldStrategy",
+    "ReadsContext",
     "ReplayOrigin",
     "ReplayableStrategy",
     "RequiredEventNotFoundError",
@@ -27,4 +33,5 @@ __all__ = [
     "StrategyMetadata",
     "StrategyOutcome",
     "StrategyResourceBinding",
+    "context_reads",
 ]
