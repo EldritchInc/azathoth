@@ -20,6 +20,7 @@ from azathoth.execution import ExecutionResult, StrategyExecutor
 from azathoth.persistence import SQLiteDatabase
 from azathoth.strategies import Strategy, StrategyMetadata, StrategyOutcome
 from azathoth.workflows import (
+    RunJournalRepository,
     SqlWorkflowRunRepository,
     WorkflowCandidate,
     WorkflowCandidateStep,
@@ -114,10 +115,10 @@ class Writer(StrategyExecutor):
         )
 
 
-def chain(
+def chain_workflow(
     length: int,
-) -> WorkflowRun:
-    """Run a chain of steps, each depending on the one before and bound to its word."""
+) -> WorkflowCandidate:
+    """Return a chain of steps, each depending on the one before and bound to its word."""
 
     steps: list[WorkflowCandidateStep] = []
 
@@ -142,17 +143,26 @@ def chain(
             )
         )
 
+    return WorkflowCandidate(
+        metadata=WorkflowMetadata(
+            id=WORKFLOW_ID,
+            name="Chain",
+            description="A chain of steps.",
+            version="1.0.0",
+        ),
+        steps=tuple(steps),
+    )
+
+
+def chain(
+    length: int,
+    journal: RunJournalRepository | None = None,
+) -> WorkflowRun:
+    """Run a chain of steps, journaling it when given a journal."""
+
     return asyncio.run(
-        WorkflowRunner(executor=Writer()).run_recording_failures(
-            WorkflowCandidate(
-                metadata=WorkflowMetadata(
-                    id=WORKFLOW_ID,
-                    name="Chain",
-                    description="A chain of steps.",
-                    version="1.0.0",
-                ),
-                steps=tuple(steps),
-            ),
+        WorkflowRunner(executor=Writer(), journal=journal).run_recording_failures(
+            chain_workflow(length),
             INITIAL_CONTEXT,
         )
     )

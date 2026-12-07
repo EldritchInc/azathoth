@@ -12,6 +12,12 @@ begins with, and keeps only the events that follow them. Read back, it is
 the same context. A context that shares nothing with the log keeps all its
 events, and a stored context that names no prefix is read as written, as
 every run recorded before 1.8 was.
+
+A run's journal is stored the same way. Its log is the run's initial
+context, from `run.started`, followed by the events each `layer.committed`
+added, so every context an `attempt.finished` or a `layer.committed` entry
+records is stored as its prefix of the log as the journal stood when the
+entry was written.
 """
 
 import json
@@ -21,6 +27,7 @@ from typing import Final
 from pydantic import JsonValue
 
 from azathoth.workflows.execution import WorkflowRun
+from azathoth.workflows.run_journal import RunJournalEntry
 
 LOG_PREFIX_KEY: Final = "log_prefix"
 """The key a stored context names the length of the log prefix it begins with under."""
@@ -104,7 +111,13 @@ def _executions(
 ) -> Iterator[JsonObject]:
     """Yield every execution a run records, as JSON: each step's, and each attempt's."""
 
-    steps = run.get("steps", [])
+    yield from _step_executions(run.get("steps", []))
+
+
+def _step_executions(
+    steps: JsonValue,
+) -> Iterator[JsonObject]:
+    """Yield every execution step runs record, as JSON: each step's, and each attempt's."""
 
     if not isinstance(steps, list):
         return
@@ -183,11 +196,113 @@ def read_run(
     return WorkflowRun.model_validate(stored)
 
 
+def _entry_executions(
+    event: JsonObject,
+) -> Iterator[JsonObject]:
+    """Yield every execution a journal event records, as JSON."""
+
+    if event.get("type") == "attempt.finished":
+        attempt = event.get("attempt")
+
+        if isinstance(attempt, dict) and isinstance(attempt.get("execution"), dict):
+            execution = attempt["execution"]
+
+            assert isinstance(execution, dict)
+
+            yield execution
+
+    if event.get("type") == "layer.committed":
+        yield from _step_executions(event.get("steps", []))
+
+
+def journal_log_after(
+    event: JsonObject,
+    log: list[JsonValue],
+) -> list[JsonValue]:
+    """Return a journal's log once this event, as JSON, is recorded.
+
+    `run.started` begins it with the run's initial context, and each
+    `layer.committed` adds the events its layer added. No other event
+    changes it.
+    """
+
+    if event.get("type") == "run.started":
+        return list(_events(event.get("initial_context", {})))
+
+    if event.get("type") == "layer.committed":
+        events = event.get("events", [])
+
+        if not isinstance(events, list):
+            raise ValueError("A journal layer's events were not a list.")
+
+        return [*log, *events]
+
+    return log
+
+
+def store_journal_entry(
+    entry: RunJournalEntry,
+    log: list[JsonValue],
+) -> tuple[str, list[JsonValue]]:
+    """Return a journal entry as it is stored, and the journal's log once it is.
+
+    `log` is the journal's log as it stood before the entry.
+    """
+
+    stored: JsonObject = entry.model_dump(mode="json")
+    event = stored["event"]
+
+    assert isinstance(event, dict)
+
+    for execution in _entry_executions(event):
+        for key in CONTEXT_KEYS:
+            execution[key] = stored_context(execution[key], log)
+
+    #
+    # The log grows only from a run's initial context and a layer's events,
+    # which are never stored by prefix.
+    #
+    return json.dumps(stored, ensure_ascii=False, separators=(",", ":")), journal_log_after(
+        event, log
+    )
+
+
+def read_journal_entry(
+    payload: str,
+    log: list[JsonValue],
+) -> tuple[RunJournalEntry, list[JsonValue]]:
+    """Return a stored journal entry as it was written, and the journal's log once it is.
+
+    `log` is the journal's log as it stood before the entry. An entry stored
+    whole, as every entry written before 1.8 was, is read as written.
+
+    Raises:
+        ValueError: The payload is not a stored journal entry.
+    """
+
+    stored = json.loads(payload)
+
+    if not isinstance(stored, dict) or not isinstance(stored.get("event"), dict):
+        raise ValueError("A stored journal entry was not an object with an event.")
+
+    event = stored["event"]
+
+    for execution in _entry_executions(event):
+        for key in CONTEXT_KEYS:
+            if key in execution:
+                execution[key] = read_context(execution[key], log)
+
+    return RunJournalEntry.model_validate(stored), journal_log_after(event, log)
+
+
 __all__ = [
     "CONTEXT_KEYS",
     "LOG_PREFIX_KEY",
+    "journal_log_after",
     "read_context",
+    "read_journal_entry",
     "read_run",
+    "store_journal_entry",
     "store_run",
     "stored_context",
 ]
