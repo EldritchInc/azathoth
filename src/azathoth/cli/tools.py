@@ -8,6 +8,7 @@ here (ADR 0140).
 import json
 import shlex
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from uuid import UUID
 
@@ -199,6 +200,39 @@ def _print_tool_definition(
     )
 
 
+def _side_effects(
+    implementation: api.ToolImplementationDetail,
+) -> str:
+    """Return what an implementation may do, as `tool implementation-show` says it (ADR 0163)."""
+
+    if not implementation.side_effects_declared:
+        return f"undeclared, so any of {_listed(implementation.side_effects, 'and')}"
+
+    return ", ".join(implementation.side_effects) or "none"
+
+
+def _data_labels(
+    implementation: api.ToolImplementationDetail,
+) -> str:
+    """Return the labels an implementation may be given, as `tool implementation-show` says it."""
+
+    labels = [label.value for label in implementation.data_labels]
+
+    if implementation.data_labels_from == "undeclared":
+        return f"undeclared, so {_listed(labels, 'and')}"
+
+    return ", ".join(labels)
+
+
+def _listed(
+    names: Sequence[str],
+    conjunction: str,
+) -> str:
+    """Return names as English: "a, b and c"."""
+
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {conjunction} {names[-1]}"
+
+
 def _print_tool_implementation(
     implementation: api.ToolImplementationDetail,
 ) -> None:
@@ -231,6 +265,9 @@ def _print_tool_implementation(
 
         if binding.authorization is not None:
             print(f"Authorization: {binding.authorization}")
+
+    print(f"Side Effects: {_side_effects(implementation)}")
+    print(f"Data Labels: {_data_labels(implementation)}")
 
     if implementation.source is not None:
         print("Source:")

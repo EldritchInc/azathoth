@@ -434,7 +434,7 @@ PROVIDER_SECRETS = {
 
 @pytest.mark.parametrize(
     ("name", "version"),
-    [("run_workflow", "1.0.6"), ("loop_workflow", "1.1.6"), ("map_workflow", "1.0.1")],
+    [("run_workflow", "1.0.7"), ("loop_workflow", "1.1.7"), ("map_workflow", "1.0.2")],
 )
 def test_the_standard_tools_grant_what_their_child_process_needs(
     name: str,

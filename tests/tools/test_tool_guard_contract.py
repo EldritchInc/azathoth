@@ -187,53 +187,53 @@ def test_an_implementation_declaring_nothing_more_serializes_and_digests_as_it_a
 
 
 STANDARD = {
-    ("run_workflow", "process", "1.0.6"): (
-        "7ed0852e757fec1bee54d4f02b419b91f38f8a2202a4058ec10a59311cdc6258"
+    ("run_workflow", "process", "1.0.7"): (
+        "ebf7b16e25161c8141c166dafe66c527a51531a1eb9b9bf20478081fe3679f65"
     ),
     ("run_workflow", "workflow", "1.0.0"): (
-        "b9c23103ebb1f37451cdfe4d12ed5c3c5c60500784ce9c7f201a2ff0646342dc"
+        "a1066fb49cbef24ddf2c7f6e7909375611fb3e6af9b47fac6ec2566f6e07e5b3"
     ),
-    ("loop_workflow", "process", "1.1.6"): (
-        "ac7a98424940dc47a1bd7dc39380ca2bfca74163effb4fe8de3c29310b0a24ca"
+    ("loop_workflow", "process", "1.1.7"): (
+        "5f76a94bfa6e0d475f2145ceb269ffce84bcdff7198140b417e657cdf045ae03"
     ),
     ("loop_workflow", "workflow", "1.0.0"): (
-        "0ab0c6beb4d199c2cff004b9d04043fbda6d1728c26ab83f072af67af1417fa3"
+        "0b8031d90d86616cd46442bc343f5afb5127c96b09309ca24e7e6d7f6dd07c2a"
     ),
-    ("map_workflow", "process", "1.0.1"): (
-        "cbf528231c7e2d467453fc70821d043c01ec5be9a823f2fc23615891a0b3d45f"
+    ("map_workflow", "process", "1.0.2"): (
+        "374f73e1173800df6e64e4803ce0066fa409d009ccfec55f5610753e8afddabc"
     ),
     ("map_workflow", "workflow", "1.0.0"): (
-        "68969e5a0ffd0b7b3f432b37f621ef591a8a4762ee32c8dc6a4e0a690613897f"
+        "c2ee3891dd5cebad391a4ed77f691f30c8979ada2d163618653fced25bd7698d"
     ),
-    ("json_select", "process", "1.0.0"): (
-        "eafd8a38ea19b88d9c28de98f2835208e89d6a09f2cef7764ed24ae31a79abc8"
+    ("json_select", "process", "1.0.1"): (
+        "d7a7aa2d98cc1d97edd54810bd7d2a531c786c5e1ddac00e83d6ca22281fd610"
     ),
-    ("json_object", "process", "1.0.0"): (
-        "7c0eb901bda043ce122e82f594f2661074ee08e506355bda7bfb05cdcc3e232d"
+    ("json_object", "process", "1.0.1"): (
+        "dcd95ab97943783f854dafddb4d4c1d7e7e6f8901ecb38607041533f38d5a075"
     ),
-    ("json_merge", "process", "1.0.0"): (
-        "b1e4ccfc57bd9c363b014dd662d53428d27f901ce8dfe212f2a5b3e410263b5f"
+    ("json_merge", "process", "1.0.1"): (
+        "6b3e28b87e41dfe7d8952986e19e378352d0eb5869106f370de5ab26bcaa37a8"
     ),
-    ("validate_json", "process", "1.0.0"): (
-        "753a597aea766ad9fe841576298ff7068e83904d42f2fb1294de88e0c7ed0999"
+    ("validate_json", "process", "1.0.1"): (
+        "dc58d002f6a1626e49eaf0c3ef130e77a361a9266e2793d039ed8abea49d1a1d"
     ),
-    ("chunk_text", "process", "1.0.0"): (
-        "d23fb17bd10e42285dd5731a5d6b58b5c6f9609fd91c94894c52969a97b867fa"
+    ("chunk_text", "process", "1.0.1"): (
+        "d7bfdcdf6c1a1612515841206ea69021f30c7f2e058a39c14426bd74ec10007d"
     ),
-    ("join_text", "process", "1.0.0"): (
-        "dd632308d8cff7853e18a1a2e5194014b10bed99db52a8267a4a3c80dbd9e032"
+    ("join_text", "process", "1.0.1"): (
+        "d40eb0d169021aa71c16d0280e47066ffd7f91bde653a2a1c370e20600143cdf"
     ),
-    ("render_template", "process", "1.0.0"): (
-        "d932446f8c6fb32b9d2bcaf04335c5990bd25b580e27024cdca14be43fefe1fb"
+    ("render_template", "process", "1.0.1"): (
+        "042547433aa2f359ad251958bfa645fd88c9e9be578413712212caa42996d238"
     ),
-    ("split_s3_object", "process", "1.0.0"): (
-        "96a82c487010772a26de2b7c82f8bb07a635edc9a4f7bd393a7685996d49b57a"
+    ("split_s3_object", "process", "1.0.1"): (
+        "e0bf79e6a5f4cbcc8a9008320693d261fa9130495352cc97bd1bc40e00bfe4c0"
     ),
-    ("read_s3_object", "process", "1.0.0"): (
-        "fa6b2730ee637f65dc9d2f41c7b0a3c395b7729329ef27100567b3b75af11e16"
+    ("read_s3_object", "process", "1.0.1"): (
+        "df0508c4e394b116284997253df373416a6f1e09185841484b80070149d6c8bb"
     ),
-    ("segment_pdf", "process", "1.0.0"): (
-        "b3435b5d6a6a2253f3406417d690e21c3244815159ecacf1d5ed11218deb36d8"
+    ("segment_pdf", "process", "1.0.1"): (
+        "b484847e096dde6e1e654d9fca4abb3a94b73472e743091e6193eac99d3e4d1b"
     ),
 }
 """Every standard implementation, by its tool, runtime and version: its digest."""

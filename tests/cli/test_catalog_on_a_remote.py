@@ -328,6 +328,8 @@ def test_an_mcp_implementation_from_a_remote_shows_its_binding(
         "MCP Server: npx -y '@acme/count server'",
         "MCP Tool: count",
         f"Schema Digest: {mcp_schema_digest({'type': 'object'}, None)}",
+        "Side Effects: undeclared, so any of read, write, delete, send and spend",
+        "Data Labels: undeclared, so public and internal",
     ]
     assert said(capsys, "tool", "implementation-show", str(IMPLEMENTATION_ID))[0] == 1
 

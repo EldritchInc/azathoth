@@ -1,7 +1,7 @@
 """Domain models describing durable tool implementations."""
 
 import re
-from typing import Any, Self
+from typing import Any, Final, Literal, Self, get_args
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -9,11 +9,22 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    field_validator,
     model_serializer,
     model_validator,
 )
 
+from azathoth.sensitivity import Sensitivity, effective_sensitivity
 from azathoth.tools.mcp_binding import MCP_TOOL_RUNTIME, McpToolBinding
+
+SideEffect = Literal["read", "write", "delete", "send", "spend"]
+"""What a tool may do beyond returning its output (ADR 0163)."""
+
+SIDE_EFFECTS: Final[tuple[SideEffect, ...]] = get_args(SideEffect)
+"""Every side effect, in the order they are listed: what an undeclared implementation may do."""
+
+UNDECLARED_DATA_LABELS: Final = (Sensitivity.PUBLIC, Sensitivity.INTERNAL)
+"""The labels of the data an implementation that declares none may be given: never restricted."""
 
 PROCESS_TOOL_RUNTIME = "process"
 """The runtime name of tool implementations executed as subprocesses."""
@@ -110,6 +121,13 @@ class ToolImplementation(BaseModel):
     output holding what the tool extracted from them, which the engine checks,
     keeps and records, and replaces with a handle naming it (ADR 0114). An
     implementation without one serializes without it.
+
+    An implementation may declare its side effects, from read, write,
+    delete, send and spend, and the labels of the data it may be given
+    (ADR 0163). Each is kept in one order, each name once. Undeclared side
+    effects are all five, and undeclared labels public and internal, never
+    restricted; an implementation that declares neither serializes without
+    them, and one that declares no side effects keeps the empty list.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -139,6 +157,72 @@ class ToolImplementation(BaseModel):
     extraction_output: str | None = None
 
     mcp: McpToolBinding | None = None
+
+    side_effects: tuple[SideEffect, ...] | None = None
+
+    data_labels: tuple[Sensitivity, ...] | None = None
+
+    @field_validator("side_effects")
+    @classmethod
+    def order_side_effects(
+        cls,
+        side_effects: tuple[SideEffect, ...] | None,
+    ) -> tuple[SideEffect, ...] | None:
+        """Keep side effects in the order they are listed, each named once."""
+
+        if side_effects is None:
+            return None
+
+        if len(set(side_effects)) != len(side_effects):
+            raise ValueError("An implementation names each side effect once.")
+
+        return tuple(effect for effect in SIDE_EFFECTS if effect in side_effects)
+
+    @field_validator("data_labels")
+    @classmethod
+    def order_data_labels(
+        cls,
+        data_labels: tuple[Sensitivity, ...] | None,
+    ) -> tuple[Sensitivity, ...] | None:
+        """Keep labels from public to restricted, each named once, at least one of them."""
+
+        if data_labels is None:
+            return None
+
+        if not data_labels:
+            raise ValueError(
+                "An implementation that declares the data labels it may be given names at "
+                "least one."
+            )
+
+        if len(set(data_labels)) != len(data_labels):
+            raise ValueError("An implementation names each data label once.")
+
+        return tuple(sorted(data_labels, key=lambda label: label.rank))
+
+    @property
+    def side_effects_in_effect(
+        self,
+    ) -> tuple[SideEffect, ...]:
+        """Return what the implementation may do: what it declares, or, undeclared, anything."""
+
+        return SIDE_EFFECTS if self.side_effects is None else self.side_effects
+
+    @property
+    def data_labels_in_effect(
+        self,
+    ) -> tuple[Sensitivity, ...]:
+        """Return the labels it may be given: those it declares, or, undeclared, not restricted."""
+
+        return UNDECLARED_DATA_LABELS if self.data_labels is None else self.data_labels
+
+    def may_receive(
+        self,
+        label: Sensitivity | None,
+    ) -> bool:
+        """Return whether data of a label may be given to it; unlabelled data is internal."""
+
+        return effective_sensitivity(label) in self.data_labels_in_effect
 
     @model_validator(mode="after")
     def validate_mcp_binding(self) -> Self:
@@ -353,6 +437,15 @@ class ToolImplementation(BaseModel):
 
         for name in ("environment", "content_inputs", "extraction_output"):
             if not serialized.get(name):
+                serialized.pop(name, None)
+
+        #
+        # An undeclared side effect or label is left out, so an implementation
+        # that declares neither keeps its document and digest (ADR 0163). One
+        # that declares no side effects keeps an empty list: it says so.
+        #
+        for name in ("side_effects", "data_labels"):
+            if serialized.get(name) is None:
                 serialized.pop(name, None)
 
         return serialized

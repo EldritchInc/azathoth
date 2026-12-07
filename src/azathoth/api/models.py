@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.sensitivity import DataPolicy, Sensitivity
+from azathoth.tools.implementation import SideEffect
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -255,6 +256,28 @@ class ToolImplementationDetail(ToolImplementationSummary):
 
     mcp: ToolMcpBinding | None = Field(
         description="The MCP server tool it calls, or None for a process implementation.",
+    )
+
+    side_effects: tuple[SideEffect, ...] = Field(
+        description=(
+            "What it may do beyond returning its output: what it declares, or, undeclared, "
+            "any side effect (ADR 0163)."
+        ),
+    )
+
+    side_effects_declared: bool = Field(
+        description="Whether it declares its side effects.",
+    )
+
+    data_labels: tuple[Sensitivity, ...] = Field(
+        description=(
+            "The labels of the data it may be given: those it declares, or, undeclared, public "
+            "and internal (ADR 0163)."
+        ),
+    )
+
+    data_labels_from: Literal["implementation", "undeclared"] = Field(
+        description="What says which labels it may be given.",
     )
 
     source: str | None = Field(

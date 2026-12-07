@@ -12,19 +12,19 @@ all, and the document tools read the documents a workflow is given:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
-| `run_workflow`    | 1.0.0   | 1.0.6          | Run a child workflow once (ADR 0084).       |
-| `loop_workflow`   | 1.1.0   | 1.1.6          | Run a child workflow repeatedly (ADR 0090). |
-| `map_workflow`    | 1.0.0   | 1.0.1          | Run a child workflow per item (ADR 0106).   |
-| `json_select`     | 1.0.0   | 1.0.0          | Select one value from JSON by path.         |
-| `json_object`     | 1.0.0   | 1.0.0          | Build one object from a step's inputs.      |
-| `json_merge`      | 1.0.0   | 1.0.0          | Deep-merge one object into another.         |
-| `validate_json`   | 1.0.0   | 1.0.0          | Check a value against a JSON Schema.        |
-| `chunk_text`      | 1.0.0   | 1.0.0          | Split text into chunks of a size.           |
-| `join_text`       | 1.0.0   | 1.0.0          | Join strings, or rendered objects.          |
-| `render_template` | 1.0.0   | 1.0.0          | Render a text template from inputs.         |
-| `split_s3_object` | 1.0.0   | 1.0.0          | Split an S3 object into chunk objects.      |
-| `read_s3_object`  | 1.0.0   | 1.0.0          | Read and decode one S3 object within a cap. |
-| `segment_pdf`     | 1.0.0   | 1.0.0          | Divide a PDF into citable segments.         |
+| `run_workflow`    | 1.0.0   | 1.0.7          | Run a child workflow once (ADR 0084).       |
+| `loop_workflow`   | 1.1.0   | 1.1.7          | Run a child workflow repeatedly (ADR 0090). |
+| `map_workflow`    | 1.0.0   | 1.0.2          | Run a child workflow per item (ADR 0106).   |
+| `json_select`     | 1.0.0   | 1.0.1          | Select one value from JSON by path.         |
+| `json_object`     | 1.0.0   | 1.0.1          | Build one object from a step's inputs.      |
+| `json_merge`      | 1.0.0   | 1.0.1          | Deep-merge one object into another.         |
+| `validate_json`   | 1.0.0   | 1.0.1          | Check a value against a JSON Schema.        |
+| `chunk_text`      | 1.0.0   | 1.0.1          | Split text into chunks of a size.           |
+| `join_text`       | 1.0.0   | 1.0.1          | Join strings, or rendered objects.          |
+| `render_template` | 1.0.0   | 1.0.1          | Render a text template from inputs.         |
+| `split_s3_object` | 1.0.0   | 1.0.1          | Split an S3 object into chunk objects.      |
+| `read_s3_object`  | 1.0.0   | 1.0.1          | Read and decode one S3 object within a cap. |
+| `segment_pdf`     | 1.0.0   | 1.0.1          | Divide a PDF into citable segments.         |
 
 `standard_tool_documents()` decodes them in that fixed order:
 
@@ -42,11 +42,11 @@ implementations (ADR 0159):
 
 | Tool            | Runtime    | Implementation | Runs each child                       |
 | --------------- | ---------- | -------------- | ------------------------------------- |
-| `run_workflow`  | `process`  | 1.0.6          | in a process of its own               |
+| `run_workflow`  | `process`  | 1.0.7          | in a process of its own               |
 | `run_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `run`     |
-| `loop_workflow` | `process`  | 1.1.6          | in a process of its own               |
+| `loop_workflow` | `process`  | 1.1.7          | in a process of its own               |
 | `loop_workflow` | `workflow` | 1.0.0          | in its parent's process, as `loop`    |
-| `map_workflow`  | `process`  | 1.0.1          | in a process of its own               |
+| `map_workflow`  | `process`  | 1.0.2          | in a process of its own               |
 | `map_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `map`     |
 
 A step chooses by the runtime its requirement names. One that names none,
@@ -790,7 +790,12 @@ the tools did not gain their variables, so a child reached only OpenRouter
 and Bedrock. Azathoth 1.7.1 grants them every provider's variables,
 `AZATHOTH_LOCAL_*` and `AZATHOTH_MODEL_PRICES` the same way, as
 implementations 1.0.6, 1.1.6 and, for `map_workflow`, 1.0.1. Their sources,
-timeouts and definitions are unchanged.
+timeouts and definitions are unchanged. Azathoth 1.8 gives them a workflow
+implementation beside their process one (ADR 0159), and has every standard
+tool declare what it does and the data it may be given (ADR 0163): the
+composition tools' process implementations as 1.0.7, 1.1.7 and 1.0.2, and
+every other standard tool's as 1.0.1. Their sources, grants, timeouts and
+definitions are unchanged.
 
 A database from the 1.0 release holds the composition tools 1.0 shipped as
 examples, and `azathoth init` upgrades it as the

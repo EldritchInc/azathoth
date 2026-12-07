@@ -67,7 +67,13 @@ def test_implementation_show_names_the_grants_in_order_after_the_timeout(
         environment=("OPENROUTER_API_KEY", "AWS_*"),
     )
 
-    assert "Timeout: 30 seconds\nEnvironment: OPENROUTER_API_KEY, AWS_*\nSource:\n" in output
+    assert (
+        "Timeout: 30 seconds\n"
+        "Environment: OPENROUTER_API_KEY, AWS_*\n"
+        "Side Effects: undeclared, so any of read, write, delete, send and spend\n"
+        "Data Labels: undeclared, so public and internal\n"
+        "Source:\n"
+    ) in output
 
 
 def test_implementation_show_omits_the_environment_without_grants(

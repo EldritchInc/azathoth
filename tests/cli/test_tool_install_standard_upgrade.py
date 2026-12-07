@@ -13,7 +13,10 @@ so a child workflow reaches every provider its parent does; the documents
 Azathoth 1.7.0 shipped are checked in beside them too. Azathoth 1.8 gives
 `run_workflow`, `loop_workflow` and `map_workflow` a workflow implementation
 beside their process one, which runs their children in process (ADR 0159);
-the documents Azathoth 1.7.2 shipped are checked in beside them.
+the documents Azathoth 1.7.2 shipped are checked in beside them. Azathoth 1.8
+also has every standard tool declare what it does and the data it may be
+given (ADR 0163); the documents of the other standard tools as Azathoth
+1.7.2 shipped them are checked in too.
 """
 
 import re
@@ -30,6 +33,7 @@ from azathoth.tools import (
     WORKFLOW_TOOL_RUNTIME,
     SQLiteToolRepository,
     ToolDocument,
+    ToolImplementation,
     decode_tool_document,
     encode_tool_document,
 )
@@ -160,6 +164,41 @@ PROVIDER_ERA_IMPLEMENTATION_DIGESTS = {
     "map_workflow": "cbf528231c7e2d467453fc70821d043c01ec5be9a823f2fc23615891a0b3d45f",
 }
 
+UNDECLARED_DOCUMENTS = tuple(
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / f"{name}-1.0.0.json"
+    for name in (
+        "json-select",
+        "json-object",
+        "json-merge",
+        "validate-json",
+        "chunk-text",
+        "join-text",
+        "render-template",
+        "split-s3-object",
+        "read-s3-object",
+        "segment-pdf",
+    )
+)
+"""The standard tools but the composition tools, as Azathoth 1.7.2 shipped them."""
+
+#
+# Implementation digests of the other standard tools as Azathoth 1.7.2
+# shipped them, before they declared what they do (ADR 0163). The
+# checked-in documents must match them.
+#
+UNDECLARED_IMPLEMENTATION_DIGESTS = {
+    "json_select": "eafd8a38ea19b88d9c28de98f2835208e89d6a09f2cef7764ed24ae31a79abc8",
+    "json_object": "7c0eb901bda043ce122e82f594f2661074ee08e506355bda7bfb05cdcc3e232d",
+    "json_merge": "b1e4ccfc57bd9c363b014dd662d53428d27f901ce8dfe212f2a5b3e410263b5f",
+    "validate_json": "753a597aea766ad9fe841576298ff7068e83904d42f2fb1294de88e0c7ed0999",
+    "chunk_text": "d23fb17bd10e42285dd5731a5d6b58b5c6f9609fd91c94894c52969a97b867fa",
+    "join_text": "dd632308d8cff7853e18a1a2e5194014b10bed99db52a8267a4a3c80dbd9e032",
+    "render_template": "d932446f8c6fb32b9d2bcaf04335c5990bd25b580e27024cdca14be43fefe1fb",
+    "split_s3_object": "96a82c487010772a26de2b7c82f8bb07a635edc9a4f7bd393a7685996d49b57a",
+    "read_s3_object": "fa6b2730ee637f65dc9d2f41c7b0a3c395b7729329ef27100567b3b75af11e16",
+    "segment_pdf": "b3435b5d6a6a2253f3406417d690e21c3244815159ecacf1d5ed11218deb36d8",
+}
+
 IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop", "map_workflow": "map"}
 """The operation each composition tool's workflow implementation runs (ADR 0159)."""
 
@@ -240,6 +279,25 @@ def provider_era_documents() -> tuple[ToolDocument, ...]:
 
     return tuple(
         decode_tool_document(path.read_text(encoding="utf-8")) for path in PROVIDER_ERA_DOCUMENTS
+    )
+
+
+def undeclared_documents() -> tuple[ToolDocument, ...]:
+    """Return the other standard tools as Azathoth 1.7.2 shipped them, in installation order."""
+
+    return tuple(
+        decode_tool_document(path.read_text(encoding="utf-8")) for path in UNDECLARED_DOCUMENTS
+    )
+
+
+def undeclared(
+    implementation: ToolImplementation,
+    version: str,
+) -> ToolImplementation:
+    """Return an implementation as it was before it declared anything, at an earlier version."""
+
+    return implementation.model_copy(
+        update={"version": version, "side_effects": None, "data_labels": None}
     )
 
 
@@ -570,14 +628,14 @@ def test_the_resume_era_documents_are_the_ones_azathoth_1_7_0_shipped() -> None:
 
 
 def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
-    for current, shipped in zip(all_composition_documents(), resume_era_documents(), strict=True):
-        assert current.definition == shipped.definition
-        assert current.test_cases == shipped.test_cases
+    for provided, shipped in zip(provider_era_documents(), resume_era_documents(), strict=True):
+        assert provided.definition == shipped.definition
+        assert provided.test_cases == shipped.test_cases
 
-        implementation = process_implementation(current)
+        (implementation,) = provided.implementations
         (previous,) = shipped.implementations
 
-        assert implementation.version == PROVIDER_ERA_VERSIONS[current.definition.name]
+        assert implementation.version == PROVIDER_ERA_VERSIONS[provided.definition.name]
         assert (
             implementation.model_copy(
                 update={"version": previous.version, "environment": previous.environment}
@@ -636,7 +694,7 @@ def test_the_in_process_revisions_add_a_workflow_implementation_and_change_nothi
         (previous,) = shipped.implementations
         process, in_process = current.implementations
 
-        assert process == previous
+        assert undeclared(process, previous.version) == previous
         assert in_process.runtime == WORKFLOW_TOOL_RUNTIME
         assert in_process.entrypoint == IN_PROCESS_OPERATIONS[current.definition.name]
         assert in_process.timeout_seconds == previous.timeout_seconds
@@ -667,3 +725,62 @@ def test_installing_over_1_7_2_tools_appends_the_in_process_revisions(
     )
 
     assert_installed(path, all_composition_documents())
+
+
+def test_the_other_standard_tools_documents_are_the_ones_azathoth_1_7_2_shipped() -> None:
+    documents = undeclared_documents()
+
+    assert [document.definition.name for document in documents] == list(
+        UNDECLARED_IMPLEMENTATION_DIGESTS
+    )
+
+    for document in documents:
+        (implementation,) = document.implementations
+
+        assert implementation.version == "1.0.0"
+        assert (implementation.side_effects, implementation.data_labels) == (None, None)
+        assert (
+            content_digest(implementation)
+            == UNDECLARED_IMPLEMENTATION_DIGESTS[document.definition.name]
+        )
+
+
+def test_the_declared_revisions_change_only_their_version_and_declarations() -> None:
+    shipped = provider_era_documents() + undeclared_documents()
+
+    for current, previous_document in zip(standard_tool_documents(), shipped, strict=True):
+        assert current.definition == previous_document.definition
+        assert current.test_cases == previous_document.test_cases
+
+        implementation = process_implementation(current)
+        (previous,) = previous_document.implementations
+
+        assert undeclared(implementation, previous.version) == previous
+        assert implementation.version != previous.version
+
+        for each in current.implementations:
+            assert each.side_effects is not None, each.id
+            assert each.data_labels is not None, each.id
+
+
+def test_installing_over_1_7_2_tools_appends_the_declared_revisions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "azathoth.db"
+
+    configure_database(database=path, monkeypatch=monkeypatch)
+
+    for document in provider_era_documents() + undeclared_documents():
+        source = tmp_path / f"{document.definition.name}.json"
+        source.write_text(encode_tool_document(document), encoding="utf-8")
+
+        assert import_tool(source) == 0
+
+    capsys.readouterr()
+
+    assert install_standard_tools() == 0
+    assert capsys.readouterr().out == UPGRADED.replace("revision 1.", "revision 2.")
+
+    assert_installed(path, standard_tool_documents())

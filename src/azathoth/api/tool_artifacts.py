@@ -75,6 +75,10 @@ def implementation_detail(
                 authorization=binding.credentials.authorization,
             )
         ),
+        side_effects=implementation.side_effects_in_effect,
+        side_effects_declared=implementation.side_effects is not None,
+        data_labels=implementation.data_labels_in_effect,
+        data_labels_from="undeclared" if implementation.data_labels is None else "implementation",
         source=implementation.source,
     )
 
