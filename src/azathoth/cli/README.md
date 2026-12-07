@@ -110,6 +110,11 @@ azathoth
 │   ├── interrupted <WORKFLOW_ID>
 │   ├── resume <RUN_ID>
 │   │   └── --output <FORMAT>
+│   ├── compact
+│   │   └── --batch-size <COUNT>
+│   ├── prune
+│   │   ├── --before <DATE_OR_TIME>
+│   │   └── --dry-run
 │   └── feedback <RUN_ID>
 │       ├── --good | --bad          (exactly one)
 │       ├── --reason <TEXT>         (required with --bad)
@@ -292,9 +297,9 @@ azathoth
 
 This is the actual V1 operator surface, and a test keeps it naming every
 command and option the parser has. Every command but `init`, `worker`,
-the `remote` commands and `tool verify` also takes `--remote <NAME>`, to
-run on a remote rather than on this machine's database; Running a Command
-on a Remote says what it does.
+the `remote` commands, `tool verify`, `run compact` and `run prune` also
+takes `--remote <NAME>`, to run on a remote rather than on this machine's
+database; Running a Command on a Remote says what it does.
 
 # Architectural Role
 
@@ -503,6 +508,13 @@ the rows it already holds, keeps everything it holds, and marks it upgraded:
 
 ```text
 Database: postgresql://azathoth@db.example.com:5432/azathoth (upgraded to schema version 10)
+```
+
+When the database holds runs or journals recorded before 1.8, which store
+each context whole, `init` says how many, before it installs the tools:
+
+```text
+3 runs and 2 journals were stored before 1.8; azathoth run compact stores each once.
 ```
 
 `init` stops at the database and its tools. It needs no provider key.
@@ -1743,6 +1755,68 @@ Workflow <WORKFLOW_ID> is not configured.
 ```
 
 so a mistyped identifier is not mistaken for a workflow that never ran.
+
+# Compact Runs Recorded Before 1.8
+
+Azathoth 1.8 stores a run's context once (ADR 0160): every context a run
+records is stored as the prefix of the run's final context it begins with,
+and the events after it, and a journal is stored the same way. Runs and
+journals recorded before 1.8 hold every context whole. They read as they
+always did, and take far more room. Store them once with:
+
+```bash
+azathoth run compact
+```
+
+```text
+Runs: 100 of 230 stored once.
+Runs: 200 of 230 stored once.
+Runs: 230 of 230 stored once.
+Journals: 12 of 12 stored once.
+```
+
+Runs come first, then journals, each a batch at a time: `--batch-size
+<COUNT>` runs or journals, 100 by default, with a line after each batch.
+Each batch is kept once it is written, so a compaction that is stopped is
+finished by running it again. With nothing to compact, it says:
+
+```text
+Every run and journal is already stored once.
+```
+
+A database it cannot open is reported, and it exits with status 1:
+
+```text
+Unable to compact the runs in <DATABASE>: <ERROR>
+```
+
+# Prune Runs
+
+Every run is kept until it is pruned. Remove the runs that finished before
+a date or a time, and that nothing still needs, with:
+
+```bash
+azathoth run prune --before 2026-11-01
+```
+
+```text
+Removed 120 runs that finished before 2026-11-01T00:00:00+00:00.
+Kept 14 that production, a benchmark, an experiment, feedback or replay still names, with the runs they started or were started by.
+```
+
+`--before` takes a date, its midnight in UTC, or an ISO 8601 time, in UTC
+when it names no offset. A run goes with its journal, its lease, its place
+among its parent's children, its judges' evaluations and its replay
+answers. A run is kept, however old, when production made it, a
+benchmark's execution or an experiment ran it, a benchmark case was made
+from it, or a person judged it, and while it holds one of the latest 999
+answers replay could give under a key, so pruning never changes what
+replay gives. A run is removed or kept with the run that started it and
+the runs it started. A run that never saved its record is left to be
+resumed.
+
+`--dry-run` says the same, as "Would remove" and "Would keep", and removes
+nothing.
 
 # Show a Run
 
@@ -3958,7 +4032,7 @@ from that changing provider state.
 
 # Running a Command on a Remote
 
-Every command but fourteen takes `--remote <NAME>`, a remote this instance
+Every command but sixteen takes `--remote <NAME>`, a remote this instance
 named with `remote add`, or its URL, and runs on that remote rather than
 on this machine's database (ADR 0140). Its token is read as a push reads
 it, from the variable its name keeps, or from `AZATHOTH_REMOTE_TOKEN` for
@@ -4023,7 +4097,7 @@ tools the remote installed before it.
 
 ## Commands That Never Run on a Remote
 
-Fourteen commands act on what is this machine's, or name their remote
+Sixteen commands act on what is this machine's, or name their remote
 themselves. Each takes `--remote` only to say why it never runs on one,
 and exits with status 2:
 
@@ -4043,6 +4117,8 @@ and exits with status 2:
 | `remote token list` | remote token list reads the tokens of the database a remote is served from, so it takes no --remote. |
 | `remote token revoke` | remote token revoke changes the tokens of the database a remote is served from, so it takes no --remote. |
 | `tool verify` | tool verify runs a tool's tests on this machine, so it takes no --remote. |
+| `run compact` | run compact rewrites this machine's database, so it takes no --remote. |
+| `run prune` | run prune removes runs from this machine's database, so it takes no --remote. |
 
 # Serving a Remote
 

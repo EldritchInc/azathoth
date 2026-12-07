@@ -47,6 +47,9 @@ VIEW_FIELDS: dict[str, tuple[str, ...]] = {
 }
 """The fields each view gained so the command line prints from it."""
 
+DECIDED_LATER: frozenset[str] = frozenset({"run compact", "run prune"})
+"""The commands that never run on a remote which a later decision added: ADR 0160's."""
+
 
 def text(
     document: Path,
@@ -121,8 +124,8 @@ def test_the_command_line_names_every_command_that_never_runs_on_a_remote() -> N
     never = {command: said for command, said in rows if command in NEVER_ON_A_REMOTE}
 
     assert never == dict(NEVER_ON_A_REMOTE)
-    assert "Every command but fourteen takes `--remote <NAME>`" in flat(CLI)
-    assert len(NEVER_ON_A_REMOTE) == 14
+    assert "Every command but sixteen takes `--remote <NAME>`" in flat(CLI)
+    assert len(NEVER_ON_A_REMOTE) == 16
 
 
 def test_the_command_line_quotes_what_a_command_on_a_remote_says(
@@ -147,10 +150,17 @@ def test_the_decision_quotes_what_the_command_line_says() -> None:
 
     decision = flat(ADR)
 
-    for command in NEVER_ON_A_REMOTE:
+    for command in NEVER_ON_A_REMOTE.keys() - DECIDED_LATER:
         assert f"`{command}`" in decision, command
 
     assert f"up to {CANCEL_WAIT_SECONDS:g} seconds" in decision
+
+
+def test_a_later_decision_names_each_command_it_added() -> None:
+    later = flat(ADRS / "0160-store-a-runs-context-once.md")
+
+    for command in DECIDED_LATER:
+        assert NEVER_ON_A_REMOTE[command] in later, command
 
 
 def test_the_decision_amends_the_one_it_says_and_is_listed() -> None:

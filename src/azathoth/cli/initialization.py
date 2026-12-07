@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Final
 
 from azathoth.cli.configuration import CliRuntimeConfiguration
+from azathoth.cli.run_compaction import report_stored_whole
 from azathoth.cli.tools import install_standard_tools
 from azathoth.persistence import (
     SCHEMA_VERSION,
@@ -38,6 +39,9 @@ def initialize_database() -> int:
     without its password, and its schema is created, or brought up to date,
     under a lock, so several processes may initialize it at once.
 
+    Runs and journals recorded before 1.8 are counted, and how many are
+    left for `azathoth run compact` is said, when any are (ADR 0160).
+
     Initialization stops at the database and its tools. Authorizing models
     needs provider credentials, so it stays a separate step.
     """
@@ -56,6 +60,8 @@ def initialize_database() -> int:
 
     if status != 0:
         return status
+
+    report_stored_whole(location)
 
     return install_standard_tools()
 

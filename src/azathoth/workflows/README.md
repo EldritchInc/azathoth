@@ -439,6 +439,25 @@ run collide at the first position they share:
 Run <RUN_ID> already records journal position <POSITION>.
 ```
 
+### How a Run Is Stored
+
+A run's final context is its log, and every other context it records is
+stored as a prefix of it (ADR 0160): the run's initial context, and each
+step's and each attempt's initial and final context, is stored as
+`{"log_prefix": k, "events": [...]}`, the number of the log's leading
+events it begins with and the events after them. `run_storage` writes and
+reads them: `store_run` and `read_run` for a run, `store_journal_entry` and
+`read_journal_entry` for a journal entry, whose log is the run's initial
+context followed by each committed layer's events. A context with no
+`log_prefix`, as every run and journal recorded before 1.8 holds, is read
+as written.
+
+`run_compaction` stores those once: `stored_whole` counts them, and
+`compact_runs` and `compact_journals` rewrite a batch at a time, each
+returning where the next batch begins. `run_pruning` removes the runs
+nothing still needs: `plan_pruning` reads what would be removed and kept,
+and `prune` removes it, whole trees a batch at a time.
+
 ### Run Leases
 
 A runner given a `RunLeaseRepository` as well holds each run's lease while it

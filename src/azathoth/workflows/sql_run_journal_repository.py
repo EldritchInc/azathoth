@@ -1,6 +1,19 @@
-"""Database persistence for run journals (ADR 0105)."""
+"""Database persistence for run journals (ADR 0105).
 
+Each entry's contexts are stored as their prefix of the journal's log
+(ADR 0160): see `run_storage`. The repository keeps the log of the journals
+it last wrote, so writing an entry reads nothing back, and rebuilds a log
+from the database when another process wrote the entries before it. An
+entry written before every entry ahead of it is stored whole, since the log
+it would point into is not yet known.
+"""
+
+import threading
+from collections import OrderedDict
+from typing import Final
 from uuid import UUID
+
+from pydantic import JsonValue
 
 from azathoth.persistence import Database, IntegrityError, require_text
 from azathoth.workflows.run_journal import (
@@ -8,6 +21,10 @@ from azathoth.workflows.run_journal import (
     RunJournalPositionTakenError,
 )
 from azathoth.workflows.run_progress_tables import RUN_JOURNAL_TABLES
+from azathoth.workflows.run_storage import read_journal_entry, store_journal_entry
+
+LOGS_KEPT: Final = 64
+"""How many journals' logs a repository keeps for the entries still to be written."""
 
 
 class SqlRunJournalRepository:
@@ -18,6 +35,8 @@ class SqlRunJournalRepository:
         database: Database,
     ) -> None:
         self._database = database
+        self._logs: OrderedDict[UUID, tuple[int, list[JsonValue]]] = OrderedDict()
+        self._lock = threading.Lock()
         database.prepare(RUN_JOURNAL_TABLES)
 
     def append(
@@ -30,6 +49,9 @@ class SqlRunJournalRepository:
             RunJournalPositionTakenError: The run already records an entry
                 at this position. Nothing is recorded.
         """
+
+        log = self._log_before(entry.run_id, entry.position)
+        payload, after = store_journal_entry(entry, [] if log is None else log)
 
         try:
             with self._database.transaction() as session:
@@ -53,11 +75,14 @@ class SqlRunJournalRepository:
                         None if entry.invocation_id is None else str(entry.invocation_id),
                         entry.event.type,
                         entry.recorded_at.isoformat(),
-                        entry.model_dump_json(),
+                        payload,
                     ),
                 )
         except IntegrityError as error:
             raise RunJournalPositionTakenError(entry.run_id, entry.position) from error
+
+        if log is not None:
+            self._keep(entry.run_id, entry.position, after)
 
     def entries(
         self,
@@ -76,12 +101,17 @@ class SqlRunJournalRepository:
                 (str(run_id),),
             )
 
-        return tuple(
-            RunJournalEntry.model_validate_json(
-                require_text(row[0], "Persisted run journal payload was not text.")
+        entries: list[RunJournalEntry] = []
+        log: list[JsonValue] = []
+
+        for row in rows:
+            entry, log = read_journal_entry(
+                require_text(row[0], "Persisted run journal payload was not text."),
+                log,
             )
-            for row in rows
-        )
+            entries.append(entry)
+
+        return tuple(entries)
 
     def invocation_run_id(
         self,
@@ -126,7 +156,65 @@ class SqlRunJournalRepository:
             UUID(require_text(row[0], "Persisted run journal run ID was not text.")) for row in rows
         )
 
+    def _log_before(
+        self,
+        run_id: UUID,
+        position: int,
+    ) -> list[JsonValue] | None:
+        """Return a journal's log as it stands before the entry at this position.
+
+        The log kept from this repository's last entry of the run is used
+        when that entry was the one before; otherwise the journal is read.
+        None when an entry ahead of this one is not yet recorded.
+        """
+
+        with self._lock:
+            kept = self._logs.get(run_id)
+
+            if kept is not None and kept[0] == position - 1:
+                return kept[1]
+
+        log: list[JsonValue] = []
+
+        with self._database.transaction() as session:
+            rows = session.fetchall(
+                """
+                SELECT position, payload
+                FROM run_journal
+                WHERE run_id = ? AND position < ?
+                ORDER BY position
+                """,
+                (str(run_id), position),
+            )
+
+        if [row[0] for row in rows] != list(range(1, position)):
+            return None
+
+        for row in rows:
+            _, log = read_journal_entry(
+                require_text(row[1], "Persisted run journal payload was not text."),
+                log,
+            )
+
+        return log
+
+    def _keep(
+        self,
+        run_id: UUID,
+        position: int,
+        log: list[JsonValue],
+    ) -> None:
+        """Keep a journal's log as it stands after the entry at this position."""
+
+        with self._lock:
+            self._logs[run_id] = (position, log)
+            self._logs.move_to_end(run_id)
+
+            while len(self._logs) > LOGS_KEPT:
+                self._logs.popitem(last=False)
+
 
 __all__ = [
+    "LOGS_KEPT",
     "SqlRunJournalRepository",
 ]
