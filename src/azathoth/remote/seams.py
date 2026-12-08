@@ -103,6 +103,7 @@ class Action(StrEnum):
     RUN_BENCHMARK = "run_benchmark"
     OPTIMIZE = "optimize"
     READ_SPEND = "read_spend"
+    SET_BUDGET = "set_budget"
     MANAGE_TOKENS = "manage_tokens"
 
     @property
@@ -130,6 +131,7 @@ _DESCRIPTIONS: Final[Mapping[Action, str]] = {
     Action.READ_CATALOG: "read the catalog",
     Action.READ_RESTRICTED: "read restricted data",
     Action.TOOL_FROM_MCP: "make a tool from an MCP server",
+    Action.SET_BUDGET: "set budgets",
 }
 """The actions whose description is worded rather than read from their value."""
 
@@ -230,6 +232,8 @@ class AuditEventKind(StrEnum):
     BENCHMARK_CASE_REMOVED = "benchmark_case_removed"
     BENCHMARK_RUN = "benchmark_run"
     WORKFLOW_OPTIMIZED = "workflow_optimized"
+    BUDGET_SET = "budget_set"
+    BUDGET_CLEARED = "budget_cleared"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -279,6 +283,8 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.BENCHMARK_CASE_REMOVED: Action.EDIT_BENCHMARK,
     AuditEventKind.BENCHMARK_RUN: Action.RUN_BENCHMARK,
     AuditEventKind.WORKFLOW_OPTIMIZED: Action.OPTIMIZE,
+    AuditEventKind.BUDGET_SET: Action.SET_BUDGET,
+    AuditEventKind.BUDGET_CLEARED: Action.SET_BUDGET,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

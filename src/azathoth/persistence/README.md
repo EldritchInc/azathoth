@@ -92,7 +92,7 @@ imported before it existed: its backfill writes them, as part of the same
 | `8` | `service_jobs`, `service_job_events` and `service_job_runners`, which keep the jobs a remote runs, the events each tells, and the runners that run them (ADR 0138). |
 | `9` | `remote_token_commands`, which keeps the command each named remote's token is printed by, when one is (ADR 0141). |
 | `10` | `replay_answers` and `replay_evicted_runs`, which keep where each answer a model gave is, by replay key, and the runs whose answers are never replayed (ADR 0153). |
-| `11` | `tool_data_label_policies` and `tool_refused_side_effects`, which keep the labels of the data an operator declares each tool implementation may be given, and the side effects the instance refuses tools do, with who declared each and when (ADR 0163). |
+| `11` | `tool_data_label_policies` and `tool_refused_side_effects`, which keep the labels of the data an operator declares each tool implementation may be given, and the side effects the instance refuses tools do, with who declared each and when (ADR 0163); `model_spend` and `spend_reservations`, the spend ledger of every model call the instance made, written as each is answered, and what is reserved for calls being asked; and `budgets` and `budget_settings`, the caps the operator sets on spend and the output allowance, with who set each and when (ADR 0164). |
 
 An SQLite file needs no `init` to be used: each repository creates its
 tables when it opens the file, so a file of an earlier version gains the
@@ -147,6 +147,10 @@ upgraded in place, as it always has been. `init` still installs the standard too
 | `replay_evicted_runs` | `azathoth.workflows` |
 | `tool_data_label_policies` | `azathoth.tools` |
 | `tool_refused_side_effects` | `azathoth.tools` |
+| `model_spend` | `azathoth.budgets` |
+| `spend_reservations` | `azathoth.budgets` |
+| `budgets` | `azathoth.budgets` |
+| `budget_settings` | `azathoth.budgets` |
 
 Documents and evidence stay JSON text, never `JSONB`, so what Azathoth reads
 back is byte for byte what it wrote, and digests over it hold in either

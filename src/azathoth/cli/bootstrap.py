@@ -76,7 +76,8 @@ def compose_runtime(
     """Compose a runtime from the database and the providers' models already found.
 
     Workflows, production states, the portfolio, tools and judges are read
-    from the database now; nothing asks a provider. A child workflow run in
+    from the database now; nothing asks a provider. Every model call the
+    runtime makes is written to the database's spend ledger (ADR 0164). A child workflow run in
     its parent's process is composed this way, from the models its root run
     found (ADR 0159).
     """
@@ -106,6 +107,8 @@ def compose_runtime(
         refused_tool_side_effects=refused_tool_side_effects(
             repositories(configuration).tool_policies
         ),
+        model_spend=repositories(configuration).model_spend,
+        budgets=repositories(configuration).budgets,
     )
 
 

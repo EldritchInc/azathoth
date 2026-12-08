@@ -7,6 +7,7 @@ from types import TracebackType
 import azathoth
 from azathoth.api.authorship import author_access
 from azathoth.api.browsing import Benchmarks, Tools, Workflows
+from azathoth.api.budgets import Budgeting
 from azathoth.api.catalog import Models, Portfolio
 from azathoth.api.errors import (
     InstanceClosedError,
@@ -56,7 +57,8 @@ class Azathoth:
 
     Operations are grouped by what they act on: `workflows`, `tools`,
     `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
-    `production` and `invocations`; `remote`
+    `production` and `invocations`; `spend` and `budgets` say what it
+    spends and cap it; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -131,6 +133,7 @@ class Azathoth:
         self._experiments = Experiments(self._open_repositories, self._configured_runtime)
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
         self._spend = Spend(self._open_repositories, self._providers)
+        self._budgets = Budgeting(self._open_repositories, self._author)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(
@@ -241,6 +244,14 @@ class Azathoth:
         """Read what this instance spent, and when, billed and estimated apart (ADR 0132)."""
 
         return self._spend
+
+    @property
+    def budgets(
+        self,
+    ) -> Budgeting:
+        """Read and set the caps on what this instance spends (ADR 0164)."""
+
+        return self._budgets
 
     @property
     def runs(

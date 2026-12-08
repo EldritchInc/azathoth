@@ -18,6 +18,7 @@ import asyncio
 import json
 import threading
 from collections.abc import Callable, Coroutine, Mapping
+from datetime import UTC, datetime
 from typing import Any, Final, Literal, TypeVar
 from uuid import UUID, uuid4
 
@@ -75,10 +76,13 @@ from azathoth.api.models import (
 )
 from azathoth.api.replays import replay_report
 from azathoth.api.resuming import ConfiguredRunResumeError, resume_configured_workflow
+from azathoth.budgets import lowering_refusal, spent_budgets
 from azathoth.context import (
     Context,
+    RunBudgetError,
     context_sensitivity,
     create_input_sensitivity_event,
+    create_run_budget_event,
     lineage_of,
 )
 from azathoth.inputs import (
@@ -341,6 +345,7 @@ class Runs:
         input: RunInput | RunFile | None = None,
         sensitivity: Sensitivity | None = None,
         replay: ReplayMode = ReplayMode.SLOTS,
+        budget_usd: float | None = None,
         on_event: EventCallback | None = None,
         cancel: CancellationToken | None = None,
     ) -> RunResult:
@@ -357,6 +362,11 @@ class Runs:
         each step says, `slots`; the latest answer found for every step that
         asks a model, `latest`; or not at all, `off` (ADR 0153).
 
+        `budget_usd` holds the run and every child it starts to a budget
+        lower than the operator's budget per run of the workflow, or the one
+        naming none; a model call that would take its tree past it fails its
+        step before the model is asked (ADR 0164).
+
         It is the `run_workflow` action (ADR 0134).
 
         Raises:
@@ -364,7 +374,8 @@ class Runs:
             InvalidArgumentError: A file given as input is not its media
                 type, is of one Azathoth does not accept, or is too large,
                 or a sensitivity is given without input, or `replay` is no
-                replay mode.
+                replay mode, or `budget_usd` is below 0, not finite, or above
+                the operator's budget per run.
             NotFoundError: No workflow has this ID.
             RunNotStartedError: No executable candidate could be made, for
                 example because a step's tool or model is not available.
@@ -388,6 +399,11 @@ class Runs:
 
         if specification is None:
             raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+        context = _context(source, repositories.content, sensitivity)
+
+        if budget_usd is not None:
+            context = _with_budget(context, repositories, workflow_id, budget_usd)
 
         try:
             candidate = runtime.generate_workflow_candidate(workflow_id, sensitivity=sensitivity)
@@ -414,7 +430,7 @@ class Runs:
             _until_cancelled(
                 runner.run_recording_failures(
                     candidate,
-                    _context(source, repositories.content, sensitivity),
+                    context,
                     run_id=run_id,
                 ),
                 cancel,
@@ -1115,6 +1131,10 @@ class Runs:
         could run only on models declared to neither retain nor train on
         data, and one with none says why.
 
+        `spent_budgets` says each budget per day, week or month already
+        spent, under which a step that asks a priced model is refused until
+        its period ends (ADR 0164).
+
         It is the `read_catalog` action (ADR 0134).
 
         Raises:
@@ -1134,6 +1154,9 @@ class Runs:
         return WorkflowReadiness(
             ready=all(step.ready for step in steps),
             steps=steps,
+            spent_budgets=spent_budgets(
+                repositories.budgets.budgets(), repositories.model_spend, datetime.now(UTC)
+            ),
         )
 
     def _runtime(
@@ -1153,7 +1176,8 @@ def configured_runtime(
     """Compose the runtime that runs and promotions need, as the command line does.
 
     The providers are asked which models they serve now, so a promotion
-    chooses among the models a run would.
+    chooses among the models a run would. Every model call the runtime
+    makes is written to the database's spend ledger (ADR 0164).
     """
 
     models = discover(repositories, directories())
@@ -1170,6 +1194,8 @@ def configured_runtime(
         judges=repositories.judges.rotation(),
         tool_data_labels=declared_tool_data_labels(repositories.tool_policies),
         refused_tool_side_effects=refused_tool_side_effects(repositories.tool_policies),
+        model_spend=repositories.model_spend,
+        budgets=repositories.budgets,
     )
 
 
@@ -1834,6 +1860,32 @@ def _context(
     labelled = resolved.model_copy(update={"sensitivity": sensitivity})
 
     return Context(events=create_workflow_input_events(labelled, producer=RUN_PRODUCER))
+
+
+def _with_budget(
+    context: Context,
+    repositories: Repositories,
+    workflow_id: UUID,
+    limit_usd: float,
+) -> Context:
+    """Return a run's initial context with the budget it was given recorded last (ADR 0164).
+
+    Raises:
+        InvalidArgumentError: The budget is below 0, not finite, or above the
+            operator's budget per run.
+    """
+
+    try:
+        event = create_run_budget_event(limit_usd, producer=RUN_PRODUCER)
+    except RunBudgetError as exc:
+        raise InvalidArgumentError(str(exc)) from exc
+
+    raising = lowering_refusal(repositories.budgets.budgets(), workflow_id, limit_usd)
+
+    if raising is not None:
+        raise InvalidArgumentError(raising)
+
+    return Context(events=(*context.events, event))
 
 
 def _halt(

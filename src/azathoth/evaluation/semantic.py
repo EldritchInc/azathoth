@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from azathoth.budgets.enforcement import BudgetExceededError
 from azathoth.costs import COST_BASES, CostBasis, cost_basis_of
 from azathoth.evaluation.judges import (
     JudgeEntry,
@@ -103,6 +104,8 @@ class SemanticEvaluator:
         """Judge one actual value with the judges assigned to its expectation.
 
         Raises:
+            BudgetExceededError: A budget refused a judge's call; no other
+                judge is asked, since a budget would refuse it too (ADR 0164).
             SemanticJudgingError: Every judge failed or replied without a
                 usable verdict.
         """
@@ -118,6 +121,8 @@ class SemanticEvaluator:
         for judge in self._rotation.judges_for(expected):
             try:
                 response = await self._models[judge.identifier].complete(prompt)
+            except BudgetExceededError:
+                raise
             except Exception as exc:
                 calls.append(
                     _judge_call(

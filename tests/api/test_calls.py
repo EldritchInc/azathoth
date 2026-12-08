@@ -304,7 +304,7 @@ def test_the_readme_lists_every_call_once_with_what_the_list_says() -> None:
         assert rows[call.name] == readme_cells(call), call.name
 
 
-def test_an_experiments_own_cost_is_read_with_its_runs_and_only_spend_reports_read_spend() -> None:
+def test_an_experiments_own_cost_is_read_with_its_runs_and_spend_and_budgets_read_spend() -> None:
     reads_spend = [
         call.name for call in SERVICE_CALLS if Action.READ_SPEND in every_action_asked(call)
     ]
@@ -312,4 +312,12 @@ def test_an_experiments_own_cost_is_read_with_its_runs_and_only_spend_reports_re
     assert service_call("experiments.get").actions == (Action.READ_RUNS,)
     assert service_call("experiments.compare").actions == (Action.READ_RUNS,)
     assert {"winner_runs", "baseline_runs", "savings"} <= set(ExperimentComparison.model_fields)
-    assert reads_spend == ["spend.report"]
+    assert reads_spend == ["spend.report", "budgets.list"]
+
+
+def test_only_budgets_are_set_by_the_set_budget_action() -> None:
+    sets_budgets = [
+        call.name for call in SERVICE_CALLS if Action.SET_BUDGET in every_action_asked(call)
+    ]
+
+    assert sets_budgets == ["budgets.set", "budgets.clear", "budgets.set_output_allowance"]

@@ -4,6 +4,7 @@ from azathoth.cli.dispatching.benchmark_authoring import dispatch_benchmark_auth
 from azathoth.cli.dispatching.benchmarks import (
     dispatch_benchmark_command,
 )
+from azathoth.cli.dispatching.budgets import dispatch_budget_command
 from azathoth.cli.dispatching.experiments import dispatch_experiment_command
 from azathoth.cli.dispatching.goals import dispatch_goal_command
 from azathoth.cli.dispatching.invocations import dispatch_invocation_command
@@ -21,6 +22,7 @@ from azathoth.cli.dispatching.workflows import dispatch_workflow_command
 __all__ = [
     "dispatch_benchmark_authoring_command",
     "dispatch_benchmark_command",
+    "dispatch_budget_command",
     "dispatch_diff_command",
     "dispatch_experiment_command",
     "dispatch_goal_command",

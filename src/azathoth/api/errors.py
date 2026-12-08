@@ -97,6 +97,16 @@ class ModelInUseError(ConflictError):
         self.dependents = dependents
 
 
+class BudgetExceededError(ConflictError):
+    """A model call was refused before it was asked, because of a budget (ADR 0164).
+
+    Its message names the budget, what was spent and reserved, what the
+    call may cost, and the command that raises the budget.
+    """
+
+    code: ClassVar[str] = "budget_exceeded"
+
+
 class PermissionDeniedError(ApiError):
     """A remote's policy refused the caller what a call asks (ADR 0127).
 
@@ -289,6 +299,7 @@ __all__ = [
     "CANCELLED_MESSAGE",
     "CLOSED_MESSAGE",
     "ApiError",
+    "BudgetExceededError",
     "CandidateRebuildError",
     "CandidateUnavailableError",
     "ConflictError",

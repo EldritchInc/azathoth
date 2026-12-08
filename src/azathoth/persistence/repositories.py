@@ -10,6 +10,16 @@ from functools import cached_property
 from pathlib import Path
 from typing import Final
 
+from azathoth.budgets import (
+    BUDGET_TABLES,
+    MODEL_SPEND_TABLES,
+    BudgetRepository,
+    ModelSpendRepository,
+    SqlBudgetRepository,
+    SQLiteBudgetRepository,
+    SQLiteModelSpendRepository,
+    SqlModelSpendRepository,
+)
 from azathoth.evaluation import (
     BENCHMARK_TABLES,
     JUDGE_ROTATION_TABLES,
@@ -161,6 +171,8 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *REMOTE_TOKEN_COMMAND_TABLES,
     *REPLAY_ANSWER_TABLES,
     *TOOL_POLICY_TABLES,
+    *MODEL_SPEND_TABLES,
+    *BUDGET_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -304,6 +316,34 @@ class Repositories:
             SQLiteToolPolicyRepository(path)
             if path is not None
             else SqlToolPolicyRepository(self._database)
+        )
+
+    @cached_property
+    def model_spend(
+        self,
+    ) -> ModelSpendRepository:
+        """Return the spend ledger: every model call this instance made (ADR 0164)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteModelSpendRepository(path)
+            if path is not None
+            else SqlModelSpendRepository(self._database)
+        )
+
+    @cached_property
+    def budgets(
+        self,
+    ) -> BudgetRepository:
+        """Return where the caps the operator sets on spend are kept (ADR 0164)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteBudgetRepository(path)
+            if path is not None
+            else SqlBudgetRepository(self._database)
         )
 
     @cached_property

@@ -214,6 +214,18 @@ def script(
         ("spend", "--output", "json"),
         ("spend", "--output", "csv", "--by", "week"),
         ("spend", "--workflow", count),
+        # Budgets
+        ("budget", "show"),
+        ("budget", "set", "--per-day", "5"),
+        ("budget", "set", "--per-run", "0.005", "--workflow", count),
+        ("budget", "set", "--per-run", "0.5", "--workflow", missing),
+        ("budget", "set", "--per-week", "20", "--workflow", count),
+        ("budget", "set", "--output-allowance", "2048"),
+        ("budget", "show"),
+        ("budget", "clear", "--per-day"),
+        ("budget", "clear", "--per-day"),
+        ("budget", "clear", "--output-allowance"),
+        ("budget", "show"),
     ]
 
 

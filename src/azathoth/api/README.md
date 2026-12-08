@@ -268,12 +268,15 @@ records no execution.
 ## Runs
 
 `instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
-on_event=None, cancel=None)`
+budget_usd=None, on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
 when the run has finished. `replay`, a `ReplayMode`, says how it replays its
 models' recorded answers: as each step says, `slots`; the latest answer for
 every step that asks a model, `latest`; or never, `off` (ADR 0153).
+`budget_usd` holds the run and every child it starts to a budget below the
+operator's budget per run, or with none set, to that alone; one above it is
+an `InvalidArgumentError` (ADR 0164).
 
 ```python
 from uuid import UUID
@@ -349,6 +352,9 @@ only on models declared to neither retain nor train on data, and one with
 none says so, as the run's refusal would (ADR 0123). A tool step whose tool
 may do something this instance refuses, or may not be given data so
 labelled, says so too, in the words the run would fail with (ADR 0163).
+Its `spent_budgets` say each budget per day, week or month already spent,
+under which a step that asks a priced model is refused until its period
+ends (ADR 0164).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
 idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's
@@ -537,6 +543,36 @@ neither configured nor spent on is a `NotFoundError`.
 `SPEND_CSV_COLUMNS`: a row for each group in each period, and one with no
 group for a period nothing was spent in. It is RFC 4180, its times ISO 8601
 with their offsets and its amounts unrounded.
+
+## Budgets
+
+`instance.budgets` reads and sets the caps on what an instance spends (ADR
+0164). Each call returns `Budgets`: every `Budget`, per run, then per day,
+week and month, and the output allowance, each with who set it and when.
+
+| Call | Returns |
+| --- | --- |
+| `budgets.list()` | Every budget and the output allowance, as `azathoth budget show` prints them. |
+| `budgets.set(scope, limit_usd, *, workflow_id=None)` | Sets one budget, replacing any of its scope and workflow, as `azathoth budget set` does. |
+| `budgets.clear(scope, *, workflow_id=None)` | Clears one budget, as `azathoth budget clear` does. |
+| `budgets.set_output_allowance(tokens)` | Sets the output allowance; `None` returns it to the default, 4,096 tokens. |
+
+`scope` is `run`, which caps everything a run's tree spends, or `day`,
+`week` or `month`, which cap everything the instance spends in that UTC
+calendar period. A budget per run that names `workflow_id` caps that
+workflow's runs in place of the budget per run that names none. A scope not
+listed, an amount below 0 or not finite, a budget per day, week or month
+that names a workflow, or an output allowance below 1 token is an
+`InvalidArgumentError`. Setting a budget for a `workflow_id` not configured,
+or clearing a budget not set, is a `NotFoundError`.
+
+Before a call, what it may cost is its prompt at the input price and the
+output allowance at the output price, since a reply's length cannot yet be
+capped. A call held to a budget is asked only when what it may cost is known
+and fits beside what was spent and what is reserved for calls being asked;
+otherwise it is refused before its model is asked. A step refused so fails,
+and is not retried, and a production caller is told why; an embedding
+refused so raises `BudgetExceededError`.
 
 ## Invocations
 
@@ -900,6 +936,10 @@ refused.
 | `experiments.promotable` | `read_runs` |  |  |
 | `optimization.optimize` | `optimize` |  | `workflow_optimized` |
 | `spend.report` | `read_spend` |  |  |
+| `budgets.list` | `read_spend` |  |  |
+| `budgets.set` | `set_budget` |  | `budget_set` |
+| `budgets.clear` | `set_budget` |  | `budget_cleared` |
+| `budgets.set_output_allowance` | `set_budget` |  | `budget_set` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |
@@ -920,6 +960,7 @@ Every error the API raises on purpose is an `ApiError` with a stable `code`:
 | `InvalidArgumentError` | `invalid_argument` | A history limit is below 1; a `ValueError` too. |
 | `ConflictError` | `conflict` | A model is already authorized, or is a semantic judge, or another goal has the ID of one to import. |
 | `ModelInUseError` | `model_in_use` | Active production uses the model; a `ConflictError` too. |
+| `BudgetExceededError` | `budget_exceeded` | A budget refused a model call before it was asked, such as an embedding's; a `ConflictError` too (ADR 0164). |
 | `ProviderConfigurationError` | `provider_configuration` | Bedrock is on without boto3, without a region, or with unusable prices. |
 | `ProviderUnavailableError` | `provider_unavailable` | A provider could not be asked what it serves. |
 | `InvalidDocumentError` | `invalid_document` | A document to import is refused; an `InvalidArgumentError` too. |
