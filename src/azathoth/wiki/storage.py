@@ -9,9 +9,16 @@ updated in place and nothing is deleted (ADR 0165).
 What stands for a subject and scope at a moment is worked out from that
 history: the latest accepted claim that has not ended and whose lifetime
 still holds, with a live overlay standing in its place while it lasts.
+
+Each item of evidence is kept once where it was submitted, the wiki or one
+tree's own memory, however often it is given: a submission keeps which
+items it gave and when each was given to it. How often an item was seen,
+and when and by which run first and last, is the one thing updated in place
+(ADR 0166).
 """
 
-from collections.abc import Sequence
+import json
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -40,6 +47,7 @@ from azathoth.persistence import (
 from azathoth.wiki.shapes import (
     MAX_REASON_LENGTH,
     Claim,
+    EvidenceSighting,
     LifetimeKind,
     Receipt,
     RecordedEvidence,
@@ -53,6 +61,9 @@ from azathoth.wiki.shapes import (
 
 MAX_SUBMISSION_KEY_LENGTH: Final = 255
 """The most characters the key a submission is written once under holds."""
+
+WIKI_ROOT: Final = ""
+"""Where the wiki's own evidence is kept, as `wiki_evidence` names it beside each tree's root."""
 
 _FROZEN: Final = ConfigDict(frozen=True, extra="forbid")
 
@@ -190,6 +201,21 @@ WIKI_TABLES: Final = (
         ),
     ),
     Table(
+        name="wiki_evidence",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_evidence (
+                    root_run_id TEXT NOT NULL,
+                    id TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    sighting TEXT NOT NULL,
+                    PRIMARY KEY (root_run_id, id)
+                )
+            """,
+        ),
+    ),
+    Table(
         name="wiki_run_memory",
         statements=(
             """
@@ -214,7 +240,9 @@ WIKI_TABLES: Final = (
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
 `wiki_run_memory` is not the wiki: it holds what a tree not started for
-production submitted, read only by that tree (ADR 0165).
+production submitted, read only by that tree (ADR 0165). `wiki_evidence`
+holds each item of evidence once, the wiki's under `WIKI_ROOT` and each
+tree's under its root run, with how often it was seen (ADR 0166).
 """
 
 
@@ -748,6 +776,7 @@ class InMemoryWikiRepository(_Reads):
         self._claims: dict[UUID, ClaimRecord] = {}
         self._ends: dict[UUID, ClaimEnd] = {}
         self._weights: dict[tuple[UUID, str, UUID, int, str], ClaimWeight] = {}
+        self._seen: dict[str, EvidenceSighting] = {}
 
     def add_subject(
         self,
@@ -784,17 +813,18 @@ class InMemoryWikiRepository(_Reads):
         """Keep a submission, or return the one already kept under its key."""
 
         if record.key is not None and record.key in self._keys:
-            return _same(self._submissions[self._keys[record.key]], record)
+            return _refreshed(_same(self._submissions[self._keys[record.key]], record), self._seen)
 
         if record.id in self._submissions:
             raise WikiConflictError(f"Submission {record.id} is already kept.")
 
         self._submissions[record.id] = record
+        _count(self._seen, record)
 
         if record.key is not None:
             self._keys[record.key] = record.id
 
-        return record
+        return _refreshed(record, self._seen)
 
     def submission(
         self,
@@ -802,7 +832,9 @@ class InMemoryWikiRepository(_Reads):
     ) -> SubmissionRecord | None:
         """Return a submission, or None."""
 
-        return self._submissions.get(submission_id)
+        record = self._submissions.get(submission_id)
+
+        return None if record is None else _refreshed(record, self._seen)
 
     def submissions(
         self,
@@ -813,7 +845,7 @@ class InMemoryWikiRepository(_Reads):
         return tuple(
             sorted(
                 (
-                    record
+                    _refreshed(record, self._seen)
                     for record in self._submissions.values()
                     if subject_id in record.subject_ids
                 ),
@@ -1003,7 +1035,9 @@ class SqlWikiRepository(_Reads):
                 )
 
                 if kept is not None:
-                    return _same(SubmissionRecord.model_validate_json(_document(kept)), record)
+                    (found,) = _loaded(session, WIKI_ROOT, (_document(kept),))
+
+                    return _same(found, record)
 
             if (
                 session.fetchone("SELECT id FROM wiki_submissions WHERE id = ?", (str(record.id),))
@@ -1029,9 +1063,11 @@ class SqlWikiRepository(_Reads):
                     None if record.run_id is None else str(record.run_id),
                     record.submitted_at.isoformat(),
                     shape_digest(record.submission),
-                    record.model_dump_json(),
+                    _referencing(record),
                 ),
             )
+
+            seen = _counted(session, WIKI_ROOT, record)
 
             for subject_id in record.subject_ids:
                 session.execute(
@@ -1042,7 +1078,7 @@ class SqlWikiRepository(_Reads):
                     (str(record.id), str(subject_id)),
                 )
 
-        return record
+        return _refreshed(record, seen)
 
     def submission(
         self,
@@ -1055,7 +1091,12 @@ class SqlWikiRepository(_Reads):
                 "SELECT document FROM wiki_submissions WHERE id = ?", (str(submission_id),)
             )
 
-        return None if row is None else SubmissionRecord.model_validate_json(_document(row))
+            if row is None:
+                return None
+
+            (record,) = _loaded(session, WIKI_ROOT, (_document(row),))
+
+        return record
 
     def submissions(
         self,
@@ -1074,13 +1115,9 @@ class SqlWikiRepository(_Reads):
                 """,
                 (str(subject_id),),
             )
+            records = _loaded(session, WIKI_ROOT, [_document(row) for row in rows])
 
-        return tuple(
-            sorted(
-                (SubmissionRecord.model_validate_json(_document(row)) for row in rows),
-                key=_by_submitted,
-            )
-        )
+        return tuple(sorted(records, key=_by_submitted))
 
     def record_decision(
         self,
@@ -1377,6 +1414,7 @@ class InMemoryRunMemory:
     def __init__(self) -> None:
         self._submissions: dict[UUID, tuple[UUID, SubmissionRecord]] = {}
         self._keys: dict[str, UUID] = {}
+        self._seen: dict[UUID, dict[str, EvidenceSighting]] = {}
 
     def record_submission(
         self,
@@ -1385,18 +1423,23 @@ class InMemoryRunMemory:
     ) -> SubmissionRecord:
         """Keep a tree's submission, or return the one already kept under its key."""
 
+        seen = self._seen.setdefault(root_run_id, {})
+
         if record.key is not None and record.key in self._keys:
-            return _same(self._submissions[self._keys[record.key]][1], record)
+            root, kept = self._submissions[self._keys[record.key]]
+
+            return _refreshed(_same(kept, record), self._seen[root])
 
         if record.id in self._submissions:
             raise WikiConflictError(f"Submission {record.id} is already kept.")
 
         self._submissions[record.id] = (root_run_id, record)
+        _count(seen, record)
 
         if record.key is not None:
             self._keys[record.key] = record.id
 
-        return record
+        return _refreshed(record, seen)
 
     def submission(
         self,
@@ -1407,7 +1450,10 @@ class InMemoryRunMemory:
 
         kept = self._submissions.get(submission_id)
 
-        return kept[1] if kept is not None and kept[0] == root_run_id else None
+        if kept is None or kept[0] != root_run_id:
+            return None
+
+        return _refreshed(kept[1], self._seen[root_run_id])
 
     def submissions(
         self,
@@ -1419,7 +1465,7 @@ class InMemoryRunMemory:
         return tuple(
             sorted(
                 (
-                    record
+                    _refreshed(record, self._seen[root])
                     for root, record in self._submissions.values()
                     if root == root_run_id
                     and (subject_id is None or subject_id in record.subject_ids)
@@ -1449,12 +1495,14 @@ class SqlRunMemory:
         with self._database.transaction(lock="wiki_run_memory") as session:
             if record.key is not None:
                 kept = session.fetchone(
-                    "SELECT document FROM wiki_run_memory WHERE submission_key = ?",
+                    "SELECT root_run_id, document FROM wiki_run_memory WHERE submission_key = ?",
                     (record.key,),
                 )
 
                 if kept is not None:
-                    return _same(SubmissionRecord.model_validate_json(_document(kept)), record)
+                    (found,) = _loaded(session, _document(kept), (_document(kept, 1),))
+
+                    return _same(found, record)
 
             if not _absent(session, "SELECT id FROM wiki_run_memory WHERE id = ?", str(record.id)):
                 raise WikiConflictError(f"Submission {record.id} is already kept.")
@@ -1475,11 +1523,13 @@ class SqlRunMemory:
                     str(root_run_id),
                     record.key,
                     record.submitted_at.isoformat(),
-                    record.model_dump_json(),
+                    _referencing(record),
                 ),
             )
 
-        return record
+            seen = _counted(session, str(root_run_id), record)
+
+        return _refreshed(record, seen)
 
     def submission(
         self,
@@ -1494,7 +1544,12 @@ class SqlRunMemory:
                 (str(submission_id), str(root_run_id)),
             )
 
-        return None if row is None else SubmissionRecord.model_validate_json(_document(row))
+            if row is None:
+                return None
+
+            (record,) = _loaded(session, str(root_run_id), (_document(row),))
+
+        return record
 
     def submissions(
         self,
@@ -1508,8 +1563,7 @@ class SqlRunMemory:
                 "SELECT document FROM wiki_run_memory WHERE root_run_id = ?",
                 (str(root_run_id),),
             )
-
-        records = (SubmissionRecord.model_validate_json(_document(row)) for row in rows)
+            records = _loaded(session, str(root_run_id), [_document(row) for row in rows])
 
         return tuple(
             sorted(
@@ -1547,6 +1601,167 @@ def _same(
         raise WikiConflictError(f"Another submission is already kept under key {record.key!r}.")
 
     return kept
+
+
+def _referencing(
+    record: SubmissionRecord,
+) -> str:
+    """Return a submission as kept: its evidence named, with when each item was given to it."""
+
+    data = record.model_dump(mode="json")
+    del data["submission"]["evidence"]
+    data["evidence"] = [
+        {"id": item.id, "given_at": item.evidence.given_at.isoformat()} for item in record.evidence
+    ]
+
+    return json.dumps(data)
+
+
+def _content(
+    item: RecordedEvidence,
+) -> str:
+    """Return an item of evidence as kept once: what makes it the item it is."""
+
+    return json.dumps(
+        {
+            "evidence": item.evidence.model_dump(mode="json", exclude={"given_at"}),
+            "attested": item.attested,
+            "sensitivity": None if item.sensitivity is None else item.sensitivity.value,
+        }
+    )
+
+
+def _count(
+    seen: dict[str, EvidenceSighting],
+    record: SubmissionRecord,
+) -> None:
+    """Count each item of a submission's evidence in sightings kept in memory."""
+
+    for item in record.evidence:
+        before = seen.get(item.id)
+        seen[item.id] = item.seen if before is None else _again(before, item)
+
+
+def _again(
+    before: EvidenceSighting,
+    item: RecordedEvidence,
+) -> EvidenceSighting:
+    """Return a sighting counting an item seen once more, as it was recorded this time."""
+
+    return before.seen_again(
+        given_at=item.evidence.given_at,
+        recorded_at=item.seen.last_recorded_at,
+        run_id=item.seen.last_run_id,
+    )
+
+
+def _counted(
+    session: Session,
+    root: str,
+    record: SubmissionRecord,
+) -> dict[str, EvidenceSighting]:
+    """Keep each item of a submission's evidence once where it is written, counting it.
+
+    Return the sighting of each item as it now stands.
+    """
+
+    seen: dict[str, EvidenceSighting] = {}
+
+    for item in record.evidence:
+        row = session.fetchone(
+            "SELECT sighting FROM wiki_evidence WHERE root_run_id = ? AND id = ?",
+            (root, item.id),
+        )
+
+        if row is None:
+            seen[item.id] = item.seen
+            session.execute(
+                """
+                INSERT INTO wiki_evidence (root_run_id, id, document, sighting)
+                VALUES (?, ?, ?, ?)
+                """,
+                (root, item.id, _content(item), item.seen.model_dump_json()),
+            )
+        else:
+            seen[item.id] = _again(EvidenceSighting.model_validate_json(_document(row)), item)
+            session.execute(
+                "UPDATE wiki_evidence SET sighting = ? WHERE root_run_id = ? AND id = ?",
+                (seen[item.id].model_dump_json(), root, item.id),
+            )
+
+    return seen
+
+
+def _refreshed(
+    record: SubmissionRecord,
+    seen: Mapping[str, EvidenceSighting],
+) -> SubmissionRecord:
+    """Return a submission with each item of its evidence counted as it now stands."""
+
+    return record.model_copy(
+        update={
+            "evidence": tuple(
+                item.model_copy(update={"seen": seen[item.id]}) for item in record.evidence
+            )
+        }
+    )
+
+
+_IN_BATCH: Final = 500
+"""How many items of evidence one query reads at most."""
+
+
+def _loaded(
+    session: Session,
+    root: str,
+    documents: Iterable[str],
+) -> list[SubmissionRecord]:
+    """Return submissions as kept, each with its evidence read where it was written."""
+
+    kept = [json.loads(document) for document in documents]
+    named = sorted({str(item["id"]) for data in kept for item in data["evidence"]})
+    found: dict[str, tuple[dict[str, JsonValue], JsonValue]] = {}
+
+    for start in range(0, len(named), _IN_BATCH):
+        batch = named[start : start + _IN_BATCH]
+        places = ", ".join("?" for _ in batch)
+        rows = session.fetchall(
+            f"""
+            SELECT id, document, sighting FROM wiki_evidence
+            WHERE root_run_id = ? AND id IN ({places})
+            """,
+            (root, *batch),
+        )
+
+        for row in rows:
+            found[_document(row)] = (json.loads(_document(row, 1)), json.loads(_document(row, 2)))
+
+    records: list[SubmissionRecord] = []
+
+    for data in kept:
+        items: list[dict[str, JsonValue]] = []
+
+        for reference in data["evidence"]:
+            content, sighting = found[str(reference["id"])]
+            given = content["evidence"]
+
+            assert isinstance(given, dict)
+
+            items.append(
+                {
+                    "id": reference["id"],
+                    "evidence": {**given, "given_at": reference["given_at"]},
+                    "seen": sighting,
+                    "attested": content["attested"],
+                    "sensitivity": content["sensitivity"],
+                }
+            )
+
+        data["evidence"] = items
+        data["submission"]["evidence"] = [item["evidence"] for item in items]
+        records.append(SubmissionRecord.model_validate(data))
+
+    return records
 
 
 def _absent(

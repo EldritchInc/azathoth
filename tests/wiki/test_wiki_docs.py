@@ -105,10 +105,14 @@ def correction_refusal() -> str:
     )
 
 
-def table_names() -> list[str]:
-    """Return the name of each table the wiki keeps, as schema version 11 declares it."""
+LATER_TABLES = frozenset({"wiki_evidence"})
+"""The wiki's tables a later decision added: ADR 0166's."""
 
-    return [table.name for table in WIKI_TABLES]
+
+def table_names() -> list[str]:
+    """Return the name of each table ADR 0165 gave the wiki, as schema version 11 declares it."""
+
+    return [table.name for table in WIKI_TABLES if table.name not in LATER_TABLES]
 
 
 def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:

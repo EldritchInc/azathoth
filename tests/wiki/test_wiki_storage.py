@@ -171,8 +171,8 @@ def test_a_submission_is_found_by_every_subject_it_speaks_of_oldest_first(
     )
     route = submitted(wiki)
 
-    assert wiki.submissions(SUBJECT) == (route, both)
-    assert wiki.submissions(OTHER_SUBJECT) == (both,)
+    assert [record.id for record in wiki.submissions(SUBJECT)] == [route.id, both.id]
+    assert [record.id for record in wiki.submissions(OTHER_SUBJECT)] == [both.id]
 
 
 def test_a_rejection_and_a_short_submission_are_kept_with_why(
