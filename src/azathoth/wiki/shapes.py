@@ -427,13 +427,17 @@ class VerdictDecision(StrEnum):
     INSUFFICIENT = "insufficient"
 
 
-class JudgeRevision(BaseModel):
-    """The revision of the judge workflow that made a verdict."""
+class WorkflowRevision(BaseModel):
+    """One revision of a workflow: the judge that made a verdict, or the weigher of a claim."""
 
     model_config = _FROZEN
 
     workflow_id: UUID
     revision: int = Field(ge=1)
+
+
+JudgeRevision = WorkflowRevision
+"""The revision of the judge workflow that made a verdict."""
 
 
 class Verdict(BaseModel):
@@ -622,5 +626,6 @@ __all__ = [
     "SubmissionKind",
     "Verdict",
     "VerdictDecision",
+    "WorkflowRevision",
     "shape_digest",
 ]

@@ -18,7 +18,15 @@ from pathlib import Path
 from typing import Final, Protocol, Self
 from uuid import UUID, uuid4
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
 
 from azathoth.persistence import (
     Database,
@@ -39,6 +47,7 @@ from azathoth.wiki.shapes import (
     Submission,
     SubmissionKind,
     Verdict,
+    WorkflowRevision,
     shape_digest,
 )
 
@@ -143,6 +152,24 @@ WIKI_TABLES: Final = (
                     kind TEXT NOT NULL,
                     ended_at TEXT NOT NULL,
                     document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_claim_weights",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_claim_weights (
+                    claim_id TEXT NOT NULL,
+                    evidence_digest TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    view TEXT NOT NULL,
+                    weighed_at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (claim_id, evidence_digest, workflow_id, revision, view)
                 )
             """,
         ),
@@ -358,6 +385,50 @@ class ClaimHistory(BaseModel):
         )
 
 
+class ClaimWeight(BaseModel):
+    """A weighing workflow's result for a claim: a cache, never evidence.
+
+    It is kept for the claim's evidence as it was weighed, by its digest,
+    for the weigher's revision and for a reader's view (empty for every
+    reader's); once the claim's evidence changes, it no longer answers for
+    the claim. What `weight` holds is the weigher's to say.
+    """
+
+    model_config = _FROZEN
+
+    claim_id: UUID
+    evidence_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+    weigher: WorkflowRevision
+    view: str = Field(default="", max_length=MAX_SUBMISSION_KEY_LENGTH)
+    weight: JsonValue
+    weighed_at: AwareDatetime
+    run_id: UUID | None = None
+
+    @field_validator("weighed_at")
+    @classmethod
+    def in_utc(
+        cls,
+        weighed_at: datetime,
+    ) -> datetime:
+        """Keep when it was weighed as the same moment in UTC."""
+
+        return _utc(weighed_at)
+
+    @property
+    def key(
+        self,
+    ) -> tuple[UUID, str, UUID, int, str]:
+        """Return what a weight is kept once under: claim, evidence, weigher and view."""
+
+        return (
+            self.claim_id,
+            self.evidence_digest,
+            self.weigher.workflow_id,
+            self.weigher.revision,
+            self.view,
+        )
+
+
 class Standing(BaseModel):
     """What stands for a subject and scope at a moment: its base claim, and a live overlay."""
 
@@ -495,14 +566,44 @@ class WikiRepository(Protocol):
         verdict: VerdictRecord,
         claims: Sequence[ClaimRecord] = (),
         ends: Sequence[ClaimEnd] = (),
+        subjects: Sequence[Subject] = (),
     ) -> None:
-        """Keep a verdict, the claims it accepted, and the claims it ended, together.
+        """Keep a verdict, the subjects and claims it accepted, and the claims it ended, together.
 
         Raises:
             WikiConflictError: The submission is not kept or already has a
-                verdict, a claim names another submission or is already
-                kept, or a claim to end is not kept or has already ended.
+                verdict, a subject or a claim is already kept, a claim names
+                another submission, or a claim to end is not kept or has
+                already ended.
         """
+
+        ...
+
+    def claim(
+        self,
+        claim_id: UUID,
+    ) -> ClaimHistory | None:
+        """Return one accepted claim and its end, or None when none has that id."""
+
+        ...
+
+    def record_weight(
+        self,
+        weight: ClaimWeight,
+    ) -> ClaimWeight:
+        """Keep a claim's weight, or return the one already kept for the same evidence and view.
+
+        Raises:
+            WikiConflictError: The claim is not kept.
+        """
+
+        ...
+
+    def weights(
+        self,
+        claim_id: UUID,
+    ) -> tuple[ClaimWeight, ...]:
+        """Return every weight kept of a claim, oldest first."""
 
         ...
 
@@ -631,6 +732,7 @@ class InMemoryWikiRepository(_Reads):
         self._verdicts: dict[UUID, VerdictRecord] = {}
         self._claims: dict[UUID, ClaimRecord] = {}
         self._ends: dict[UUID, ClaimEnd] = {}
+        self._weights: dict[tuple[UUID, str, UUID, int, str], ClaimWeight] = {}
 
     def add_subject(
         self,
@@ -709,10 +811,15 @@ class InMemoryWikiRepository(_Reads):
         verdict: VerdictRecord,
         claims: Sequence[ClaimRecord] = (),
         ends: Sequence[ClaimEnd] = (),
+        subjects: Sequence[Subject] = (),
     ) -> None:
-        """Keep a verdict, its claims and the ends it made, together."""
+        """Keep a verdict, its subjects and claims and the ends it made, together."""
 
         _check_decision(verdict, claims, ends)
+
+        for subject in subjects:
+            if subject.id in self._subjects:
+                raise WikiConflictError(f"Subject {subject.id} is already kept.")
 
         if verdict.submission_id not in self._submissions:
             raise WikiConflictError(f"Submission {verdict.submission_id} is not kept.")
@@ -733,9 +840,44 @@ class InMemoryWikiRepository(_Reads):
             if end.claim_id in self._ends:
                 raise WikiConflictError(f"Claim {end.claim_id} has already ended.")
 
+        self._subjects.update((subject.id, subject) for subject in subjects)
         self._verdicts[verdict.submission_id] = verdict
         self._claims.update((record.id, record) for record in claims)
         self._ends.update((end.claim_id, end) for end in ends)
+
+    def claim(
+        self,
+        claim_id: UUID,
+    ) -> ClaimHistory | None:
+        """Return one accepted claim and its end, or None."""
+
+        record = self._claims.get(claim_id)
+
+        return None if record is None else ClaimHistory(record=record, end=self._ends.get(claim_id))
+
+    def record_weight(
+        self,
+        weight: ClaimWeight,
+    ) -> ClaimWeight:
+        """Keep a claim's weight, or return the one already kept for the same evidence and view."""
+
+        if weight.claim_id not in self._claims:
+            raise WikiConflictError(f"Claim {weight.claim_id} is not kept.")
+
+        return self._weights.setdefault(weight.key, weight)
+
+    def weights(
+        self,
+        claim_id: UUID,
+    ) -> tuple[ClaimWeight, ...]:
+        """Return every weight kept of a claim, oldest first."""
+
+        return tuple(
+            sorted(
+                (weight for weight in self._weights.values() if weight.claim_id == claim_id),
+                key=_by_weighed,
+            )
+        )
 
     def verdict(
         self,
@@ -930,13 +1072,20 @@ class SqlWikiRepository(_Reads):
         verdict: VerdictRecord,
         claims: Sequence[ClaimRecord] = (),
         ends: Sequence[ClaimEnd] = (),
+        subjects: Sequence[Subject] = (),
     ) -> None:
-        """Keep a verdict, its claims and the ends it made, together."""
+        """Keep a verdict, its subjects and claims and the ends it made, together."""
 
         _check_decision(verdict, claims, ends)
 
         with self._database.transaction(lock="wiki_verdicts") as session:
             submission = str(verdict.submission_id)
+
+            for subject in subjects:
+                if not _absent(
+                    session, "SELECT id FROM wiki_subjects WHERE id = ?", str(subject.id)
+                ):
+                    raise WikiConflictError(f"Subject {subject.id} is already kept.")
 
             if _absent(session, "SELECT id FROM wiki_submissions WHERE id = ?", submission):
                 raise WikiConflictError(f"Submission {submission} is not kept.")
@@ -979,6 +1128,12 @@ class SqlWikiRepository(_Reads):
                     verdict.model_dump_json(),
                 ),
             )
+
+            for subject in subjects:
+                session.execute(
+                    "INSERT INTO wiki_subjects (id, name, document) VALUES (?, ?, ?)",
+                    (str(subject.id), subject.name, subject.model_dump_json()),
+                )
 
             for record in claims:
                 until = record.claim.lifetime.until
@@ -1040,6 +1195,92 @@ class SqlWikiRepository(_Reads):
             )
 
         return tuple(sorted((_history(row) for row in rows), key=_by_accepted))
+
+    def claim(
+        self,
+        claim_id: UUID,
+    ) -> ClaimHistory | None:
+        """Return one accepted claim and its end, or None."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(
+                """
+                SELECT wiki_claims.document, wiki_claim_ends.document
+                FROM wiki_claims
+                LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
+                WHERE wiki_claims.id = ?
+                """,
+                (str(claim_id),),
+            )
+
+        return None if row is None else _history(row)
+
+    def record_weight(
+        self,
+        weight: ClaimWeight,
+    ) -> ClaimWeight:
+        """Keep a claim's weight, or return the one already kept for the same evidence and view."""
+
+        claim_id, digest, workflow_id, revision, view = weight.key
+
+        with self._database.transaction(lock="wiki_claim_weights") as session:
+            if _absent(session, "SELECT id FROM wiki_claims WHERE id = ?", str(claim_id)):
+                raise WikiConflictError(f"Claim {claim_id} is not kept.")
+
+            kept = session.fetchone(
+                """
+                SELECT document FROM wiki_claim_weights
+                WHERE claim_id = ? AND evidence_digest = ? AND workflow_id = ?
+                    AND revision = ? AND view = ?
+                """,
+                (str(claim_id), digest, str(workflow_id), revision, view),
+            )
+
+            if kept is not None:
+                return ClaimWeight.model_validate_json(_document(kept))
+
+            session.execute(
+                """
+                INSERT INTO wiki_claim_weights (
+                    claim_id,
+                    evidence_digest,
+                    workflow_id,
+                    revision,
+                    view,
+                    weighed_at,
+                    document
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(claim_id),
+                    digest,
+                    str(workflow_id),
+                    revision,
+                    view,
+                    weight.weighed_at.isoformat(),
+                    weight.model_dump_json(),
+                ),
+            )
+
+        return weight
+
+    def weights(
+        self,
+        claim_id: UUID,
+    ) -> tuple[ClaimWeight, ...]:
+        """Return every weight kept of a claim, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                "SELECT document FROM wiki_claim_weights WHERE claim_id = ?", (str(claim_id),)
+            )
+
+        return tuple(
+            sorted(
+                (ClaimWeight.model_validate_json(_document(row)) for row in rows), key=_by_weighed
+            )
+        )
 
     def record_expiries(
         self,
@@ -1352,6 +1593,14 @@ def _by_submitted(
     return record.submitted_at, str(record.id)
 
 
+def _by_weighed(
+    weight: ClaimWeight,
+) -> tuple[datetime, str]:
+    """Order weights oldest first."""
+
+    return weight.weighed_at, weight.evidence_digest
+
+
 def _by_accepted(
     entry: ClaimHistory,
 ) -> tuple[datetime, str]:
@@ -1367,6 +1616,7 @@ __all__ = [
     "ClaimEndKind",
     "ClaimHistory",
     "ClaimRecord",
+    "ClaimWeight",
     "InMemoryRunMemory",
     "InMemoryWikiRepository",
     "RunMemory",

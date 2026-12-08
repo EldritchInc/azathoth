@@ -129,6 +129,7 @@ VERSION_11_TABLE_NAMES = (
     "wiki_verdicts",
     "wiki_claims",
     "wiki_claim_ends",
+    "wiki_claim_weights",
     "wiki_run_memory",
 )
 

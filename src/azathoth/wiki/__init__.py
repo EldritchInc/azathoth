@@ -7,6 +7,7 @@ from azathoth.wiki.access import (
     record_evidence,
     submission_key,
 )
+from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
     MAX_COMPARTMENT_LENGTH,
@@ -31,6 +32,7 @@ from azathoth.wiki.shapes import (
     SubmissionKind,
     Verdict,
     VerdictDecision,
+    WorkflowRevision,
     shape_digest,
 )
 from azathoth.wiki.storage import (
@@ -40,6 +42,7 @@ from azathoth.wiki.storage import (
     ClaimEndKind,
     ClaimHistory,
     ClaimRecord,
+    ClaimWeight,
     InMemoryRunMemory,
     InMemoryWikiRepository,
     RunMemory,
@@ -79,6 +82,7 @@ __all__ = [
     "SubmissionKind",
     "Verdict",
     "VerdictDecision",
+    "WorkflowRevision",
     "shape_digest",
     "MAX_SUBMISSION_KEY_LENGTH",
     "WIKI_TABLES",
@@ -86,6 +90,7 @@ __all__ = [
     "ClaimEndKind",
     "ClaimHistory",
     "ClaimRecord",
+    "ClaimWeight",
     "InMemoryWikiRepository",
     "SQLiteWikiRepository",
     "SqlWikiRepository",
@@ -104,4 +109,7 @@ __all__ = [
     "WikiSubmissionError",
     "record_evidence",
     "submission_key",
+    "WikiJudging",
+    "WikiJudgingError",
+    "evidence_digest",
 ]
