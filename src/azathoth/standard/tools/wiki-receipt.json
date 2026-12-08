@@ -1,0 +1,57 @@
+{
+  "definition": {
+    "id": "c5000000-0000-4000-8000-000000000002",
+    "name": "wiki_receipt",
+    "description": "Say where a submission stands: waiting, accepted, rejected with its reason, or short of evidence with what is missing.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "submission_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "submission_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "receipt"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c5000000-0000-4000-8000-000000000022",
+      "tool_id": "c5000000-0000-4000-8000-000000000002",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "wiki",
+      "entrypoint": "receipt",
+      "side_effects": [
+        "read"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

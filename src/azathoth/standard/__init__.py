@@ -23,6 +23,9 @@ STANDARD_TOOL_FILES = (
     "split-s3-object.json",
     "read-s3-object.json",
     "segment-pdf.json",
+    "wiki-submit.json",
+    "wiki-receipt.json",
+    "wiki-read.json",
 )
 """The packaged tool documents, in the order they are installed."""
 

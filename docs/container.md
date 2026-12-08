@@ -83,6 +83,9 @@ Installed tool render_template@1.0.0 revision 1.
 Installed tool split_s3_object@1.0.0 revision 1.
 Installed tool read_s3_object@1.0.0 revision 1.
 Installed tool segment_pdf@1.0.0 revision 1.
+Installed tool wiki_submit@1.0.0 revision 1.
+Installed tool wiki_receipt@1.0.0 revision 1.
+Installed tool wiki_read@1.0.0 revision 1.
 ```
 
 The image never initializes a database by itself, so run `init` once per
@@ -125,6 +128,9 @@ Installed tool render_template@1.0.0 revision 1.
 Installed tool split_s3_object@1.0.0 revision 1.
 Installed tool read_s3_object@1.0.0 revision 1.
 Installed tool segment_pdf@1.0.0 revision 1.
+Installed tool wiki_submit@1.0.0 revision 1.
+Installed tool wiki_receipt@1.0.0 revision 1.
+Installed tool wiki_read@1.0.0 revision 1.
 ```
 
 Then pass the same `-e AZATHOTH_DATABASE=…` wherever this guide passes

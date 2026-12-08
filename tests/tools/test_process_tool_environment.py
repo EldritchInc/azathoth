@@ -394,6 +394,9 @@ S3_TOOLS = ("split_s3_object", "read_s3_object")
 
 DOCUMENT_TOOLS = ("segment_pdf",)
 
+WIKI_TOOLS = ("wiki_submit", "wiki_receipt", "wiki_read")
+"""The standard tools that run as the engine's own operations, in no process."""
+
 CHILD_GRANTS = (
     "AZATHOTH_DATABASE",
     "OPENROUTER_API_KEY",
@@ -532,7 +535,12 @@ def test_the_data_shaping_tools_see_only_the_base_environment() -> None:
     }
 
     for document in standard_tool_documents():
-        if document.definition.name in (*COMPOSITION_TOOLS, *S3_TOOLS, *DOCUMENT_TOOLS):
+        if document.definition.name in (
+            *COMPOSITION_TOOLS,
+            *S3_TOOLS,
+            *DOCUMENT_TOOLS,
+            *WIKI_TOOLS,
+        ):
             continue
 
         (implementation,) = document.implementations

@@ -44,6 +44,9 @@ INSTALLED = (
     "Installed tool split_s3_object@1.0.0 revision 1.\n"
     "Installed tool read_s3_object@1.0.0 revision 1.\n"
     "Installed tool segment_pdf@1.0.0 revision 1.\n"
+    "Installed tool wiki_submit@1.0.0 revision 1.\n"
+    "Installed tool wiki_receipt@1.0.0 revision 1.\n"
+    "Installed tool wiki_read@1.0.0 revision 1.\n"
 )
 
 ALREADY_INSTALLED = (
@@ -60,6 +63,9 @@ ALREADY_INSTALLED = (
     "Tool split_s3_object@1.0.0 is already installed (revision 1).\n"
     "Tool read_s3_object@1.0.0 is already installed (revision 1).\n"
     "Tool segment_pdf@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_submit@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
 )
 
 

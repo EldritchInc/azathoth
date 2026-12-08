@@ -1,0 +1,57 @@
+{
+  "definition": {
+    "id": "c5000000-0000-4000-8000-000000000003",
+    "name": "wiki_read",
+    "description": "Read what stands of a subject in a scope, its claims' history, and the submissions on it.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "reading": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "reading"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c5000000-0000-4000-8000-000000000033",
+      "tool_id": "c5000000-0000-4000-8000-000000000003",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "wiki",
+      "entrypoint": "read",
+      "side_effects": [
+        "read"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

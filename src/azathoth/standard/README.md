@@ -5,10 +5,11 @@ package (ADR 0095). Its documents are ordinary tool documents, stored in
 `tools/`, and are recorded in a database the same way as any other tool: by
 an explicit import of each exact tool version.
 
-The library holds four kinds of tool. The composition tools run other
+The library holds five kinds of tool. The composition tools run other
 workflows, the data-shaping tools reshape the values that pass between
 steps, the S3 tools work with objects too large to pass between steps at
-all, and the document tools read the documents a workflow is given:
+all, the document tools read the documents a workflow is given, and the
+wiki tools reach the instance's wiki from a step:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
@@ -25,6 +26,9 @@ all, and the document tools read the documents a workflow is given:
 | `split_s3_object` | 1.0.0   | 1.0.1          | Split an S3 object into chunk objects.      |
 | `read_s3_object`  | 1.0.0   | 1.0.1          | Read and decode one S3 object within a cap. |
 | `segment_pdf`     | 1.0.0   | 1.0.1          | Divide a PDF into citable segments.         |
+| `wiki_submit`     | 1.0.0   | 1.0.0          | Submit claims on evidence (ADR 0165).       |
+| `wiki_receipt`    | 1.0.0   | 1.0.0          | Say where a submission stands.              |
+| `wiki_read`       | 1.0.0   | 1.0.0          | Read what stands of a subject in a scope.   |
 
 `standard_tool_documents()` decodes them in that fixed order:
 
@@ -34,6 +38,16 @@ from azathoth.standard import standard_tool_documents
 for document in standard_tool_documents():
     print(document.definition.name, document.definition.version)
 ```
+
+## The Wiki Tools
+
+`wiki_submit`, `wiki_receipt` and `wiki_read` each have one implementation,
+on the `wiki` runtime: the engine's own `submit`, `receipt` and `read`
+operations, run in the step's process, never in one of their own. They run
+only in a step of a run, as that step: a step of a tree started for
+production submits to the wiki, and any other step to its own tree's memory,
+each submission once per step attempt and position (ADR 0165).
+`wiki_submit` declares it writes; the other two declare they read.
 
 ## The Composition Tools
 
@@ -819,6 +833,9 @@ Installed tool render_template@1.0.0 revision 1.
 Installed tool split_s3_object@1.0.0 revision 1.
 Installed tool read_s3_object@1.0.0 revision 1.
 Installed tool segment_pdf@1.0.0 revision 1.
+Installed tool wiki_submit@1.0.0 revision 1.
+Installed tool wiki_receipt@1.0.0 revision 1.
+Installed tool wiki_read@1.0.0 revision 1.
 ```
 
 A database that already holds a later revision, 1.0.1 to 1.0.5 and 1.1.1 to

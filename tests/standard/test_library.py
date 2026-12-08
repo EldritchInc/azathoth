@@ -12,6 +12,7 @@ from azathoth.standard import (
 )
 from azathoth.tools import (
     PROCESS_TOOL_RUNTIME,
+    WIKI_TOOL_RUNTIME,
     WORKFLOW_TOOL_RUNTIME,
     ToolDocument,
     decode_tool_document,
@@ -55,6 +56,9 @@ def test_standard_documents_load_in_their_fixed_order() -> None:
         "split_s3_object@1.0.0",
         "read_s3_object@1.0.0",
         "segment_pdf@1.0.0",
+        "wiki_submit@1.0.0",
+        "wiki_receipt@1.0.0",
+        "wiki_read@1.0.0",
     ]
 
 
@@ -73,6 +77,9 @@ def test_standard_documents_keep_their_tool_ids() -> None:
         UUID("c3000000-0000-4000-8000-000000000001"),
         UUID("c3000000-0000-4000-8000-000000000002"),
         UUID("c4000000-0000-4000-8000-000000000001"),
+        UUID("c5000000-0000-4000-8000-000000000001"),
+        UUID("c5000000-0000-4000-8000-000000000002"),
+        UUID("c5000000-0000-4000-8000-000000000003"),
     ]
 
 
@@ -163,11 +170,19 @@ def test_standard_implementations_keep_their_ids() -> None:
         UUID("c3000000-0000-4000-8000-000000000011"),
         UUID("c3000000-0000-4000-8000-000000000022"),
         UUID("c4000000-0000-4000-8000-000000000011"),
+        UUID("c5000000-0000-4000-8000-000000000011"),
+        UUID("c5000000-0000-4000-8000-000000000022"),
+        UUID("c5000000-0000-4000-8000-000000000033"),
     ]
 
 
-def test_standard_tools_run_as_python_processes() -> None:
+def test_standard_tools_run_as_python_processes_or_as_the_engines_own() -> None:
     for document in standard_tool_documents():
+        if document.implementations[0].runtime == WIKI_TOOL_RUNTIME:
+            assert len(document.implementations) == 1
+
+            continue
+
         assert document.implementations[0].runtime == PROCESS_TOOL_RUNTIME
 
         for implementation in document.implementations:
@@ -176,6 +191,21 @@ def test_standard_tools_run_as_python_processes() -> None:
 
             assert implementation.runtime == PROCESS_TOOL_RUNTIME
             assert implementation.command == ("python",)
+
+
+def test_the_wiki_tools_are_the_engines_own_operations() -> None:
+    operations = {
+        document.definition.name: (implementation.entrypoint, implementation.side_effects)
+        for document in standard_tool_documents()
+        for implementation in document.implementations
+        if implementation.runtime == WIKI_TOOL_RUNTIME
+    }
+
+    assert operations == {
+        "wiki_submit": ("submit", ("write",)),
+        "wiki_receipt": ("receipt", ("read",)),
+        "wiki_read": ("read", ("read",)),
+    }
 
 
 def test_the_composition_tools_also_run_their_children_in_process() -> None:
@@ -220,7 +250,7 @@ def test_standard_tool_sources_never_import_azathoth(
     for implementation in decode_tool_document(
         (STANDARD_TOOLS / name).read_text(encoding="utf-8")
     ).implementations:
-        if implementation.runtime == WORKFLOW_TOOL_RUNTIME:
+        if implementation.runtime in (WORKFLOW_TOOL_RUNTIME, WIKI_TOOL_RUNTIME):
             assert implementation.source is None
 
             continue

@@ -44,6 +44,21 @@ WORKFLOW_MAP_OPERATION = "map"
 WORKFLOW_OPERATIONS = (WORKFLOW_RUN_OPERATION, WORKFLOW_LOOP_OPERATION, WORKFLOW_MAP_OPERATION)
 """The operations a workflow implementation may name as its entrypoint."""
 
+WIKI_TOOL_RUNTIME = "wiki"
+"""The runtime name of tool implementations that reach the wiki from a step (ADR 0165)."""
+
+WIKI_SUBMIT_OPERATION = "submit"
+"""The operation that submits claims on evidence, and returns the receipt at once."""
+
+WIKI_RECEIPT_OPERATION = "receipt"
+"""The operation that says where a submission stands."""
+
+WIKI_READ_OPERATION = "read"
+"""The operation that reads what stands of a subject, its history, and its submissions."""
+
+WIKI_OPERATIONS = (WIKI_SUBMIT_OPERATION, WIKI_RECEIPT_OPERATION, WIKI_READ_OPERATION)
+"""The operations a wiki implementation may name as its entrypoint."""
+
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"
 """The variable that tells a process tool its own timeout, in seconds (ADR 0093)."""
 
@@ -266,6 +281,21 @@ class ToolImplementation(BaseModel):
                 raise ValueError(
                     f"Workflow tool implementation entrypoint {self.entrypoint!r} names no "
                     f"operation; operations: {', '.join(WORKFLOW_OPERATIONS)}."
+                )
+
+            return self
+
+        if self.runtime == WIKI_TOOL_RUNTIME:
+            if self.source is not None:
+                raise ValueError(
+                    "A wiki tool implementation runs the engine's operation its entrypoint "
+                    "names, so it declares no source."
+                )
+
+            if self.entrypoint not in WIKI_OPERATIONS:
+                raise ValueError(
+                    f"Wiki tool implementation entrypoint {self.entrypoint!r} names no "
+                    f"operation; operations: {', '.join(WIKI_OPERATIONS)}."
                 )
 
             return self

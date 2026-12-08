@@ -179,11 +179,15 @@ STANDARD_SIDE_EFFECTS = {
     "split_s3_object": ("read", "write"),
     "read_s3_object": ("read",),
     "segment_pdf": (),
+    "wiki_submit": ("write",),
+    "wiki_receipt": ("read",),
+    "wiki_read": ("read",),
 }
 """What each standard tool does beyond returning its output.
 
 A composition tool's children are runs of their own, each step of which
 declares and is guarded for itself; recording them is Azathoth's own work.
+A wiki tool writes to, or reads, the instance's wiki (ADR 0165).
 """
 
 

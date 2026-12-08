@@ -243,6 +243,15 @@ STANDARD = {
     ("segment_pdf", "process", "1.0.1"): (
         "b484847e096dde6e1e654d9fca4abb3a94b73472e743091e6193eac99d3e4d1b"
     ),
+    ("wiki_submit", "wiki", "1.0.0"): (
+        "facf6c877afbbafcdae17585e5c78deb4880e2f4d42cae5c975dc03a9de8cc8f"
+    ),
+    ("wiki_receipt", "wiki", "1.0.0"): (
+        "18a4f04dc0bca60a513abafc7265326add169c97f7b9b703d12cf4684b4d20f9"
+    ),
+    ("wiki_read", "wiki", "1.0.0"): (
+        "d61cc79013e0ff902d33a8493e5e9db3371db737d4f21accdfde4fd681ce39f8"
+    ),
 }
 """Every standard implementation, by its tool, runtime and version: its digest."""
 
