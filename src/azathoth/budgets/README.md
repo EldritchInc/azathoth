@@ -24,8 +24,9 @@ SpentCall
 ├── prompt_tokens, completion_tokens
 ├── cost_usd         None when unknown: unknown is never free
 ├── cost_basis       billed or estimated (ADR 0132)
-└── workflow_id, run_id, step_id, attempt, root_run_id
-                     a step's call names them all; any other call none
+├── workflow_id, run_id, step_id, attempt, root_run_id
+│                    a step's call names them all; any other call none
+└── ceiling_usd      what it was taken to be able to cost before it was asked
 ```
 
 A `ModelSpendRepository` (in memory, SQLite, or the SQL database
@@ -55,6 +56,30 @@ through a meter too.
 A step's call is written with the step current when it was asked, so the
 ledger knows each call's run and the root run of its tree (ADR 0104). A
 judge's call and an embedding are asked outside any step.
+
+# What a Call May Cost
+
+Before it asks, the meter works out a call's `CallCeiling`: its prompt's
+tokens at the input price, and the output allowance at the output price, at
+the price in effect now, which a runtime reads from its catalog
+(`catalog_pricing`). A reply's length cannot yet be capped, so the allowance
+stands in for it; a reply longer than the allowance costs more than its
+ceiling said.
+
+No provider's tokenizer is held here, so tokens are taken to be more than
+any tokenizer makes them:
+
+```text
+ASCII              a token every three characters, rounded up
+any other          a token every character
+a completion       its text, and the output allowance
+a decision         its request as JSON, and the output allowance
+an embedding       every text, and no output
+```
+
+A ceiling is unknown, and says why, when the model has no price, or when
+the prompt shows content, an image or a document, whose tokens cannot be
+counted before it is sent. Unknown is never free.
 
 # Caps on Spend
 

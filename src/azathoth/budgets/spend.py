@@ -48,7 +48,8 @@ MODEL_SPEND_TABLES: Final = (
                     run_id TEXT,
                     step_id TEXT,
                     attempt INTEGER,
-                    root_run_id TEXT
+                    root_run_id TEXT,
+                    ceiling_usd DOUBLE PRECISION
                 )
             """,
             """
@@ -81,7 +82,9 @@ class SpentCall(BaseModel):
     `asked` is the model as it was asked for, such as
     `openrouter/acme/small@low`; `provider` and `model` are what answered.
     `cost_usd` is None when the cost is unknown, and `cost_basis` says how a
-    known cost is known (ADR 0132). A step's call names the step, its
+    known cost is known (ADR 0132). `ceiling_usd` is what the call was taken
+    to be able to cost before it was asked, None when that was unknown; a
+    reply longer than the output allowance costs more than it. A step's call names the step, its
     attempt, its run and workflow, and the root run of its tree; a call made
     outside any step, such as a judge's or an embedding, names none of them.
     """
@@ -107,6 +110,7 @@ class SpentCall(BaseModel):
     step_id: UUID | None = None
     attempt: int | None = Field(default=None, ge=1)
     root_run_id: UUID | None = None
+    ceiling_usd: float | None = Field(default=None, ge=0.0)
 
     @field_validator("asked_at", "answered_at")
     @classmethod
@@ -222,7 +226,8 @@ class InMemoryModelSpendRepository:
 
 _COLUMNS: Final = (
     "id, kind, asked, provider, model, asked_at, answered_at, prompt_tokens, "
-    "completion_tokens, cost_usd, cost_basis, workflow_id, run_id, step_id, attempt, root_run_id"
+    "completion_tokens, cost_usd, cost_basis, workflow_id, run_id, step_id, attempt, root_run_id, "
+    "ceiling_usd"
 )
 
 
@@ -254,7 +259,7 @@ class SqlModelSpendRepository:
 
             session.execute(
                 f"INSERT INTO model_spend ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(call.id),
                     call.kind,
@@ -272,6 +277,7 @@ class SqlModelSpendRepository:
                     _text(call.step_id),
                     call.attempt,
                     _text(call.root_run_id),
+                    call.ceiling_usd,
                 ),
             )
 
@@ -354,15 +360,27 @@ def _count(
     return value
 
 
+def _amount(
+    value: object,
+    what: str,
+) -> float | None:
+    """Return the amount of US dollars a column holds, or None."""
+
+    if value is None:
+        return None
+
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"A spent call's {what} was not a number.")
+
+    return float(value)
+
+
 def _call(
     row: Row,
 ) -> SpentCall:
     """Return the call one row holds."""
 
-    cost = row[9]
-
-    if cost is not None and (isinstance(cost, bool) or not isinstance(cost, int | float)):
-        raise ValueError("A spent call's cost was not a number.")
+    cost = _amount(row[9], "cost")
 
     return SpentCall.model_validate(
         {
@@ -379,7 +397,7 @@ def _call(
             ),
             "prompt_tokens": _count(row[7], "prompt tokens"),
             "completion_tokens": _count(row[8], "completion tokens"),
-            "cost_usd": None if cost is None else float(cost),
+            "cost_usd": cost,
             "cost_basis": (
                 None
                 if row[10] is None
@@ -390,6 +408,7 @@ def _call(
             "step_id": _identifier(row[13], "step"),
             "attempt": _count(row[14], "attempt"),
             "root_run_id": _identifier(row[15], "root run"),
+            "ceiling_usd": _amount(row[16], "ceiling"),
         }
     )
 

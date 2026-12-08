@@ -108,6 +108,7 @@ def compose_runtime(
             repositories(configuration).tool_policies
         ),
         model_spend=repositories(configuration).model_spend,
+        budgets=repositories(configuration).budgets,
     )
 
 

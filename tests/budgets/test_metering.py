@@ -8,11 +8,15 @@ from uuid import UUID
 import pytest
 
 from azathoth.budgets import (
+    InMemoryBudgetRepository,
     InMemoryModelSpendRepository,
     MeteredDecisionModel,
     MeteredEmbeddingModel,
     MeteredLanguageModel,
     SpendMeter,
+    catalog_pricing,
+    completion_ceiling,
+    cost_at_most,
     metered_language_model,
     metered_registry,
 )
@@ -26,8 +30,11 @@ from azathoth.providers import (
     EmbeddingRequest,
     LanguageModelRegistry,
     ModelCatalog,
+    ModelEffort,
     ModelExecutionError,
+    ModelMetadata,
     ModelPortfolio,
+    ModelPricing,
     ModelResponse,
     PredicateQuestion,
     Prompt,
@@ -349,3 +356,95 @@ def test_a_runtime_that_keeps_no_spend_asks_its_models_as_given() -> None:
     plain = runtime(None).language_models
 
     assert isinstance(plain.get("provider-a/alpha"), DeterministicLanguageModel)
+
+
+# What a call may cost
+
+
+PRICE = ModelPricing(input_usd_per_million_tokens=3.0, output_usd_per_million_tokens=15.0)
+
+PRICED = ModelMetadata(
+    provider="provider-a",
+    model="alpha",
+    display_name="Alpha",
+    pricing=PRICE,
+    efforts=frozenset({ModelEffort.LOW}),
+)
+
+
+def test_a_call_is_written_with_what_it_may_cost_at_its_price(
+    ledger: InMemoryModelSpendRepository,
+) -> None:
+    meter = SpendMeter(ledger, pricing=lambda asked: PRICE)
+
+    asyncio.run(meter.completion("openrouter/acme/small", Priced(), Prompt(text="x" * 300)))
+
+    (call,) = ledger.calls()
+
+    assert call.ceiling_usd == pytest.approx(cost_at_most(100, 4_096, PRICE))
+    assert meter.completion_ceiling("openrouter/acme/small", Prompt(text="x" * 300)) == (
+        completion_ceiling(Prompt(text="x" * 300), PRICE, 4_096)
+    )
+
+
+def test_a_call_to_a_model_with_no_price_is_written_with_no_ceiling(
+    meter: SpendMeter,
+    ledger: InMemoryModelSpendRepository,
+) -> None:
+    asyncio.run(meter.completion("openrouter/acme/small", Priced(), Prompt(text="Hi.")))
+
+    (call,) = ledger.calls()
+
+    assert call.ceiling_usd is None
+    assert call.cost_usd == 0.0042
+
+
+def test_the_output_allowance_the_operator_sets_is_the_one_a_ceiling_takes(
+    ledger: InMemoryModelSpendRepository,
+) -> None:
+    caps = InMemoryBudgetRepository()
+    meter = SpendMeter(ledger, pricing=lambda asked: PRICE, budgets=caps)
+
+    assert meter.output_allowance() == 4_096
+
+    caps.set_output_allowance(1_000)
+
+    assert meter.output_allowance() == 1_000
+    assert meter.completion_ceiling("x", Prompt(text="Hi.")).output_tokens == 1_000
+    assert meter.embedding_ceiling("x", EmbeddingRequest(texts=("Hi.",))).output_tokens == 0
+
+
+def test_a_catalog_prices_each_model_and_its_variants_at_an_effort() -> None:
+    pricing = catalog_pricing(ModelCatalog(models=(PRICED,)))
+
+    assert pricing("provider-a/alpha") == PRICE
+    assert pricing("provider-a/alpha@low") == PRICE
+    assert pricing("provider-a/alpha@high") is None
+    assert pricing("provider-a/unknown") is None
+
+
+def test_a_runtime_meters_calls_at_its_catalogs_prices_and_its_allowance(
+    ledger: InMemoryModelSpendRepository,
+) -> None:
+    caps = InMemoryBudgetRepository()
+    caps.set_output_allowance(2_000)
+    metered = AzathothRuntime(
+        workflows=WorkflowCatalog(),
+        models=ModelCatalog(models=(PRICED,)),
+        portfolio=ModelPortfolio(),
+        language_models=registry(),
+        model_spend=ledger,
+        budgets=caps,
+    ).language_models
+
+    for asked in ("provider-a/alpha@low", "provider-a/beta"):
+        model = metered.get(asked)
+
+        assert model is not None
+
+        asyncio.run(model.complete(Prompt(text="x" * 30)))
+
+    priced, unpriced = ledger.calls()
+
+    assert priced.ceiling_usd == pytest.approx(cost_at_most(10, 2_000, PRICE))
+    assert unpriced.ceiling_usd is None

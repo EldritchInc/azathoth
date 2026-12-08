@@ -3,7 +3,13 @@
 from collections.abc import Mapping
 from uuid import UUID
 
-from azathoth.budgets import ModelSpendRepository, SpendMeter, metered_registry
+from azathoth.budgets import (
+    BudgetRepository,
+    ModelSpendRepository,
+    SpendMeter,
+    catalog_pricing,
+    metered_registry,
+)
 from azathoth.evaluation import (
     JudgeRotation,
     OutcomeEvaluator,
@@ -61,6 +67,7 @@ class AzathothRuntime:
         tool_data_labels: Mapping[UUID, tuple[Sensitivity, ...]] | None = None,
         refused_tool_side_effects: frozenset[SideEffect] = frozenset(),
         model_spend: ModelSpendRepository | None = None,
+        budgets: BudgetRepository | None = None,
     ) -> None:
         """Compose a runtime.
 
@@ -70,7 +77,9 @@ class AzathothRuntime:
 
         Given `model_spend`, every model the runtime's steps and judges ask
         is asked through a `SpendMeter`, which writes each call there as it
-        is answered (ADR 0164).
+        is answered, with what it was taken to be able to cost at the
+        catalog's price now and the output allowance `budgets` keeps (ADR
+        0164).
         """
 
         self._workflows = workflows
@@ -89,7 +98,10 @@ class AzathothRuntime:
         self._language_models = (
             language_models
             if model_spend is None
-            else metered_registry(language_models, SpendMeter(model_spend))
+            else metered_registry(
+                language_models,
+                SpendMeter(model_spend, pricing=catalog_pricing(models), budgets=budgets),
+            )
         )
 
         self._tools = tools if tools is not None else ToolCatalog()

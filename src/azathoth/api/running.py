@@ -1172,6 +1172,7 @@ def configured_runtime(
         tool_data_labels=declared_tool_data_labels(repositories.tool_policies),
         refused_tool_side_effects=refused_tool_side_effects(repositories.tool_policies),
         model_spend=repositories.model_spend,
+        budgets=repositories.budgets,
     )
 
 

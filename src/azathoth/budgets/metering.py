@@ -11,6 +11,12 @@ A step's call is written with the step current when it was asked (ADR
 0104), so the ledger knows each call's run and the root run of its tree,
 whether the run is a child in its parent's process or in its own.
 
+Before it asks, the meter works out what the call may cost, its ceiling,
+from the price `pricing` gives for the model asked, at the price in effect
+now, and the output allowance `budgets` keeps (see `ceilings`). Each call is
+written with its ceiling, so what calls cost can be told beside what they
+were taken to be able to cost.
+
 Wrapping is idempotent: a model already metered is kept as it is, so a
 registry handed from one runtime to another is metered once.
 """
@@ -19,6 +25,13 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from azathoth.budgets.caps import DEFAULT_OUTPUT_ALLOWANCE_TOKENS, BudgetRepository
+from azathoth.budgets.ceilings import (
+    CallCeiling,
+    completion_ceiling,
+    decision_ceiling,
+    embedding_ceiling,
+)
 from azathoth.budgets.spend import ModelSpendRepository, SpendKind, SpentCall
 from azathoth.context import active_step_lineage
 from azathoth.costs import CostBasis
@@ -32,17 +45,47 @@ from azathoth.providers import (
     EmbeddingResponse,
     LanguageModel,
     LanguageModelRegistry,
+    ModelCatalog,
     ModelEffort,
+    ModelPricing,
     ModelResponse,
     Prompt,
     with_effort,
 )
+
+Pricing = Callable[[str], ModelPricing | None]
+"""Returns the price in effect now of a model as it is asked for, or None when it has none."""
 
 
 def _now() -> datetime:
     """Return the time now, in UTC."""
 
     return datetime.now(UTC)
+
+
+def _unpriced(
+    asked: str,
+) -> ModelPricing | None:
+    """Return no price for any model."""
+
+    del asked
+
+    return None
+
+
+def catalog_pricing(
+    catalog: ModelCatalog,
+) -> Pricing:
+    """Return the price a catalog gives each model, a variant at an effort its model's."""
+
+    def pricing(
+        asked: str,
+    ) -> ModelPricing | None:
+        model = catalog.get(asked)
+
+        return None if model is None else model.pricing
+
+    return pricing
 
 
 class SpendMeter:
@@ -52,9 +95,18 @@ class SpendMeter:
         self,
         spend: ModelSpendRepository,
         *,
+        pricing: Pricing = _unpriced,
+        budgets: BudgetRepository | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
+        """Write to `spend`, pricing each call by `pricing` and the allowance `budgets` keeps.
+
+        Without `budgets`, the output allowance is the default.
+        """
+
         self._spend = spend
+        self._pricing = pricing
+        self._budgets = budgets
         self._clock = clock
 
     @property
@@ -65,6 +117,43 @@ class SpendMeter:
 
         return self._spend
 
+    def output_allowance(
+        self,
+    ) -> int:
+        """Return the output tokens a call is taken to be able to cost, as they stand now."""
+
+        if self._budgets is None:
+            return DEFAULT_OUTPUT_ALLOWANCE_TOKENS
+
+        return self._budgets.output_allowance().tokens
+
+    def completion_ceiling(
+        self,
+        asked: str,
+        prompt: Prompt,
+    ) -> CallCeiling:
+        """Return what completing a prompt on a model may cost, at its price now."""
+
+        return completion_ceiling(prompt, self._pricing(asked), self.output_allowance())
+
+    def decision_ceiling(
+        self,
+        asked: str,
+        request: DecisionRequest,
+    ) -> CallCeiling:
+        """Return what a decision model answering a request may cost, at its price now."""
+
+        return decision_ceiling(request, self._pricing(asked), self.output_allowance())
+
+    def embedding_ceiling(
+        self,
+        asked: str,
+        request: EmbeddingRequest,
+    ) -> CallCeiling:
+        """Return what embedding a request's texts may cost, at the model's price now."""
+
+        return embedding_ceiling(request, self._pricing(asked))
+
     async def completion(
         self,
         asked: str,
@@ -73,6 +162,7 @@ class SpendMeter:
     ) -> ModelResponse:
         """Ask a language model to complete a prompt, and write the call."""
 
+        ceiling = self.completion_ceiling(asked, prompt)
         asked_at = self._clock()
         response = await model.complete(prompt)
 
@@ -86,6 +176,7 @@ class SpendMeter:
             completion_tokens=response.completion_tokens,
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
+            ceiling=ceiling,
         )
 
         return response
@@ -98,6 +189,7 @@ class SpendMeter:
     ) -> DecisionResponse:
         """Ask a decision model to answer its questions, and write the call."""
 
+        ceiling = self.decision_ceiling(asked, request)
         asked_at = self._clock()
         response = await model.decide(request)
 
@@ -111,6 +203,7 @@ class SpendMeter:
             completion_tokens=response.completion_tokens,
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
+            ceiling=ceiling,
         )
 
         return response
@@ -123,6 +216,7 @@ class SpendMeter:
     ) -> EmbeddingResponse:
         """Ask an embedding model to embed texts, and write the call."""
 
+        ceiling = self.embedding_ceiling(asked, request)
         asked_at = self._clock()
         response = await model.embed(request)
 
@@ -136,6 +230,7 @@ class SpendMeter:
             completion_tokens=None,
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
+            ceiling=ceiling,
         )
 
         return response
@@ -152,8 +247,9 @@ class SpendMeter:
         completion_tokens: int | None,
         cost_usd: float | None,
         cost_basis: CostBasis | None,
+        ceiling: CallCeiling,
     ) -> None:
-        """Write one answered call, naming the step current when it was asked."""
+        """Write one answered call, naming the step current when it was asked, and its ceiling."""
 
         step = active_step_lineage()
 
@@ -175,6 +271,7 @@ class SpendMeter:
                 step_id=None if step is None else step.step.step_id,
                 attempt=None if step is None else step.step.attempt,
                 root_run_id=None if step is None else step.root.run_id,
+                ceiling_usd=ceiling.cost_usd,
             )
         )
 
@@ -382,7 +479,9 @@ __all__ = [
     "MeteredEffortLanguageModel",
     "MeteredEmbeddingModel",
     "MeteredLanguageModel",
+    "Pricing",
     "SpendMeter",
+    "catalog_pricing",
     "metered_decision_model",
     "metered_embedding_model",
     "metered_language_model",

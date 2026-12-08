@@ -32,7 +32,7 @@ from azathoth.api.models import (
     ProductionStepUsage,
 )
 from azathoth.api.usage import model_usage_of
-from azathoth.budgets import SpendMeter, metered_embedding_model
+from azathoth.budgets import SpendMeter, catalog_pricing, metered_embedding_model
 from azathoth.persistence.repositories import Repositories
 from azathoth.providers import (
     EmbeddingRequest,
@@ -368,7 +368,13 @@ class Models:
             None
             if served is None
             else metered_embedding_model(
-                served, asked=identifier, meter=SpendMeter(repositories.model_spend)
+                served,
+                asked=identifier,
+                meter=SpendMeter(
+                    repositories.model_spend,
+                    pricing=catalog_pricing(catalog),
+                    budgets=repositories.budgets,
+                ),
             )
         )
 

@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from azathoth import api
+from azathoth.budgets import tokens_at_most
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import DeterministicLanguageModel, LanguageModelRegistry
 from tests.api.test_check import (
@@ -63,6 +64,7 @@ def test_a_runs_call_is_written_with_its_step_and_its_root(
         run.run_id,
     )
     assert (call.cost_usd, call.cost_basis) == (0.0, "billed")
+    assert call.ceiling_usd is None
 
 
 def test_every_run_writes_its_own_calls(
@@ -92,6 +94,9 @@ def test_an_embedding_is_written_outside_any_step(
         sum(len(claim.split()) for claim in CLAIMS),
     )
     assert (call.run_id, call.root_run_id) == (None, None)
+    assert call.ceiling_usd == pytest.approx(
+        sum(tokens_at_most(claim) for claim in CLAIMS) * 0.02 / 1_000_000
+    )
 
 
 def test_an_embedding_that_fails_is_written_nowhere(

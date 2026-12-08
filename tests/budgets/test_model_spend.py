@@ -59,6 +59,7 @@ def spent(
             "step_id": STEP,
             "attempt": 1,
             "root_run_id": ROOT,
+            "ceiling_usd": 0.0651,
             **fields,
         }
     )
@@ -118,6 +119,17 @@ def test_a_call_outside_a_step_an_unpriced_call_and_an_embedding_are_kept(
         ledger.record(call)
 
     assert ledger.calls() == (judged, unpriced, embedded)
+
+
+def test_a_call_whose_ceiling_was_unknown_is_kept_without_one(
+    ledger: ModelSpendRepository,
+) -> None:
+    call = spent(1, ceiling_usd=None)
+
+    ledger.record(call)
+
+    assert ledger.calls() == (call,)
+    assert spent(2).ceiling_usd == 0.0651
 
 
 def test_a_call_is_written_once(
