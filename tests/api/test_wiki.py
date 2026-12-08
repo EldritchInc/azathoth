@@ -180,3 +180,17 @@ def test_a_grant_names_one_principal_and_one_compartment(
 ) -> None:
     with pytest.raises(api.InvalidArgumentError):
         instance.wiki.grant(principal, compartment)
+
+
+def test_a_submission_made_again_says_how_often(
+    instance: api.Azathoth,
+) -> None:
+    first = instance.wiki.submit(submission())
+    again = instance.wiki.submit(submission())
+    page = instance.wiki.read(SUBJECT)
+
+    assert again.receipt.submission_id == first.receipt.submission_id
+    assert (first.times_submitted, again.times_submitted) == (1, 2)
+    assert instance.wiki.receipt(first.receipt.submission_id).times_submitted == 2
+    assert page.submissions[0].times_submitted == 2
+    assert page.submissions[0].evidence[0].seen.times == 2

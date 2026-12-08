@@ -329,3 +329,30 @@ def test_a_weight_of_evidence_no_longer_the_claims_is_refused(
 
     with pytest.raises(WikiJudgingError, match="not kept"):
         judging.record_weight(uuid4(), 0.5, weigher=WEIGHER, evidence="0" * 64)
+
+
+def test_a_weight_answers_however_often_its_evidence_is_seen_again(
+    stores: tuple[WikiRepository, RunMemory],
+) -> None:
+    wiki, memory = stores
+    access = WikiAccess(wiki, memory)
+    judging = WikiJudging(wiki)
+    first = access.submit(
+        Submission(claims=(claim(),), evidence=(evidence(),)), step=None, now=GIVEN
+    ).submission_id
+    judging.record_verdict(first, accepting(), judge=JUDGE, now=GIVEN)
+    claim_id = wiki.history(SUBJECT)[0].record.id
+    digest = evidence_digest(judging.claim_evidence(claim_id))
+    kept = judging.record_weight(claim_id, 0.7, weigher=WEIGHER, evidence=digest, now=LATER)
+
+    access.submit(
+        Submission(claims=(claim(scope="winter"),), evidence=(evidence(given_at=LATER),)),
+        step=None,
+        now=LATER,
+    )
+
+    (seen,) = judging.claim_evidence(claim_id)
+
+    assert seen.seen.times == 2
+    assert evidence_digest(judging.claim_evidence(claim_id)) == digest
+    assert judging.weight(claim_id, weigher=WEIGHER) == kept

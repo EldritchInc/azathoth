@@ -2949,6 +2949,11 @@ class WikiReceipt(ApiModel):
         description="The most sensitive label of the submission's evidence, or None when internal.",
     )
 
+    times_submitted: int = Field(
+        ge=1,
+        description="How often the submission was made; the same one made again is kept once.",
+    )
+
 
 RunEvent = Annotated[
     RunStarted | StepStarted | StepFinished | ContextChanged | RunFinished | InvocationFinished,

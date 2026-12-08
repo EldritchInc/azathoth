@@ -47,9 +47,15 @@ class WikiJudgingError(ValueError):
 def evidence_digest(
     evidence: tuple[RecordedEvidence, ...],
 ) -> str:
-    """Return the digest a claim's evidence is weighed under."""
+    """Return the digest a claim's evidence is weighed under: its items, by identity.
 
-    return json_digest([item.model_dump(mode="json", exclude_none=True) for item in evidence])
+    How often each item was seen is not part of it, so evidence seen again
+    leaves a weight answering for its claim (ADR 0166).
+    """
+
+    identities: list[JsonValue] = [identity for identity in sorted(item.id for item in evidence)]
+
+    return json_digest(identities)
 
 
 class WikiJudging:
@@ -110,7 +116,12 @@ class WikiJudging:
             self._wiki.record_decision(kept)
         else:
             claims, ends = self._accepted(record.submission.kind, verdict, record.id, moment)
-            self._wiki.record_decision(kept, claims, ends, record.submission.subjects)
+            introduced = tuple(
+                subject
+                for subject in record.submission.subjects
+                if self._wiki.subject(subject.id) is None
+            )
+            self._wiki.record_decision(kept, claims, ends, introduced)
 
         receipt = self._wiki.receipt(submission_id)
 

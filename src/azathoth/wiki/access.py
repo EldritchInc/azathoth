@@ -173,8 +173,8 @@ class WikiAccess:
 
         Raises:
             WikiSubmissionError: A claim names a subject neither kept nor
-                introduced, a subject it introduces is already kept, or its
-                evidence names a caller it cannot.
+                introduced, a subject it introduces is already kept as
+                another, or its evidence names a caller it cannot.
             WikiConflictError: Another submission was written under the
                 step attempt's key at this position.
         """
@@ -183,8 +183,12 @@ class WikiAccess:
         introduced = {subject.id for subject in submission.subjects}
 
         for subject in submission.subjects:
-            if self._wiki.subject(subject.id) is not None:
-                raise WikiSubmissionError(f"Subject {subject.id} is already kept.")
+            known = self._wiki.subject(subject.id)
+
+            if known is not None and known != subject:
+                raise WikiSubmissionError(
+                    f"Subject {subject.id} is already kept as {known.name!r}."
+                )
 
         for claim in submission.claims:
             if claim.subject_id not in introduced and self._wiki.subject(claim.subject_id) is None:

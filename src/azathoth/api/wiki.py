@@ -151,7 +151,11 @@ class Wiki:
         if record is None or receipt is None:
             raise NotFoundError(f"The wiki keeps no submission {submission_id}.")
 
-        return WikiReceipt(receipt=receipt, sensitivity=_label(record.evidence))
+        return WikiReceipt(
+            receipt=receipt,
+            sensitivity=_label(record.evidence),
+            times_submitted=record.times_submitted,
+        )
 
     def submit(
         self,
@@ -163,7 +167,9 @@ class Wiki:
 
         The submission is made outside any run, as the instance's caller,
         and its evidence labelled `sensitivity`. It may be given as its JSON
-        text. It waits for the instance's judge.
+        text. It waits for the instance's judge. The same submission made
+        again is kept once, and its receipt says how often it was made
+        (ADR 0166).
 
         It is the `submit_wiki` action (ADR 0165).
 
@@ -183,16 +189,23 @@ class Wiki:
                     f"The text is not a submission: {_first_error(exc)}"
                 ) from exc
 
+        repositories = self._repositories()
+
         try:
-            receipt = _access(self._repositories()).submit(
+            receipt = _access(repositories).submit(
                 submission, step=None, caller=self._caller(), sensitivity=sensitivity
             )
         except WikiSubmissionError as exc:
             raise InvalidArgumentError(str(exc)) from exc
 
+        record = repositories.wiki.submission(receipt.submission_id)
+
+        assert record is not None, "A submission the wiki answered for is kept."
+
         return WikiReceipt(
             receipt=receipt,
             sensitivity=None if sensitivity is None else stored_sensitivity(sensitivity),
+            times_submitted=record.times_submitted,
         )
 
     def grants(

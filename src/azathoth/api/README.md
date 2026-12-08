@@ -593,7 +593,11 @@ run, through the standard wiki tools.
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
-remote asks `read_restricted` too when it is `restricted`. A subject the
+remote asks `read_restricted` too when it is `restricted`. The same
+submission made again is kept once (ADR 0166): each submission's
+`times_submitted` and `resubmitted` say how often and when it was last
+made, each item of evidence's `seen` how often it was given, and a
+`WikiReceipt`'s `times_submitted` how often its submission was made. A subject the
 wiki keeps nothing of, or a submission it does not keep, is a
 `NotFoundError`, as is revoking a grant not held. A submission is made as
 the instance's caller, its author, so evidence that says its source is the

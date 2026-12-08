@@ -289,10 +289,21 @@ def test_a_claim_names_a_kept_subject_or_one_its_submission_introduces(
 
     assert receipt.state == ReceiptState.WAITING
 
-    with pytest.raises(WikiSubmissionError, match="already kept"):
+    with pytest.raises(WikiSubmissionError, match="already kept as"):
         access.submit(
-            Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),)), step=None
+            Submission(
+                subjects=(ROUTE.model_copy(update={"name": "Another way home"}),),
+                claims=(claim(),),
+                evidence=(evidence(),),
+            ),
+            step=None,
         )
+
+    named_again = access.submit(
+        Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),)), step=None
+    )
+
+    assert named_again.state == ReceiptState.WAITING
 
 
 def test_a_submission_introduces_each_subject_once() -> None:

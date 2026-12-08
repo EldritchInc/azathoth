@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import TypeVar
+from typing import Final, TypeVar
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -74,13 +74,24 @@ def _lifetime(
 
 def _claim(
     record: ClaimRecord,
+    page: api.WikiPage,
 ) -> str:
-    """Return a claim's kind, when it was accepted and how long it lives."""
+    """Return a claim's kind, when it was accepted, how long it lives, and how often made."""
 
-    return (
+    said = (
         f"{record.kind.value}, accepted {record.accepted_at.isoformat()}, "
         f"{_lifetime(record.claim.lifetime)}"
     )
+    made = next(
+        (
+            submission.times_submitted
+            for submission in page.submissions
+            if submission.id == record.submission_id
+        ),
+        1,
+    )
+
+    return said if made == 1 else f"{said}, made {made} times"
 
 
 def _states(
@@ -116,13 +127,13 @@ def render_page(
     else:
         lines.append(f"Stands: {_value(standing.claim.value)}")
         covering = "" if standing.covers is None else f", in place of {standing.covers}"
-        lines.append(f"  Claim {standing.id}: {_claim(standing)}{covering}")
+        lines.append(f"  Claim {standing.id}: {_claim(standing, page)}{covering}")
 
         base = page.standing.base
 
         if page.standing.overlay is not None and base is not None:
             lines.append(f"Underneath: {_value(base.claim.value)}")
-            lines.append(f"  Claim {base.id}: {_claim(base)}")
+            lines.append(f"  Claim {base.id}: {_claim(base, page)}")
 
     lines.append(f"Submissions: {_states(page.receipts)}")
 
@@ -163,7 +174,7 @@ def render_history(
     for entry in page.history:
         scope = f"[{entry.record.claim.scope}] " if entry.record.claim.scope else ""
         lines.append(f"  {entry.record.id} {scope}{_value(entry.record.claim.value)}")
-        lines.append(f"    {_claim(entry.record)}{_ended(entry)}")
+        lines.append(f"    {_claim(entry.record, page)}{_ended(entry)}")
 
     return "\n".join(lines)
 
@@ -196,6 +207,17 @@ def render_submissions(
         if record.submission.kind is not None:
             line += f", as {record.submission.kind.value}"
 
+        if record.times_submitted > 1:
+            line += (
+                f", made {record.times_submitted} times, "
+                f"last {record.last_submitted_at.isoformat()}"
+            )
+
+        seen = max(item.seen.times for item in record.evidence)
+
+        if seen > record.times_submitted:
+            line += f", its evidence seen up to {seen} times"
+
         lines.append(line)
 
     return "\n".join(lines)
@@ -212,6 +234,9 @@ def render_receipt(
         f"State: {receipt.state.value}",
         f"Submitted: {receipt.submitted_at.isoformat()}",
     ]
+
+    if shown.times_submitted > 1:
+        lines.append(f"Made: {shown.times_submitted} times")
 
     verdict = receipt.verdict
 
@@ -379,9 +404,35 @@ def wiki_submit(
     if shown is None:
         return 1
 
-    print(f"Submitted {shown.receipt.submission_id}; it waits for the instance's judge.")
+    print(_submitted(shown))
 
     return 0
+
+
+_DECIDED: Final = {
+    ReceiptState.ACCEPTED: "was accepted",
+    ReceiptState.REJECTED: "was rejected",
+    ReceiptState.INSUFFICIENT: "was found insufficient",
+}
+"""How a submission made again says what its judge already decided."""
+
+
+def _submitted(
+    shown: api.WikiReceipt,
+) -> str:
+    """Return what `azathoth wiki submit` says it did."""
+
+    receipt = shown.receipt
+
+    if shown.times_submitted == 1:
+        return f"Submitted {receipt.submission_id}; it waits for the instance's judge."
+
+    then = _DECIDED.get(receipt.state, "waits for the instance's judge")
+
+    return (
+        f"Submitted {receipt.submission_id} again; it has been made "
+        f"{shown.times_submitted} times, and {then}."
+    )
 
 
 def wiki_grants(
