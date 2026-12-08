@@ -30,8 +30,11 @@ from azathoth.budgets.enforcement import (
     budget_name,
     crossing_refusal,
     holds,
+    lowering_refusal,
     period,
     raising_command,
+    spent_budgets,
+    standing,
     unknown_refusal,
 )
 from azathoth.budgets.metering import (
@@ -60,6 +63,7 @@ from azathoth.budgets.spend import (
     SpentCall,
     SQLiteModelSpendRepository,
     SqlModelSpendRepository,
+    counted_usd,
 )
 
 __all__ = [
@@ -71,8 +75,12 @@ __all__ = [
     "budget_name",
     "crossing_refusal",
     "holds",
+    "lowering_refusal",
+    "counted_usd",
     "period",
     "raising_command",
+    "spent_budgets",
+    "standing",
     "unknown_refusal",
     "usd",
     "ASCII_CHARACTERS_PER_TOKEN",

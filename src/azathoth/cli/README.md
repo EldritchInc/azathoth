@@ -76,6 +76,7 @@ azathoth
 │   │   ├── --media-type <TYPE>     (only with --input-file)
 │   │   ├── --sensitivity <LABEL>   (only with an input)
 │   │   ├── --replay slots|latest|off
+│   │   ├── --budget-usd <USD>
 │   │   └── --output jsonl|text|result
 │   ├── optimize <WORKFLOW_ID>
 │   │   ├── --benchmark <BENCHMARK_ID>
@@ -3980,6 +3981,25 @@ again after `budget clear --output-allowance`.
 
 Given `--remote`, `budget show` is the remote's `read_spend` action, and
 `budget set` and `budget clear` its `set_budget` action.
+
+Once a budget is set, a model call held to it is asked only when what it
+may cost fits beside what was spent and what is reserved; otherwise its step
+fails before the model is asked, and is not retried:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of $5.00: $4.98 spent and $0.005 reserved today (UTC). Raise it with `azathoth budget set --per-day <USD>`, or wait until tomorrow.
+```
+
+`workflow run --budget-usd <USD>` holds one run, and every child it starts,
+to a budget below the budget per run, never above it:
+
+```bash
+azathoth workflow run <WORKFLOW_ID> --input '"claim 412"' --budget-usd 0.25
+```
+
+```text
+A run's budget may lower the budget per run of $0.10, but not raise it to $0.25.
+```
 
 # Trace Model Usage
 

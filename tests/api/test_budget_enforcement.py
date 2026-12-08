@@ -179,3 +179,54 @@ def test_a_step_a_budget_refused_is_not_retried() -> None:
     assert [attempt.failure.exception_type for attempt in step.attempts if attempt.failure] == [
         "BudgetExceededError"
     ]
+
+
+# A run given a budget
+
+
+def test_a_run_given_a_lower_budget_is_held_to_it(
+    served: api.Azathoth,
+    location: str,
+) -> None:
+    served.budgets.set("run", 1.0)
+
+    within = served.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"), budget_usd=0.5)
+    refused = served.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 413"), budget_usd=0.01)
+
+    assert within.result == "Answered."
+    assert refused.result is None
+    assert refused.error is not None
+    assert "past the budget this run was given of $0.01" in refused.error.message
+    assert "Start the run again with a larger `--budget-usd`." in refused.error.message
+    assert [call.run_id for call in open_repositories(location).model_spend.calls()] == [
+        within.run_id
+    ]
+
+
+def test_a_run_may_not_be_given_more_than_the_budget_per_run(
+    served: api.Azathoth,
+    location: str,
+) -> None:
+    served.budgets.set("run", 0.1)
+
+    with pytest.raises(api.InvalidArgumentError, match="may lower the budget per run of \\$0.10"):
+        served.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"), budget_usd=0.2)
+
+    with pytest.raises(api.InvalidArgumentError, match="0 or more"):
+        served.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"), budget_usd=-1)
+
+    assert open_repositories(location).runs.runs_for_workflow(WORKFLOW_ID) == ()
+
+
+def test_readiness_says_which_budgets_are_spent(
+    served: api.Azathoth,
+) -> None:
+    served.budgets.set("day", 0.0)
+    served.budgets.set("month", 100.0)
+
+    readiness = served.runs.readiness(document(context_step()))
+
+    (spent,) = readiness.spent_budgets
+
+    assert spent.startswith("The budget per day of $0.00 is spent: $0.00 spent")
+    assert readiness.ready

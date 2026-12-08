@@ -144,3 +144,18 @@ A step a budget refused is not retried, since it would be refused again. A
 judge a budget refused ends judging, and no other judge is asked. A
 production caller is told the refusal, and the service API's embed raises
 `api.BudgetExceededError`.
+
+# A Run's Own Budget
+
+A run may be started with a budget below the operator's budget per run,
+`workflow run --budget-usd` or `runs.run(budget_usd=...)`; one above it is
+refused before the run starts (`lowering_refusal`). It is recorded in the
+root run's initial context as a `workflow.run.budget` event, and travels
+down the tree in each child's lineage, as the run's label does, so a child
+in its own process is held to it too. While it is the lower, the tree is
+held to it in place of the operator's, and a call past it is told to start
+the run again with a larger budget.
+
+`spent_budgets` says each budget per day, week or month already spent;
+readiness reports them, since a step that asks a priced model is refused
+under one until its period ends.

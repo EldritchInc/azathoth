@@ -268,12 +268,15 @@ records no execution.
 ## Runs
 
 `instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
-on_event=None, cancel=None)`
+budget_usd=None, on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
 when the run has finished. `replay`, a `ReplayMode`, says how it replays its
 models' recorded answers: as each step says, `slots`; the latest answer for
 every step that asks a model, `latest`; or never, `off` (ADR 0153).
+`budget_usd` holds the run and every child it starts to a budget below the
+operator's budget per run, or with none set, to that alone; one above it is
+an `InvalidArgumentError` (ADR 0164).
 
 ```python
 from uuid import UUID
@@ -349,6 +352,9 @@ only on models declared to neither retain nor train on data, and one with
 none says so, as the run's refusal would (ADR 0123). A tool step whose tool
 may do something this instance refuses, or may not be given data so
 labelled, says so too, in the words the run would fail with (ADR 0163).
+Its `spent_budgets` say each budget per day, week or month already spent,
+under which a step that asks a priced model is refused until its period
+ends (ADR 0164).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
 idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's

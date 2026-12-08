@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from azathoth import api
+from azathoth.budgets import lowering_refusal
 from azathoth.cli.benchmark_checks import (
     benchmark_has_cases,
     comparisons_supported,
@@ -20,6 +21,7 @@ from azathoth.cli.benchmark_execution import case_runner
 from azathoth.cli.bootstrap import load_runtime
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.execution import (
+    CONFIGURED_RUN_PRODUCER,
     WorkflowRunInput,
     configured_run_context,
     execute_configured_workflow,
@@ -72,6 +74,7 @@ from azathoth.cli.workflow_configuration import (
     list_workflows,
     show_workflow,
 )
+from azathoth.context import Context, create_run_budget_event
 from azathoth.inputs import (
     InputProvenance,
     InputResolutionError,
@@ -107,6 +110,7 @@ def run_workflow(
     output: WorkflowOutputFormat = DEFAULT_WORKFLOW_OUTPUT_FORMAT,
     sensitivity: Sensitivity | None = None,
     replay: ReplayMode = ReplayMode.SLOTS,
+    budget_usd: float | None = None,
 ) -> int:
     """Execute one configured workflow and persist its run as evidence.
 
@@ -140,6 +144,10 @@ def run_workflow(
     each step says, the latest answer for every step that asks a model, or
     never (ADR 0153).
 
+    With `budget_usd`, the run and every child it starts are held to that
+    budget, which may lower the budget per run but not raise it (ADR 0164);
+    a run another run's step started is held to its root's.
+
     With `--remote`, the run is made on that remote and reported as it is
     here (ADR 0140); a run another run's step started takes no remote.
     """
@@ -163,6 +171,7 @@ def run_workflow(
             output=output,
             sensitivity=sensitivity,
             replay=replay,
+            budget_usd=budget_usd,
         )
 
     return run_traced(
@@ -173,6 +182,7 @@ def run_workflow(
             telemetry=telemetry,
             sensitivity=sensitivity,
             replay=replay,
+            budget_usd=budget_usd,
         )
     )
 
@@ -185,6 +195,7 @@ def _run_workflow(
     telemetry: Telemetry,
     sensitivity: Sensitivity | None = None,
     replay: ReplayMode = ReplayMode.SLOTS,
+    budget_usd: float | None = None,
 ) -> int:
     """Execute one configured workflow, tracing it with the given telemetry."""
 
@@ -213,6 +224,25 @@ def _run_workflow(
     if run_input is not None and sensitivity is not None:
         run_input = replace(run_input, sensitivity=sensitivity)
 
+    context = configured_run_context(run_input, lineage=lineage)
+
+    if budget_usd is not None and lineage is None:
+        raising = lowering_refusal(
+            repositories(configuration).budgets.budgets(), workflow_id, budget_usd
+        )
+
+        if raising is not None:
+            print(raising, file=sys.stderr)
+
+            return 1
+
+        context = Context(
+            events=(
+                *context.events,
+                create_run_budget_event(budget_usd, producer=CONFIGURED_RUN_PRODUCER),
+            )
+        )
+
     runtime = load_runtime(configuration)
 
     writer = JsonLinesOutputWriter(sys.stdout) if output is WorkflowOutputFormat.JSONL else None
@@ -222,7 +252,7 @@ def _run_workflow(
             execute_configured_workflow(
                 runtime=runtime,
                 workflow_id=workflow_id,
-                context=configured_run_context(run_input, lineage=lineage),
+                context=context,
                 runner=tracing_runner(
                     telemetry,
                     observer=step_observer(

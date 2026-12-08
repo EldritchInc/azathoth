@@ -28,6 +28,7 @@ from pydantic import (
     model_serializer,
 )
 
+from azathoth.context.budget import run_budget
 from azathoth.context.models import Context, ContextEvent
 from azathoth.context.sensitivity import input_sensitivities
 from azathoth.sensitivity import (
@@ -75,25 +76,31 @@ class LineageStep(LineageRun):
 
 
 class _LabelledLineage(BaseModel):
-    """Lineage that may carry the label of the run it came from (ADR 0123).
+    """Lineage that may carry the label of the run it came from (ADR 0123), and its budget.
 
-    An internal run's lineage carries none, and dumps exactly as it did
-    before lineage carried labels.
+    An internal run's lineage carries no label, and a run given no budget
+    of its own carries none, so lineage dumps exactly as it did before it
+    carried either. `budget_usd` is the budget the tree's root run was given
+    when it was started (ADR 0164).
     """
 
     sensitivity: Sensitivity | None = None
+    budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
 
     @model_serializer(mode="wrap")
     def omit_internal_sensitivity(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, JsonValue]:
-        """Leave out a label the lineage does not carry."""
+        """Leave out a label or a budget the lineage does not carry."""
 
         data: dict[str, JsonValue] = handler(self)
 
         if self.sensitivity is None:
             data.pop("sensitivity", None)
+
+        if self.budget_usd is None:
+            data.pop("budget_usd", None)
 
         return data
 
@@ -158,6 +165,7 @@ def child_lineage(
         parent=step.step,
         root=step.root,
         sensitivity=step.sensitivity,
+        budget_usd=step.budget_usd,
     )
 
 
@@ -206,6 +214,8 @@ class RunLineage(BaseModel):
     """One run's place in its lineage: the run, its depth, its root, and its label.
 
     `sensitivity` is the run's label, or None for an internal run (ADR 0123).
+    `budget_usd` is the budget its tree's root run was given, or None (ADR
+    0164).
     """
 
     model_config = ConfigDict(
@@ -217,6 +227,7 @@ class RunLineage(BaseModel):
     depth: int = Field(ge=0)
     root: LineageRun
     sensitivity: Sensitivity | None = None
+    budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
 
     def step(
         self,
@@ -236,6 +247,7 @@ class RunLineage(BaseModel):
             depth=self.depth,
             root=self.root,
             sensitivity=self.sensitivity,
+            budget_usd=self.budget_usd,
         )
 
 
@@ -268,12 +280,15 @@ def run_lineage(
 ) -> RunLineage:
     """Return the lineage of one run started with this initial context.
 
-    A root run, whose context records no lineage, is its own root at depth 0.
+    A root run, whose context records no lineage, is its own root at depth 0,
+    and holds its tree to the budget its context records it was given, if
+    any; a child is held to its root's, as its lineage says (ADR 0164).
     The run's label is `context_sensitivity`'s, kept only when the run is not
     internal (ADR 0123).
 
     Raises:
         LineageError: The context's lineage is not valid lineage.
+        RunBudgetError: The context's run budget is not one budget.
         ValueError: A sensitivity event holds no label Azathoth knows.
     """
 
@@ -287,13 +302,20 @@ def run_lineage(
     sensitivity = stored_sensitivity(label)
 
     if lineage is None:
-        return RunLineage(run=run, depth=0, root=run, sensitivity=sensitivity)
+        return RunLineage(
+            run=run,
+            depth=0,
+            root=run,
+            sensitivity=sensitivity,
+            budget_usd=run_budget(context),
+        )
 
     return RunLineage(
         run=run,
         depth=lineage.depth,
         root=lineage.root,
         sensitivity=sensitivity,
+        budget_usd=lineage.budget_usd,
     )
 
 

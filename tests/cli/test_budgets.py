@@ -185,3 +185,30 @@ def test_an_amount_is_shown_to_the_cent_or_as_finely_as_it_is() -> None:
         "$0.0042",
         "$0.00",
     ]
+
+
+# A run given a budget
+
+
+@pytest.mark.usefixtures("database")
+def test_a_run_may_not_be_given_more_than_the_budget_per_run(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    said(capsys, "budget", "set", "--per-run", "0.5")
+
+    assert said(capsys, "workflow", "run", str(WORKFLOW_ID), "--budget-usd", "1") == (
+        1,
+        "",
+        "A run's budget may lower the budget per run of $0.50, but not raise it to $1.00.\n",
+    )
+
+
+def test_a_runs_budget_is_an_amount_of_0_or_more() -> None:
+    parsed = build_parser().parse_args(
+        ("workflow", "run", str(WORKFLOW_ID), "--budget-usd", "$0.25")
+    )
+
+    assert parsed.workflow_budget_usd == 0.25
+
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(("workflow", "run", str(WORKFLOW_ID), "--budget-usd", "-1"))

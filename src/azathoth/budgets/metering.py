@@ -297,7 +297,7 @@ class SpendMeter:
 
         if ceiling.cost_usd is None:
             raise BudgetExceededError(
-                unknown_refusal(asked, ceiling, held[0].budget, step), budget=held[0].budget
+                unknown_refusal(asked, ceiling, held[0], step), budget=held[0].budget
             )
 
         root = None if step is None else step.root.run_id

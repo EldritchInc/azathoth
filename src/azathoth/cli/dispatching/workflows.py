@@ -18,6 +18,7 @@ from azathoth.cli.parsing import (
     TARGET_LATENCY_ATTRIBUTE,
     WORKFLOW_ACTION_ATTRIBUTE,
     WORKFLOW_BENCHMARK_ID_ATTRIBUTE,
+    WORKFLOW_BUDGET_ATTRIBUTE,
     WORKFLOW_DOCUMENT_ATTRIBUTE,
     WORKFLOW_EXPERIMENT_LIMIT_ATTRIBUTE,
     WORKFLOW_EXPERIMENTS_ACTION,
@@ -183,6 +184,7 @@ def dispatch_workflow_command(
             output=_output_format(arguments),
             sensitivity=_sensitivity(arguments),
             replay=ReplayMode(getattr(arguments, WORKFLOW_REPLAY_ATTRIBUTE, ReplayMode.SLOTS)),
+            **_budget(arguments),
         )
 
     if action == WORKFLOW_REPLAYS_ACTION:
@@ -432,6 +434,16 @@ def _input_file(
             ),
         ),
     )
+
+
+def _budget(
+    arguments: Namespace,
+) -> dict[str, float]:
+    """Return the budget a run was given, as the one argument naming it, or none (ADR 0164)."""
+
+    budget = cast(float | None, getattr(arguments, WORKFLOW_BUDGET_ATTRIBUTE, None))
+
+    return {} if budget is None else {"budget_usd": budget}
 
 
 def _sensitivity(

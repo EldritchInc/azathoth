@@ -1259,6 +1259,14 @@ class WorkflowReadiness(ApiModel):
         description="Every step, in the document's order.",
     )
 
+    spent_budgets: tuple[str, ...] = Field(
+        default=(),
+        description=(
+            "Each budget per day, week or month already spent, under which a step that asks "
+            "a priced model is refused until its period ends (ADR 0164)."
+        ),
+    )
+
 
 class RunInput(ApiModel):
     """The input a run is given; a run given none starts with an empty context.

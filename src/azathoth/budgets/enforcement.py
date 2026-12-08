@@ -1,7 +1,8 @@
 """Which budgets hold a call, and the words a call refused by one fails with (ADR 0164).
 
 A step's call is held to the budget per run of its tree, the one naming its
-root's workflow if one does, else the one naming none; then, like every
+root's workflow if one does, else the one naming none, or the budget its
+root run was given when it was started, if that is lower; then, like every
 call, to the budgets per day, week and month, each counting the calls
 answered in the UTC calendar period now. A call held to no budget is asked
 whatever it may cost.
@@ -19,7 +20,7 @@ from uuid import UUID
 
 from azathoth.budgets.caps import Budget, BudgetScope, usd
 from azathoth.budgets.ceilings import CallCeiling
-from azathoth.budgets.spend import Crossing, Hold
+from azathoth.budgets.spend import Crossing, Hold, ModelSpendRepository, counted_usd
 from azathoth.context import StepLineage
 
 _PERIODS: Final[dict[BudgetScope, str]] = {
@@ -109,7 +110,17 @@ def holds(
             None,
         )
 
-        if per_run is not None:
+        given = step.budget_usd
+
+        if given is not None and (per_run is None or given < per_run.limit_usd):
+            held.append(
+                Hold(
+                    budget=Budget(scope="run", limit_usd=given, set_at=now),
+                    root_run_id=step.root.run_id,
+                    given=True,
+                )
+            )
+        elif per_run is not None:
             held.append(Hold(budget=per_run, root_run_id=step.root.run_id))
 
     for scope in _PERIOD_SCOPES:
@@ -123,8 +134,13 @@ def holds(
 
 def budget_name(
     budget: Budget,
+    *,
+    given: bool = False,
 ) -> str:
-    """Return how a budget is named: `per day`, or `per run of workflow <ID>`."""
+    """Return how a budget is named: `per day`, `per run of workflow <ID>`, or the one given."""
+
+    if given:
+        return "this run was given"
 
     if budget.workflow_id is None:
         return f"per {budget.scope}"
@@ -167,28 +183,112 @@ def crossing_refusal(
         f" in run {root_run_id}" if budget.scope == "run" else f" {_PERIODS[budget.scope]} (UTC)"
     )
     wait = "" if budget.scope == "run" else f", or wait until {_NEXT[budget.scope]}"
+    remedy = (
+        "Start the run again with a larger `--budget-usd`."
+        if crossing.given
+        else f"Raise it with `{raising_command(budget)}`{wait}."
+    )
+    name = budget_name(budget, given=crossing.given)
 
     return (
         f"{_asked_nothing(step)}Model {asked} may cost up to {usd(ceiling.cost_usd)}, which "
-        f"would take spend past the budget {budget_name(budget)} of {usd(budget.limit_usd)}: "
+        f"would take spend past the budget {name} of {usd(budget.limit_usd)}: "
         f"{usd(crossing.spent_usd)} spent and {usd(crossing.reserved_usd)} reserved{counted}. "
-        f"Raise it with `{raising_command(budget)}`{wait}."
+        f"{remedy}"
     )
 
 
 def unknown_refusal(
     asked: str,
     ceiling: CallCeiling,
-    budget: Budget,
+    hold: Hold,
     step: StepLineage | None,
 ) -> str:
     """Return why a call whose ceiling is unknown was not asked under a budget."""
 
+    name = budget_name(hold.budget, given=hold.given)
+
     return (
-        f"{_asked_nothing(step)}Model {asked} cannot be held to the budget "
-        f"{budget_name(budget)}: {ceiling.unknown_because}, so what it may cost cannot be told "
-        "before it is asked. Under a budget, only a call whose cost can be told is asked."
+        f"{_asked_nothing(step)}Model {asked} cannot be held to the budget {name}: "
+        f"{ceiling.unknown_because}, so what it may cost cannot be told before it is asked. "
+        "Under a budget, only a call whose cost can be told is asked."
     )
+
+
+def lowering_refusal(
+    budgets: tuple[Budget, ...],
+    workflow_id: UUID,
+    limit_usd: float,
+) -> str | None:
+    """Return why a run of a workflow may not be given a budget, or None when it may.
+
+    A run's budget may lower the operator's budget per run of its workflow,
+    or the one naming none, but never raise it.
+    """
+
+    per_run = next(
+        (
+            budget
+            for budget in budgets
+            if budget.scope == "run" and budget.workflow_id == workflow_id
+        ),
+        None,
+    ) or next(
+        (budget for budget in budgets if budget.scope == "run" and budget.workflow_id is None),
+        None,
+    )
+
+    if per_run is None or limit_usd <= per_run.limit_usd:
+        return None
+
+    return (
+        f"A run's budget may lower the budget {budget_name(per_run)} of "
+        f"{usd(per_run.limit_usd)}, but not raise it to {usd(limit_usd)}."
+    )
+
+
+def standing(
+    spend: ModelSpendRepository,
+    hold: Hold,
+    now: datetime,
+) -> tuple[float, float]:
+    """Return what the calls a budget counts spent, and what is reserved for calls being asked."""
+
+    spent = sum(
+        counted_usd(call)
+        for call in spend.calls(since=hold.since, until=hold.until, root_run_id=hold.root_run_id)
+    )
+    reserved = sum(
+        held.ceiling_usd
+        for held in spend.reservations()
+        if held.expires_at > now
+        and (hold.root_run_id is None or held.root_run_id == hold.root_run_id)
+    )
+
+    return spent, reserved
+
+
+def spent_budgets(
+    budgets: tuple[Budget, ...],
+    spend: ModelSpendRepository,
+    now: datetime,
+) -> tuple[str, ...]:
+    """Return each budget per day, week or month already spent, as readiness says it."""
+
+    said: list[str] = []
+
+    for hold in holds(budgets, None, now):
+        spent, reserved = standing(spend, hold, now)
+        scope = hold.budget.scope
+
+        if spent + reserved >= hold.budget.limit_usd:
+            said.append(
+                f"The budget {budget_name(hold.budget)} of {usd(hold.budget.limit_usd)} is "
+                f"spent: {usd(spent)} spent and {usd(reserved)} reserved {_PERIODS[scope]} "
+                f"(UTC), so a step that asks a priced model is refused until {_NEXT[scope]}."
+            )
+
+    return tuple(said)
 
 
 __all__ = [
@@ -196,7 +296,10 @@ __all__ = [
     "budget_name",
     "crossing_refusal",
     "holds",
+    "lowering_refusal",
     "period",
     "raising_command",
+    "spent_budgets",
+    "standing",
     "unknown_refusal",
 ]

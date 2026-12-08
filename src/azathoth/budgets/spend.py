@@ -257,6 +257,8 @@ class Hold(BaseModel):
     root_run_id: UUID | None = None
     since: datetime | None = None
     until: datetime | None = None
+    given: bool = False
+    """Whether the budget per run is the one the root run was given, not the operator's."""
 
     @model_validator(mode="after")
     def validate_counted(self) -> Self:
@@ -286,6 +288,8 @@ class Crossing(BaseModel):
     budget: Budget
     spent_usd: float = Field(ge=0.0)
     reserved_usd: float = Field(ge=0.0)
+    given: bool = False
+    """Whether the budget is the one the root run was given, not the operator's."""
 
 
 def _crosses(
@@ -297,7 +301,9 @@ def _crosses(
     """Return the crossing a call's ceiling would make of a budget, or None."""
 
     if spent + reserved + ceiling > hold.budget.limit_usd + _TOLERANCE_USD:
-        return Crossing(budget=hold.budget, spent_usd=spent, reserved_usd=reserved)
+        return Crossing(
+            budget=hold.budget, spent_usd=spent, reserved_usd=reserved, given=hold.given
+        )
 
     return None
 
@@ -408,7 +414,7 @@ class InMemoryModelSpendRepository:
                     if hold.root_run_id is None or held.root_run_id == hold.root_run_id
                 )
                 spent = sum(
-                    _counted(call)
+                    counted_usd(call)
                     for call in self._calls.values()
                     if (hold.root_run_id is None or call.root_run_id == hold.root_run_id)
                     and (hold.since is None or call.answered_at >= hold.since)
@@ -683,7 +689,7 @@ _RESERVATIONS: Final = "spend_reservations"
 """The table whose lock serializes reserving, answering and releasing calls."""
 
 
-def _counted(
+def counted_usd(
     call: SpentCall,
 ) -> float:
     """Return what a call counts against a budget: its cost, else its ceiling, else nothing."""
@@ -811,6 +817,7 @@ __all__ = [
     "Crossing",
     "Hold",
     "Reservation",
+    "counted_usd",
     "SPEND_KINDS",
     "InMemoryModelSpendRepository",
     "ModelSpendRepository",

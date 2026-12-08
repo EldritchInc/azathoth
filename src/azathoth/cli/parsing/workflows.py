@@ -10,6 +10,7 @@ from azathoth.cli.output_format import (
     DEFAULT_WORKFLOW_OUTPUT_FORMAT,
     WorkflowOutputFormat,
 )
+from azathoth.cli.parsing.budgets import dollars
 from azathoth.cli.parsing.common import (
     idempotency_key,
     json_value,
@@ -55,6 +56,7 @@ WORKFLOW_OUTPUT_ATTRIBUTE = "workflow_output"
 WORKFLOW_IDEMPOTENCY_KEY_ATTRIBUTE = "workflow_idempotency_key"
 WORKFLOW_INPUT_SENSITIVITY_ATTRIBUTE = "workflow_input_sensitivity"
 WORKFLOW_REPLAY_ATTRIBUTE = "workflow_replay"
+WORKFLOW_BUDGET_ATTRIBUTE = "workflow_budget_usd"
 WORKFLOW_REVISION_LIMIT_ATTRIBUTE = "workflow_revision_limit"
 WORKFLOW_ROLLBACK_TO_ATTRIBUTE = "workflow_rollback_to"
 WORKFLOW_RUN_LIMIT_ATTRIBUTE = "workflow_run_limit"
@@ -200,6 +202,18 @@ def add_workflow_parser(
             "How the run replays its models' recorded answers: as each step says (slots, "
             "the default), the latest answer for every step that asks a model (latest), "
             "or never (off)."
+        ),
+    )
+
+    workflow_run_parser.add_argument(
+        "--budget-usd",
+        dest=WORKFLOW_BUDGET_ATTRIBUTE,
+        type=dollars,
+        default=None,
+        metavar="USD",
+        help=(
+            "Hold this run, and every child it starts, to this many US dollars: lower than "
+            "the budget per run, never higher (ADR 0164)."
         ),
     )
 

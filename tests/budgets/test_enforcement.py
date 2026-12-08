@@ -400,7 +400,10 @@ def test_a_call_whose_cost_cannot_be_told_says_why() -> None:
         unknown_because="the model has no price",
     )
 
-    assert unknown_refusal("provider-a/alpha", ceiling, budget("week", 20), None) == (
+    since, until = period("week", MONDAY)
+    weekly = Hold(budget=budget("week", 20), since=since, until=until)
+
+    assert unknown_refusal("provider-a/alpha", ceiling, weekly, None) == (
         "Nothing was asked. Model provider-a/alpha cannot be held to the budget per week: "
         "the model has no price, so what it may cost cannot be told before it is asked. Under a "
         "budget, only a call whose cost can be told is asked."
