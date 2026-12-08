@@ -95,8 +95,8 @@ def record_evidence(
                 )
 
         recorded.append(
-            RecordedEvidence(
-                evidence=item,
+            RecordedEvidence.first(
+                item,
                 recorded_at=now,
                 run_id=run_id,
                 attested=item.source_is_caller and caller is not None and caller.authenticated,

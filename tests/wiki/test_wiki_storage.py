@@ -76,7 +76,7 @@ def submitted(
         SubmissionRecord(
             submission=submission,
             evidence=tuple(
-                RecordedEvidence(evidence=item, recorded_at=at) for item in submission.evidence
+                RecordedEvidence.first(item, recorded_at=at) for item in submission.evidence
             ),
             submitted_at=at,
             run_id=UUID(int=9),

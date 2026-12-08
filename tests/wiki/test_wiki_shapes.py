@@ -231,18 +231,14 @@ def test_the_kind_of_evidence_is_any_name_a_workflow_gives_it() -> None:
 
 
 def test_only_evidence_its_source_says_is_the_caller_can_be_attested() -> None:
-    recorded = RecordedEvidence(
-        id=UUID(int=1),
-        evidence=evidence(source_is_caller=True),
-        recorded_at=GIVEN,
-        run_id=UUID(int=2),
-        attested=True,
+    recorded = RecordedEvidence.first(
+        evidence(source_is_caller=True), recorded_at=GIVEN, run_id=UUID(int=2), attested=True
     )
 
     assert recorded.attested
 
     with pytest.raises(ValidationError, match="attested"):
-        RecordedEvidence(id=UUID(int=1), evidence=evidence(), recorded_at=GIVEN, attested=True)
+        RecordedEvidence.first(evidence(), recorded_at=GIVEN, attested=True)
 
 
 # Submissions

@@ -165,7 +165,7 @@ def test_a_reader_sees_evidence_it_holds_a_compartment_of_and_may_be_given() -> 
     ) -> RecordedEvidence:
         (item,) = says("Brooklyn", *compartments).evidence
 
-        return RecordedEvidence(evidence=item, recorded_at=GIVEN, sensitivity=label)
+        return RecordedEvidence.first(item, recorded_at=GIVEN, sensitivity=label)
 
     alice = run_reader(ALICE, frozenset(), Sensitivity.INTERNAL)
 
