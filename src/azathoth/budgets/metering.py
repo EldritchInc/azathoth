@@ -17,13 +17,18 @@ now, and the output allowance `budgets` keeps (see `ceilings`). Each call is
 written with its ceiling, so what calls cost can be told beside what they
 were taken to be able to cost.
 
+A call held to a budget is reserved at its ceiling before it is asked, and
+refused with `BudgetExceededError` when its ceiling is unknown or would take
+spend past the budget (see `enforcement`). The reservation is replaced by
+the call when it is answered, and released when it fails.
+
 Wrapping is idempotent: a model already metered is kept as it is, so a
 registry handed from one runtime to another is metered once.
 """
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from azathoth.budgets.caps import DEFAULT_OUTPUT_ALLOWANCE_TOKENS, BudgetRepository
 from azathoth.budgets.ceilings import (
@@ -32,7 +37,13 @@ from azathoth.budgets.ceilings import (
     decision_ceiling,
     embedding_ceiling,
 )
-from azathoth.budgets.spend import ModelSpendRepository, SpendKind, SpentCall
+from azathoth.budgets.enforcement import (
+    BudgetExceededError,
+    crossing_refusal,
+    holds,
+    unknown_refusal,
+)
+from azathoth.budgets.spend import ModelSpendRepository, Reservation, SpendKind, SpentCall
 from azathoth.context import active_step_lineage
 from azathoth.costs import CostBasis
 from azathoth.providers import (
@@ -99,9 +110,10 @@ class SpendMeter:
         budgets: BudgetRepository | None = None,
         clock: Callable[[], datetime] = _now,
     ) -> None:
-        """Write to `spend`, pricing each call by `pricing` and the allowance `budgets` keeps.
+        """Write to `spend`, pricing each call by `pricing`, held to what `budgets` keeps.
 
-        Without `budgets`, the output allowance is the default.
+        Without `budgets`, the output allowance is the default and no call is
+        held to a budget.
         """
 
         self._spend = spend
@@ -163,8 +175,14 @@ class SpendMeter:
         """Ask a language model to complete a prompt, and write the call."""
 
         ceiling = self.completion_ceiling(asked, prompt)
+        reservation = self._reserve(asked, ceiling)
         asked_at = self._clock()
-        response = await model.complete(prompt)
+
+        try:
+            response = await model.complete(prompt)
+        except BaseException:
+            self._release(reservation)
+            raise
 
         self._record(
             "completion",
@@ -177,6 +195,7 @@ class SpendMeter:
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
             ceiling=ceiling,
+            reservation=reservation,
         )
 
         return response
@@ -190,8 +209,14 @@ class SpendMeter:
         """Ask a decision model to answer its questions, and write the call."""
 
         ceiling = self.decision_ceiling(asked, request)
+        reservation = self._reserve(asked, ceiling)
         asked_at = self._clock()
-        response = await model.decide(request)
+
+        try:
+            response = await model.decide(request)
+        except BaseException:
+            self._release(reservation)
+            raise
 
         self._record(
             "decision",
@@ -204,6 +229,7 @@ class SpendMeter:
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
             ceiling=ceiling,
+            reservation=reservation,
         )
 
         return response
@@ -217,8 +243,14 @@ class SpendMeter:
         """Ask an embedding model to embed texts, and write the call."""
 
         ceiling = self.embedding_ceiling(asked, request)
+        reservation = self._reserve(asked, ceiling)
         asked_at = self._clock()
-        response = await model.embed(request)
+
+        try:
+            response = await model.embed(request)
+        except BaseException:
+            self._release(reservation)
+            raise
 
         self._record(
             "embedding",
@@ -231,9 +263,63 @@ class SpendMeter:
             cost_usd=response.estimated_cost_usd,
             cost_basis=response.cost_basis,
             ceiling=ceiling,
+            reservation=reservation,
         )
 
         return response
+
+    def _reserve(
+        self,
+        asked: str,
+        ceiling: CallCeiling,
+    ) -> UUID | None:
+        """Reserve a call's ceiling under every budget it is held to; None when none holds it.
+
+        Raises:
+            BudgetExceededError: The ceiling is unknown, or would take spend
+                past a budget; nothing is reserved.
+        """
+
+        if self._budgets is None:
+            return None
+
+        budgets = self._budgets.budgets()
+
+        if not budgets:
+            return None
+
+        step = active_step_lineage()
+        now = self._clock()
+        held = holds(budgets, step, now)
+
+        if not held:
+            return None
+
+        if ceiling.cost_usd is None:
+            raise BudgetExceededError(
+                unknown_refusal(asked, ceiling, held[0].budget, step), budget=held[0].budget
+            )
+
+        root = None if step is None else step.root.run_id
+        reservation = Reservation.at(uuid4(), ceiling.cost_usd, root_run_id=root, now=now)
+        crossing = self._spend.reserve(reservation, held)
+
+        if crossing is not None:
+            raise BudgetExceededError(
+                crossing_refusal(asked, ceiling, crossing, step, root),
+                budget=crossing.budget,
+            )
+
+        return reservation.id
+
+    def _release(
+        self,
+        reservation: UUID | None,
+    ) -> None:
+        """Release the reservation of a call that failed, if it had one."""
+
+        if reservation is not None:
+            self._spend.release(reservation)
 
     def _record(
         self,
@@ -248,8 +334,9 @@ class SpendMeter:
         cost_usd: float | None,
         cost_basis: CostBasis | None,
         ceiling: CallCeiling,
+        reservation: UUID | None,
     ) -> None:
-        """Write one answered call, naming the step current when it was asked, and its ceiling."""
+        """Write one answered call, its step and its ceiling, releasing its reservation."""
 
         step = active_step_lineage()
 
@@ -272,7 +359,8 @@ class SpendMeter:
                 attempt=None if step is None else step.step.attempt,
                 root_run_id=None if step is None else step.root.run_id,
                 ceiling_usd=ceiling.cost_usd,
-            )
+            ),
+            releasing=reservation,
         )
 
 

@@ -109,3 +109,38 @@ A `BudgetRepository` (in memory, SQLite, or the SQL database
 `Repositories.budgets` opens) keeps budgets in `budgets` and the allowance
 in `budget_settings`, tables of schema version 11. `azathoth budget` and the
 service API's `budgets` show and set them.
+
+# Held to a Budget
+
+A call is held to every budget that applies to it, in this order:
+
+```text
+per run     a step's call: the budget per run naming its root's workflow,
+            else the one naming none, counting the calls of its run's tree
+per day     every call: the calls answered in the UTC calendar day now
+per week    every call: the ISO week now, from Monday
+per month   every call: the calendar month now
+```
+
+A call held to no budget is asked whatever it may cost. One held to a
+budget is asked only when its ceiling is known, and what the budget's calls
+spent, what is reserved for calls being asked, and the ceiling fit within
+it together. What a call spent is its cost, or, when that is unknown, its
+ceiling. Otherwise the call is refused before its model is asked, with
+`BudgetExceededError`, naming the first budget it would cross:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of $5.00: $4.98 spent and $0.005 reserved today (UTC). Raise it with `azathoth budget set --per-day <USD>`, or wait until tomorrow.
+```
+
+The call's ceiling is reserved in `spend_reservations` in one transaction
+that takes the table's lock, so two calls, in one process or many, never
+both take the last of a budget. A call answered replaces its reservation
+with what it cost, in one transaction; a call that fails releases it. A
+reservation a process never released, because it died, expires after
+`RESERVATION_SECONDS`, an hour.
+
+A step a budget refused is not retried, since it would be refused again. A
+judge a budget refused ends judging, and no other judge is asked. A
+production caller is told the refusal, and the service API's embed raises
+`api.BudgetExceededError`.

@@ -119,6 +119,7 @@ VERSION_11_TABLE_NAMES = (
     "tool_data_label_policies",
     "tool_refused_side_effects",
     "model_spend",
+    "spend_reservations",
     "budgets",
     "budget_settings",
 )

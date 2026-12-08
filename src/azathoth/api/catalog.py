@@ -15,6 +15,7 @@ from pydantic import JsonValue, ValidationError
 from azathoth.api.authorship import AuthorAccess, author_view
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.errors import (
+    BudgetExceededError,
     ConflictError,
     InvalidArgumentError,
     ModelInUseError,
@@ -32,6 +33,7 @@ from azathoth.api.models import (
     ProductionStepUsage,
 )
 from azathoth.api.usage import model_usage_of
+from azathoth.budgets import BudgetExceededError as BudgetRefusal
 from azathoth.budgets import SpendMeter, catalog_pricing, metered_embedding_model
 from azathoth.persistence.repositories import Repositories
 from azathoth.providers import (
@@ -344,6 +346,8 @@ class Models:
                 that cannot be used, or serves the model but cannot run it.
             ProviderUnavailableError: A provider could not be asked, or the
                 embedding failed.
+            BudgetExceededError: A budget refused the embedding before it was
+                asked (ADR 0164).
         """
 
         try:
@@ -385,6 +389,8 @@ class Models:
 
         try:
             embedded = asyncio.run(embedder.embed(request))
+        except BudgetRefusal as exc:
+            raise BudgetExceededError(str(exc)) from exc
         except ModelExecutionError as exc:
             raise ProviderUnavailableError(str(exc)) from exc
 

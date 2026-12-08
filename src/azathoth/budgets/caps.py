@@ -186,6 +186,17 @@ DEFAULT_OUTPUT_ALLOWANCE: Final = OutputAllowance(tokens=DEFAULT_OUTPUT_ALLOWANC
 """The output allowance until the operator sets one."""
 
 
+def usd(
+    amount: float,
+) -> str:
+    """Return an amount of US dollars as a budget shows it: to the cent, or as finely as it is."""
+
+    if round(amount, 2) == amount:
+        return f"${amount:,.2f}"
+
+    return "$" + f"{amount:,.10f}".rstrip("0")
+
+
 def _order(
     budget: Budget,
 ) -> tuple[int, str]:
@@ -540,4 +551,5 @@ __all__ = [
     "OutputAllowance",
     "SQLiteBudgetRepository",
     "SqlBudgetRepository",
+    "usd",
 ]

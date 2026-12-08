@@ -10,19 +10,9 @@ from typing import cast
 from uuid import UUID
 
 from azathoth import api
+from azathoth.budgets import usd
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.service import service_instance
-
-
-def usd(
-    amount: float,
-) -> str:
-    """Return an amount of US dollars as a budget is shown: to the cent, or as finely as it is."""
-
-    if round(amount, 2) == amount:
-        return f"${amount:,.2f}"
-
-    return "$" + f"{amount:,.10f}".rstrip("0")
 
 
 def budget_name(

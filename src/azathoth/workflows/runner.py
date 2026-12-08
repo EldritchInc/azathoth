@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 
+from azathoth.budgets import BudgetExceededError
 from azathoth.context import (
     Context,
     ContextEvent,
@@ -892,7 +893,9 @@ class WorkflowRunner:
                     None,
                 )
 
-            if attempt_number == retry_policy.max_attempts:
+            if attempt_number == retry_policy.max_attempts or isinstance(
+                error, BudgetExceededError
+            ):
                 return (
                     None,
                     tuple(attempts),

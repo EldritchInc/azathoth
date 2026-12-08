@@ -562,7 +562,11 @@ or clearing a budget not set, is a `NotFoundError`.
 
 Before a call, what it may cost is its prompt at the input price and the
 output allowance at the output price, since a reply's length cannot yet be
-capped.
+capped. A call held to a budget is asked only when what it may cost is known
+and fits beside what was spent and what is reserved for calls being asked;
+otherwise it is refused before its model is asked. A step refused so fails,
+and is not retried, and a production caller is told why; an embedding
+refused so raises `BudgetExceededError`.
 
 ## Invocations
 
@@ -950,6 +954,7 @@ Every error the API raises on purpose is an `ApiError` with a stable `code`:
 | `InvalidArgumentError` | `invalid_argument` | A history limit is below 1; a `ValueError` too. |
 | `ConflictError` | `conflict` | A model is already authorized, or is a semantic judge, or another goal has the ID of one to import. |
 | `ModelInUseError` | `model_in_use` | Active production uses the model; a `ConflictError` too. |
+| `BudgetExceededError` | `budget_exceeded` | A budget refused a model call before it was asked, such as an embedding's; a `ConflictError` too (ADR 0164). |
 | `ProviderConfigurationError` | `provider_configuration` | Bedrock is on without boto3, without a region, or with unusable prices. |
 | `ProviderUnavailableError` | `provider_unavailable` | A provider could not be asked what it serves. |
 | `InvalidDocumentError` | `invalid_document` | A document to import is refused; an `InvalidArgumentError` too. |

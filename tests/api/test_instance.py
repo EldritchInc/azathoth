@@ -175,6 +175,7 @@ def test_every_error_carries_a_distinct_code() -> None:
 
     assert {error.__name__: error.code for error in errors} == {
         "ApiError": "error",
+        "BudgetExceededError": "budget_exceeded",
         "CandidateRebuildError": "candidate_rebuild",
         "CandidateUnavailableError": "candidate_unavailable",
         "ConflictError": "conflict",

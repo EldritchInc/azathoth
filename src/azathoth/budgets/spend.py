@@ -8,15 +8,28 @@ that is known, and, for a step's call, the step, its run and that run's root.
 
 An unpriced call is written with no cost: unknown is never free (ADR 0132).
 Nothing here is ever changed or removed.
+
+A call held to a budget is reserved first, at its ceiling, in one locked
+transaction that counts what the budget's calls spent and what is reserved
+for calls still being asked, and refuses the reservation if this call would
+take them past the budget. A call answered replaces its reservation with
+what it cost, in one transaction; a call that fails releases it. A
+reservation a process never released, because it died, expires after
+`RESERVATION_SECONDS`.
+
+What a budget's calls spent is what each cost, or, for one whose cost is
+unknown, its ceiling, when that was known.
 """
 
-from datetime import UTC, datetime
+import threading
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Final, Literal, Protocol, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from azathoth.budgets.caps import Budget
 from azathoth.costs import CostBasis, require_cost_for_basis
 from azathoth.persistence import Database, Row, SQLiteDatabase, Table, require_text
 
@@ -25,6 +38,12 @@ SpendKind = Literal["completion", "decision", "embedding"]
 
 SPEND_KINDS: Final[tuple[SpendKind, ...]] = ("completion", "decision", "embedding")
 """Every kind of call, in the order they are named."""
+
+RESERVATION_SECONDS: Final = 3_600
+"""How long a reservation holds when its process never releases it."""
+
+_TOLERANCE_USD: Final = 1e-9
+"""How far past a budget sums of floating-point amounts may land and still be within it."""
 
 MODEL_SPEND_TABLES: Final = (
     Table(
@@ -64,8 +83,24 @@ MODEL_SPEND_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="spend_reservations",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                spend_reservations (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    ceiling_usd DOUBLE PRECISION NOT NULL,
+                    root_run_id TEXT,
+                    reserved_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
 )
-"""The table of the spend ledger, first declared in this version, so nothing is backfilled."""
+"""The tables of the spend ledger and of what is reserved for calls being asked, first
+declared in this version, so nothing is backfilled."""
 
 
 def _stored_time(
@@ -154,18 +189,162 @@ class SpentCall(BaseModel):
         return self
 
 
+class Reservation(BaseModel):
+    """What is held back for one call while it is asked: its ceiling, until it is answered."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    id: UUID
+    ceiling_usd: float = Field(ge=0.0)
+    root_run_id: UUID | None = None
+    reserved_at: datetime
+    expires_at: datetime
+
+    @field_validator("reserved_at", "expires_at")
+    @classmethod
+    def validate_time(
+        cls,
+        moment: datetime,
+    ) -> datetime:
+        """Require a time that names its offset, and keep it in UTC.
+
+        Raises:
+            ValueError: The time names no offset.
+        """
+
+        if moment.tzinfo is None:
+            raise ValueError("A reservation's times must name their offset.")
+
+        return moment.astimezone(UTC)
+
+    @classmethod
+    def at(
+        cls,
+        identifier: UUID,
+        ceiling_usd: float,
+        *,
+        root_run_id: UUID | None,
+        now: datetime,
+    ) -> "Reservation":
+        """Return a reservation made now, expiring after `RESERVATION_SECONDS`."""
+
+        return cls(
+            id=identifier,
+            ceiling_usd=ceiling_usd,
+            root_run_id=root_run_id,
+            reserved_at=now,
+            expires_at=now + timedelta(seconds=RESERVATION_SECONDS),
+        )
+
+
+class Hold(BaseModel):
+    """One budget a call is held to, and which calls it counts.
+
+    A budget per run counts the calls of one run's tree, by its root. A
+    budget per day, week or month counts the calls answered from `since`
+    until `until`. Every reservation still held counts against either.
+    """
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    budget: Budget
+    root_run_id: UUID | None = None
+    since: datetime | None = None
+    until: datetime | None = None
+
+    @model_validator(mode="after")
+    def validate_counted(self) -> Self:
+        """Require a root for a budget per run, and a window for any other.
+
+        Raises:
+            ValueError: A budget per run names no root, or another no window.
+        """
+
+        if self.budget.scope == "run":
+            if self.root_run_id is None or self.since is not None or self.until is not None:
+                raise ValueError("A budget per run counts one run's tree, by its root.")
+        elif self.root_run_id is not None or self.since is None or self.until is None:
+            raise ValueError("A budget per day, week or month counts the calls of a window.")
+
+        return self
+
+
+class Crossing(BaseModel):
+    """A budget a call would take spend past: what was spent, and what is reserved."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+    )
+
+    budget: Budget
+    spent_usd: float = Field(ge=0.0)
+    reserved_usd: float = Field(ge=0.0)
+
+
+def _crosses(
+    hold: Hold,
+    spent: float,
+    reserved: float,
+    ceiling: float,
+) -> Crossing | None:
+    """Return the crossing a call's ceiling would make of a budget, or None."""
+
+    if spent + reserved + ceiling > hold.budget.limit_usd + _TOLERANCE_USD:
+        return Crossing(budget=hold.budget, spent_usd=spent, reserved_usd=reserved)
+
+    return None
+
+
 class ModelSpendRepository(Protocol):
     """Where every model call this instance made is written, as it is answered."""
 
     def record(
         self,
         call: SpentCall,
+        *,
+        releasing: UUID | None = None,
     ) -> None:
-        """Write one call.
+        """Write one call, releasing the reservation it was asked under, in one transaction.
 
         Raises:
             ValueError: A call with this ID is already written.
         """
+
+        ...
+
+    def reserve(
+        self,
+        reservation: Reservation,
+        holds: tuple[Hold, ...],
+    ) -> Crossing | None:
+        """Reserve a call's ceiling, unless it would take spend past a budget it is held to.
+
+        Returns the first budget, in the order held, it would cross, and
+        reserves nothing then. Reservations expired by the time it is made
+        are dropped.
+        """
+
+        ...
+
+    def release(
+        self,
+        reservation_id: UUID,
+    ) -> None:
+        """Release a reservation whose call failed; one already gone is left as it is."""
+
+        ...
+
+    def reservations(
+        self,
+    ) -> tuple[Reservation, ...]:
+        """Return every reservation held, expired or not, oldest first."""
 
         ...
 
@@ -189,17 +368,82 @@ class InMemoryModelSpendRepository:
 
     def __init__(self) -> None:
         self._calls: dict[UUID, SpentCall] = {}
+        self._reservations: dict[UUID, Reservation] = {}
+        self._lock = threading.Lock()
 
     def record(
         self,
         call: SpentCall,
+        *,
+        releasing: UUID | None = None,
     ) -> None:
-        """Write one call."""
+        """Write one call, releasing the reservation it was asked under."""
 
-        if call.id in self._calls:
-            raise ValueError(f"Spent call {call.id} is already recorded.")
+        with self._lock:
+            if call.id in self._calls:
+                raise ValueError(f"Spent call {call.id} is already recorded.")
 
-        self._calls[call.id] = call
+            self._calls[call.id] = call
+
+            if releasing is not None:
+                self._reservations.pop(releasing, None)
+
+    def reserve(
+        self,
+        reservation: Reservation,
+        holds: tuple[Hold, ...],
+    ) -> Crossing | None:
+        """Reserve a call's ceiling, unless it would take spend past a budget it is held to."""
+
+        with self._lock:
+            now = reservation.reserved_at
+            self._reservations = {
+                key: held for key, held in self._reservations.items() if held.expires_at > now
+            }
+
+            for hold in holds:
+                reserved = sum(
+                    held.ceiling_usd
+                    for held in self._reservations.values()
+                    if hold.root_run_id is None or held.root_run_id == hold.root_run_id
+                )
+                spent = sum(
+                    _counted(call)
+                    for call in self._calls.values()
+                    if (hold.root_run_id is None or call.root_run_id == hold.root_run_id)
+                    and (hold.since is None or call.answered_at >= hold.since)
+                    and (hold.until is None or call.answered_at < hold.until)
+                )
+                crossing = _crosses(hold, spent, reserved, reservation.ceiling_usd)
+
+                if crossing is not None:
+                    return crossing
+
+            self._reservations[reservation.id] = reservation
+
+        return None
+
+    def release(
+        self,
+        reservation_id: UUID,
+    ) -> None:
+        """Release a reservation whose call failed."""
+
+        with self._lock:
+            self._reservations.pop(reservation_id, None)
+
+    def reservations(
+        self,
+    ) -> tuple[Reservation, ...]:
+        """Return every reservation held, expired or not, oldest first."""
+
+        with self._lock:
+            return tuple(
+                sorted(
+                    self._reservations.values(),
+                    key=lambda held: (held.reserved_at, str(held.id)),
+                )
+            )
 
     def calls(
         self,
@@ -244,14 +488,19 @@ class SqlModelSpendRepository:
     def record(
         self,
         call: SpentCall,
+        *,
+        releasing: UUID | None = None,
     ) -> None:
-        """Write one call.
+        """Write one call, releasing the reservation it was asked under, in one transaction.
 
         Raises:
             ValueError: A call with this ID is already written.
         """
 
-        with self._database.transaction() as session:
+        with self._database.transaction(lock=_RESERVATIONS) as session:
+            if releasing is not None:
+                session.execute("DELETE FROM spend_reservations WHERE id = ?", (str(releasing),))
+
             held = session.fetchone("SELECT id FROM model_spend WHERE id = ?", (str(call.id),))
 
             if held is not None:
@@ -315,6 +564,110 @@ class SqlModelSpendRepository:
 
         return tuple(_call(row) for row in rows)
 
+    def reserve(
+        self,
+        reservation: Reservation,
+        holds: tuple[Hold, ...],
+    ) -> Crossing | None:
+        """Reserve a call's ceiling, unless it would take spend past a budget it is held to.
+
+        Writers to the reservations serialize on their table's lock, so two
+        calls never both take the last of a budget. What is reserved is
+        read before what was spent: a call answered between the two reads
+        is then counted twice, never not at all.
+        """
+
+        now = _stored_time(reservation.reserved_at)
+
+        with self._database.transaction(lock=_RESERVATIONS) as session:
+            session.execute("DELETE FROM spend_reservations WHERE expires_at <= ?", (now,))
+
+            for hold in holds:
+                root = None if hold.root_run_id is None else str(hold.root_run_id)
+                reserved = session.fetchone(
+                    "SELECT COALESCE(SUM(ceiling_usd), 0) FROM spend_reservations"
+                    + ("" if root is None else " WHERE root_run_id = ?"),
+                    () if root is None else (root,),
+                )
+                spent = session.fetchone(
+                    "SELECT COALESCE(SUM(COALESCE(cost_usd, ceiling_usd, 0)), 0) FROM model_spend "
+                    + (
+                        "WHERE answered_at >= ? AND answered_at < ?"
+                        if root is None
+                        else "WHERE root_run_id = ?"
+                    ),
+                    ((_window(hold.since), _window(hold.until)) if root is None else (root,)),
+                )
+                crossing = _crosses(
+                    hold,
+                    _sum(None if spent is None else spent[0]),
+                    _sum(None if reserved is None else reserved[0]),
+                    reservation.ceiling_usd,
+                )
+
+                if crossing is not None:
+                    return crossing
+
+            session.execute(
+                """
+                INSERT INTO spend_reservations (
+                    id,
+                    ceiling_usd,
+                    root_run_id,
+                    reserved_at,
+                    expires_at
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    str(reservation.id),
+                    reservation.ceiling_usd,
+                    _text(reservation.root_run_id),
+                    now,
+                    _stored_time(reservation.expires_at),
+                ),
+            )
+
+        return None
+
+    def release(
+        self,
+        reservation_id: UUID,
+    ) -> None:
+        """Release a reservation whose call failed; one already gone is left as it is."""
+
+        with self._database.transaction(lock=_RESERVATIONS) as session:
+            session.execute("DELETE FROM spend_reservations WHERE id = ?", (str(reservation_id),))
+
+    def reservations(
+        self,
+    ) -> tuple[Reservation, ...]:
+        """Return every reservation held, expired or not, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT id, ceiling_usd, root_run_id, reserved_at, expires_at
+                FROM spend_reservations
+                ORDER BY reserved_at, id
+                """
+            )
+
+        return tuple(
+            Reservation(
+                id=UUID(require_text(row[0], "A reservation's ID was not text.")),
+                ceiling_usd=_sum(row[1]),
+                root_run_id=_identifier(row[2], "root run"),
+                reserved_at=datetime.fromisoformat(
+                    require_text(row[3], "When a reservation was made was not text.")
+                ),
+                expires_at=datetime.fromisoformat(
+                    require_text(row[4], "When a reservation expires was not text.")
+                ),
+            )
+            for row in rows
+        )
+
 
 class SQLiteModelSpendRepository(SqlModelSpendRepository):
     """Keep the spend ledger in a SQLite database."""
@@ -324,6 +677,45 @@ class SQLiteModelSpendRepository(SqlModelSpendRepository):
         database: str | Path,
     ) -> None:
         super().__init__(SQLiteDatabase(database))
+
+
+_RESERVATIONS: Final = "spend_reservations"
+"""The table whose lock serializes reserving, answering and releasing calls."""
+
+
+def _counted(
+    call: SpentCall,
+) -> float:
+    """Return what a call counts against a budget: its cost, else its ceiling, else nothing."""
+
+    if call.cost_usd is not None:
+        return call.cost_usd
+
+    return 0.0 if call.ceiling_usd is None else call.ceiling_usd
+
+
+def _window(
+    moment: datetime | None,
+) -> str:
+    """Return a window's edge as stored."""
+
+    assert moment is not None
+
+    return _stored_time(moment)
+
+
+def _sum(
+    value: object,
+) -> float:
+    """Return a sum the database computed, as a float."""
+
+    if value is None:
+        return 0.0
+
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return float(str(value))
+
+    return float(value)
 
 
 def _text(
@@ -415,6 +807,10 @@ def _call(
 
 __all__ = [
     "MODEL_SPEND_TABLES",
+    "RESERVATION_SECONDS",
+    "Crossing",
+    "Hold",
+    "Reservation",
     "SPEND_KINDS",
     "InMemoryModelSpendRepository",
     "ModelSpendRepository",

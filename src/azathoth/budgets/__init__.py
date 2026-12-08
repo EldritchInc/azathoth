@@ -12,6 +12,7 @@ from azathoth.budgets.caps import (
     OutputAllowance,
     SqlBudgetRepository,
     SQLiteBudgetRepository,
+    usd,
 )
 from azathoth.budgets.ceilings import (
     ASCII_CHARACTERS_PER_TOKEN,
@@ -23,6 +24,15 @@ from azathoth.budgets.ceilings import (
     decision_ceiling,
     embedding_ceiling,
     tokens_at_most,
+)
+from azathoth.budgets.enforcement import (
+    BudgetExceededError,
+    budget_name,
+    crossing_refusal,
+    holds,
+    period,
+    raising_command,
+    unknown_refusal,
 )
 from azathoth.budgets.metering import (
     MeteredDecisionModel,
@@ -39,9 +49,13 @@ from azathoth.budgets.metering import (
 )
 from azathoth.budgets.spend import (
     MODEL_SPEND_TABLES,
+    RESERVATION_SECONDS,
     SPEND_KINDS,
+    Crossing,
+    Hold,
     InMemoryModelSpendRepository,
     ModelSpendRepository,
+    Reservation,
     SpendKind,
     SpentCall,
     SQLiteModelSpendRepository,
@@ -49,6 +63,18 @@ from azathoth.budgets.spend import (
 )
 
 __all__ = [
+    "RESERVATION_SECONDS",
+    "BudgetExceededError",
+    "Crossing",
+    "Hold",
+    "Reservation",
+    "budget_name",
+    "crossing_refusal",
+    "holds",
+    "period",
+    "raising_command",
+    "unknown_refusal",
+    "usd",
     "ASCII_CHARACTERS_PER_TOKEN",
     "SHOWS_CONTENT",
     "UNPRICED",
