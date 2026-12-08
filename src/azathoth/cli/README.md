@@ -193,6 +193,25 @@ azathoth
 │       ├── --per-month
 │       └── --output-allowance
 │
+├── wiki
+│   ├── subjects
+│   │   └── --output text|json
+│   ├── show <SUBJECT_ID>
+│   │   ├── --scope <SCOPE>
+│   │   ├── --at <TIME>
+│   │   └── --output text|json
+│   ├── history <SUBJECT_ID>
+│   ├── submissions <SUBJECT_ID>
+│   ├── receipt <SUBMISSION_ID>
+│   │   └── --output text|json
+│   ├── submit <FILE>
+│   │   └── --sensitivity public|internal|restricted
+│   ├── grants
+│   │   ├── --principal <PRINCIPAL>
+│   │   └── --output text|json
+│   ├── grant <PRINCIPAL> <COMPARTMENT>
+│   └── revoke <PRINCIPAL> <COMPARTMENT>
+│
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
 │   ├── list
@@ -4025,6 +4044,65 @@ hardware, to run it:
 ```text
 Step <STEP_ID> asked nothing. Model <MODEL> cannot be held to the budget per run: the model has no price, so what it may cost cannot be told before it is asked. Under a budget, only a call whose cost can be told is asked.
 ```
+
+# Read and Submit to the Wiki
+
+`azathoth wiki` reads the wiki as an operator does: in every compartment,
+of any label (ADR 0165). A step reads it as its run, through the standard
+wiki tools, and sees only what its caller may.
+
+```bash
+azathoth wiki subjects
+azathoth wiki show <SUBJECT_ID>
+```
+
+```text
+Subject: The way home from NetCost
+ID: <SUBJECT_ID>
+Scope: the whole subject
+At: <TIME>
+Stands: {"route": "Neptune Ave"}
+  Claim <CLAIM_ID>: new_fact, accepted <TIME>, timeless (stated)
+Submissions: 1 accepted, 1 waiting
+```
+
+While an overlay stands, `Stands` is the overlay's value, its claim says
+which claim it stands in place of, and `Underneath` is that claim. `--scope
+<SCOPE>` reads one scope of the subject, and `--at <TIME>`, a time with its
+zone, what stood then. A reading that shows restricted evidence ends with
+`Sensitivity: restricted`. `--output json` prints the service API's
+`WikiPage`.
+
+`wiki history <SUBJECT_ID>` lists every claim accepted of the subject, in
+any scope, with how it ended, if it has; `wiki submissions <SUBJECT_ID>`
+every submission naming it, and where each stands; and `wiki receipt
+<SUBMISSION_ID>` where one stands, with the judge's verdict once it is
+decided.
+
+`wiki submit <FILE>` submits the submission a JSON file holds, outside any
+run, as whoever runs the command, its evidence labelled `--sensitivity`
+when given. It waits for the instance's judge:
+
+```text
+Submitted <SUBMISSION_ID>; it waits for the instance's judge.
+```
+
+`wiki grant <PRINCIPAL> <COMPARTMENT>` lets the runs a principal starts read
+what is filed in a compartment, and `wiki revoke` takes it back; `wiki
+grants` lists them, with who granted each and when:
+
+```text
+Granted Alice the compartment family.
+Grants:
+  Alice: family, by Eris Discordia, <TIME>
+```
+
+Given `--remote`, every wiki command but `submit`, `grant` and `revoke` is
+the remote's `read_wiki_evidence` action, and a reading or a receipt of
+restricted evidence its `read_restricted` action too; `submit` is its
+`submit_wiki` action, and `grant` and `revoke` its `grant_wiki` action. A
+remote submits as the principal it authenticated, so evidence that says it
+comes from the caller is attested.
 
 # Trace Model Usage
 

@@ -93,6 +93,20 @@ ELSEWHERE: dict[str, str] = {
         "test_catalog_on_a_remote",
     ),
     **dict.fromkeys(("goal list", "goal show", "goal import"), "test_remote_option"),
+    **dict.fromkeys(
+        (
+            "wiki subjects",
+            "wiki show",
+            "wiki history",
+            "wiki submissions",
+            "wiki receipt",
+            "wiki submit",
+            "wiki grants",
+            "wiki grant",
+            "wiki revoke",
+        ),
+        "test_wiki_on_a_remote",
+    ),
     "model embed": "test_model_embed",
     "model providers": "test_model_providers",
 }

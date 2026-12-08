@@ -28,6 +28,7 @@ from azathoth.api.providers import ProviderSettings, language_models, model_dire
 from azathoth.api.remote import Remote, Remotes, reach
 from azathoth.api.running import Runs, configured_runtime
 from azathoth.api.spend import Spend
+from azathoth.api.wiki import Wiki
 from azathoth.context import Caller
 from azathoth.inputs import S3ContentLocation, S3ContentStore
 from azathoth.persistence import (
@@ -60,7 +61,8 @@ class Azathoth:
     Operations are grouped by what they act on: `workflows`, `tools`,
     `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
     `production` and `invocations`; `spend` and `budgets` say what it
-    spends and cap it; `remote`
+    spends and cap it; `wiki` reads, submits to and grants compartments of
+    its wiki; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -142,6 +144,7 @@ class Azathoth:
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
         self._spend = Spend(self._open_repositories, self._providers)
         self._budgets = Budgeting(self._open_repositories, self._author)
+        self._wiki = Wiki(self._open_repositories, self._caller, self._author)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(
@@ -260,6 +263,14 @@ class Azathoth:
         """Read and set the caps on what this instance spends (ADR 0164)."""
 
         return self._budgets
+
+    @property
+    def wiki(
+        self,
+    ) -> Wiki:
+        """Read, submit to and grant compartments of this instance's wiki (ADR 0165)."""
+
+        return self._wiki
 
     @property
     def runs(

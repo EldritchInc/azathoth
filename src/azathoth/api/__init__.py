@@ -210,6 +210,8 @@ from azathoth.api.models import (
     ToolTestCaseSummary,
     ToolUsage,
     ToolUsageWorkflow,
+    WikiPage,
+    WikiReceipt,
     WorkflowCheck,
     WorkflowDetail,
     WorkflowImport,
@@ -236,6 +238,7 @@ from azathoth.api.running import (
     Runs,
 )
 from azathoth.api.spend import SPEND_CSV_COLUMNS, Spend, spend_csv
+from azathoth.api.wiki import Wiki
 from azathoth.remote import (
     Capabilities,
     ComponentStatus,
@@ -482,6 +485,9 @@ __all__ = [
     "WorkflowReplaySummary",
     "WorkflowSummary",
     "Workflows",
+    "Wiki",
+    "WikiPage",
+    "WikiReceipt",
     "connect",
     "initialize",
     "open",

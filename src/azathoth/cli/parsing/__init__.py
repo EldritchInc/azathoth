@@ -238,6 +238,7 @@ from azathoth.cli.parsing.tools import (
     TOOL_VERSIONS_ACTION,
     add_tool_parser,
 )
+from azathoth.cli.parsing.wiki import WIKI_COMMAND, add_wiki_parser
 from azathoth.cli.parsing.worker import (
     WORKER_ACTION_ATTRIBUTE,
     WORKER_ALLOW_INPUT_BUCKET_ATTRIBUTE,
@@ -341,6 +342,8 @@ def build_parser() -> ArgumentParser:
 
     add_budget_parser(commands)
 
+    add_wiki_parser(commands)
+
     add_init_parser(commands)
     add_job_parser(commands)
     add_worker_parser(commands)
@@ -364,6 +367,8 @@ __all__ = [
     "BUDGET_SHOW_ACTION",
     "BUDGET_WORKFLOW_ATTRIBUTE",
     "add_budget_parser",
+    "WIKI_COMMAND",
+    "add_wiki_parser",
     "dollars",
     "BENCHMARK_ACTION_ATTRIBUTE",
     "BENCHMARK_ADD_CASE_ACTION",

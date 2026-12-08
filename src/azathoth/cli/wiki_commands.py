@@ -1,0 +1,467 @@
+"""Read, submit to and grant compartments of the wiki from the command line (ADR 0165).
+
+`azathoth wiki subjects`, `show`, `history`, `submissions` and `receipt`
+read the wiki in every compartment, of any label; `submit` submits claims
+and their evidence outside any run, to wait for the instance's judge; and
+`grants`, `grant` and `revoke` list and change the compartments each
+principal's runs read. Each asks the service API's `wiki`, here or on a
+remote.
+"""
+
+import json
+import sys
+from collections import Counter
+from collections.abc import Callable
+from datetime import datetime
+from pathlib import Path
+from typing import TypeVar
+from uuid import UUID
+
+from pydantic import JsonValue
+
+from azathoth import api
+from azathoth.cli.configuration import CliRuntimeConfiguration
+from azathoth.cli.dispatching.wiki import WikiHandlers
+from azathoth.cli.service import service_instance
+from azathoth.sensitivity import Sensitivity
+from azathoth.wiki import (
+    ClaimHistory,
+    ClaimRecord,
+    CompartmentGrant,
+    Lifetime,
+    LifetimeKind,
+    Receipt,
+    ReceiptState,
+    VerdictDecision,
+)
+
+T = TypeVar("T")
+
+
+def _asked(
+    ask: Callable[[api.Wiki], T],
+) -> T | None:
+    """Ask the wiki, here or on a remote; print why it refused and return None when it did."""
+
+    try:
+        return ask(service_instance(CliRuntimeConfiguration.from_environment()).wiki)
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return None
+
+
+def _value(
+    value: JsonValue,
+) -> str:
+    """Return a claim's value as one line of JSON."""
+
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _lifetime(
+    lifetime: Lifetime,
+) -> str:
+    """Return how long a claim lives, and whether its source said so."""
+
+    if lifetime.kind == LifetimeKind.SHORT_LIVED and lifetime.until is not None:
+        lasts = f"short-lived until {lifetime.until.isoformat()}"
+    else:
+        lasts = lifetime.kind.value
+
+    return f"{lasts} ({lifetime.basis.value})"
+
+
+def _claim(
+    record: ClaimRecord,
+) -> str:
+    """Return a claim's kind, when it was accepted and how long it lives."""
+
+    return (
+        f"{record.kind.value}, accepted {record.accepted_at.isoformat()}, "
+        f"{_lifetime(record.claim.lifetime)}"
+    )
+
+
+def _states(
+    receipts: tuple[Receipt, ...],
+) -> str:
+    """Return how many submissions are in each state, in the order states are listed."""
+
+    counted = Counter(receipt.state for receipt in receipts)
+
+    if not counted:
+        return "none"
+
+    return ", ".join(f"{counted[state]} {state.value}" for state in ReceiptState if counted[state])
+
+
+def render_page(
+    page: api.WikiPage,
+) -> str:
+    """Return what stands for a subject, as `azathoth wiki show` prints it."""
+
+    lines = [f"Subject: {page.subject.name}", f"ID: {page.subject.id}"]
+
+    if page.subject.aliases:
+        lines.append(f"Aliases: {', '.join(page.subject.aliases)}")
+
+    lines.append(f"Scope: {page.scope or 'the whole subject'}")
+    lines.append(f"At: {page.at.isoformat()}")
+
+    standing = page.standing.claim
+
+    if standing is None:
+        lines.append("Stands: nothing")
+    else:
+        lines.append(f"Stands: {_value(standing.claim.value)}")
+        covering = "" if standing.covers is None else f", in place of {standing.covers}"
+        lines.append(f"  Claim {standing.id}: {_claim(standing)}{covering}")
+
+        base = page.standing.base
+
+        if page.standing.overlay is not None and base is not None:
+            lines.append(f"Underneath: {_value(base.claim.value)}")
+            lines.append(f"  Claim {base.id}: {_claim(base)}")
+
+    lines.append(f"Submissions: {_states(page.receipts)}")
+
+    if page.sensitivity is not None:
+        lines.append(f"Sensitivity: {page.sensitivity.value}")
+
+    return "\n".join(lines)
+
+
+def _ended(
+    entry: ClaimHistory,
+) -> str:
+    """Return how a claim ended, after its acceptance, or nothing while it has not."""
+
+    end = entry.end
+
+    if end is None:
+        return ""
+
+    said = f"; {end.kind.value} {end.ended_at.isoformat()}"
+
+    if end.by is not None:
+        said += f" by {end.by}"
+
+    return f"{said}: {end.reason}" if end.reason else said
+
+
+def render_history(
+    page: api.WikiPage,
+) -> str:
+    """Return every claim accepted of a subject, as `azathoth wiki history` prints them."""
+
+    if not page.history:
+        return f"History of {page.subject.name}: none"
+
+    lines = [f"History of {page.subject.name}:"]
+
+    for entry in page.history:
+        scope = f"[{entry.record.claim.scope}] " if entry.record.claim.scope else ""
+        lines.append(f"  {entry.record.id} {scope}{_value(entry.record.claim.value)}")
+        lines.append(f"    {_claim(entry.record)}{_ended(entry)}")
+
+    return "\n".join(lines)
+
+
+def _counted(
+    count: int,
+    one: str,
+    many: str,
+) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
+def render_submissions(
+    page: api.WikiPage,
+) -> str:
+    """Return every submission naming a subject, as `azathoth wiki submissions` prints them."""
+
+    if not page.submissions:
+        return f"Submissions of {page.subject.name}: none"
+
+    lines = [f"Submissions of {page.subject.name}:"]
+
+    for record, receipt in zip(page.submissions, page.receipts, strict=True):
+        line = (
+            f"  {record.id}: {receipt.state.value}, submitted {record.submitted_at.isoformat()}, "
+            f"{_counted(len(record.submission.claims), 'claim', 'claims')}, "
+            f"{_counted(len(record.evidence), 'item of evidence', 'items of evidence')}"
+        )
+
+        if record.submission.kind is not None:
+            line += f", as {record.submission.kind.value}"
+
+        lines.append(line)
+
+    return "\n".join(lines)
+
+
+def render_receipt(
+    shown: api.WikiReceipt,
+) -> str:
+    """Return where a submission stands, as `azathoth wiki receipt` prints it."""
+
+    receipt = shown.receipt
+    lines = [
+        f"Submission: {receipt.submission_id}",
+        f"State: {receipt.state.value}",
+        f"Submitted: {receipt.submitted_at.isoformat()}",
+    ]
+
+    verdict = receipt.verdict
+
+    if verdict is not None and receipt.decided_at is not None:
+        lines.append(f"Decided: {receipt.decided_at.isoformat()}")
+        lines.append(
+            f"Judge: workflow {verdict.judge.workflow_id}, revision {verdict.judge.revision}"
+        )
+
+        if verdict.decision == VerdictDecision.ACCEPT and verdict.kind is not None:
+            lines.append(f"Accepted As: {verdict.kind.value}")
+
+        if verdict.reason:
+            lines.append(f"Reason: {verdict.reason}")
+
+        if verdict.missing:
+            lines.append(f"Missing: {'; '.join(verdict.missing)}")
+
+    if shown.sensitivity is not None:
+        lines.append(f"Sensitivity: {shown.sensitivity.value}")
+
+    return "\n".join(lines)
+
+
+def render_grants(
+    grants: tuple[CompartmentGrant, ...],
+) -> str:
+    """Return compartments granted, as `azathoth wiki grants` prints them."""
+
+    if not grants:
+        return "Grants: none"
+
+    return "\n".join(
+        [
+            "Grants:",
+            *(
+                f"  {grant.principal}: {grant.compartment}, by {grant.granted_by or 'unknown'}, "
+                f"{grant.granted_at.isoformat()}"
+                for grant in grants
+            ),
+        ]
+    )
+
+
+def _json(
+    value: object,
+) -> str:
+    """Return a value of the service API, or a list of them, as indented JSON."""
+
+    if isinstance(value, tuple):
+        return json.dumps([item.model_dump(mode="json") for item in value], indent=2)
+
+    assert isinstance(value, api.ApiModel)
+
+    return value.model_dump_json(indent=2)
+
+
+def wiki_subjects(
+    output: str,
+) -> int:
+    """Print every subject the wiki keeps, by name."""
+
+    subjects = _asked(lambda wiki: wiki.subjects())
+
+    if subjects is None:
+        return 1
+
+    if output == "json":
+        print(_json(subjects))
+    elif not subjects:
+        print("Subjects: none")
+    else:
+        print("\n".join(["Subjects:", *(f"  {each.id}  {each.name}" for each in subjects)]))
+
+    return 0
+
+
+def _page(
+    subject_id: UUID,
+    scope: str = "",
+    at: datetime | None = None,
+) -> api.WikiPage | None:
+    return _asked(lambda wiki: wiki.read(subject_id, scope=scope, at=at))
+
+
+def wiki_show(
+    subject_id: UUID,
+    scope: str,
+    at: datetime | None,
+    output: str,
+) -> int:
+    """Print what stands for a subject and scope."""
+
+    page = _page(subject_id, scope, at)
+
+    if page is None:
+        return 1
+
+    print(_json(page) if output == "json" else render_page(page))
+
+    return 0
+
+
+def wiki_history(
+    subject_id: UUID,
+) -> int:
+    """Print every claim accepted of a subject, and its end."""
+
+    page = _page(subject_id)
+
+    if page is None:
+        return 1
+
+    print(render_history(page))
+
+    return 0
+
+
+def wiki_submissions(
+    subject_id: UUID,
+) -> int:
+    """Print every submission naming a subject, and its state."""
+
+    page = _page(subject_id)
+
+    if page is None:
+        return 1
+
+    print(render_submissions(page))
+
+    return 0
+
+
+def wiki_receipt(
+    submission_id: UUID,
+    output: str,
+) -> int:
+    """Print where a submission stands."""
+
+    shown = _asked(lambda wiki: wiki.receipt(submission_id))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_receipt(shown))
+
+    return 0
+
+
+def wiki_submit(
+    path: Path,
+    sensitivity: Sensitivity | None,
+) -> int:
+    """Submit the submission a file holds, outside any run, and say it waits for the judge."""
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"Unable to read {path}: {exc}", file=sys.stderr)
+
+        return 1
+
+    shown = _asked(lambda wiki: wiki.submit(text, sensitivity=sensitivity))
+
+    if shown is None:
+        return 1
+
+    print(f"Submitted {shown.receipt.submission_id}; it waits for the instance's judge.")
+
+    return 0
+
+
+def wiki_grants(
+    principal: str | None,
+    output: str,
+) -> int:
+    """Print the compartments granted one principal, or every principal."""
+
+    grants = _asked(lambda wiki: wiki.grants(principal))
+
+    if grants is None:
+        return 1
+
+    print(_json(grants) if output == "json" else render_grants(grants))
+
+    return 0
+
+
+def wiki_grant(
+    principal: str,
+    compartment: str,
+) -> int:
+    """Grant a principal a compartment, and print what they hold."""
+
+    grants = _asked(lambda wiki: wiki.grant(principal, compartment))
+
+    if grants is None:
+        return 1
+
+    print(f"Granted {principal} the compartment {compartment}.")
+    print(render_grants(grants))
+
+    return 0
+
+
+def wiki_revoke(
+    principal: str,
+    compartment: str,
+) -> int:
+    """Revoke a compartment granted a principal, and print what they still hold."""
+
+    grants = _asked(lambda wiki: wiki.revoke(principal, compartment))
+
+    if grants is None:
+        return 1
+
+    print(f"Revoked the compartment {compartment} from {principal}.")
+    print(render_grants(grants))
+
+    return 0
+
+
+WIKI_HANDLERS = WikiHandlers(
+    subjects=wiki_subjects,
+    show=wiki_show,
+    history=wiki_history,
+    submissions=wiki_submissions,
+    receipt=wiki_receipt,
+    submit=wiki_submit,
+    grants=wiki_grants,
+    grant=wiki_grant,
+    revoke=wiki_revoke,
+)
+"""What each `azathoth wiki` command runs."""
+
+
+__all__ = [
+    "WIKI_HANDLERS",
+    "render_grants",
+    "render_history",
+    "render_page",
+    "render_receipt",
+    "render_submissions",
+    "wiki_grant",
+    "wiki_grants",
+    "wiki_history",
+    "wiki_receipt",
+    "wiki_revoke",
+    "wiki_show",
+    "wiki_subjects",
+    "wiki_submissions",
+    "wiki_submit",
+]

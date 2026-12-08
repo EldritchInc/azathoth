@@ -1,0 +1,107 @@
+"""Wiki command dispatch for the Azathoth CLI (ADR 0165)."""
+
+from argparse import Namespace
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import cast
+from uuid import UUID
+
+from azathoth.cli.parsing.wiki import (
+    WIKI_ACTION_ATTRIBUTE,
+    WIKI_AT_ATTRIBUTE,
+    WIKI_COMPARTMENT_ATTRIBUTE,
+    WIKI_DOCUMENT_ATTRIBUTE,
+    WIKI_GRANT_ACTION,
+    WIKI_GRANTS_ACTION,
+    WIKI_HISTORY_ACTION,
+    WIKI_OUTPUT_ATTRIBUTE,
+    WIKI_PRINCIPAL_ATTRIBUTE,
+    WIKI_RECEIPT_ACTION,
+    WIKI_REVOKE_ACTION,
+    WIKI_SCOPE_ATTRIBUTE,
+    WIKI_SENSITIVITY_ATTRIBUTE,
+    WIKI_SHOW_ACTION,
+    WIKI_SUBJECT_ATTRIBUTE,
+    WIKI_SUBJECTS_ACTION,
+    WIKI_SUBMISSION_ATTRIBUTE,
+    WIKI_SUBMISSIONS_ACTION,
+    WIKI_SUBMIT_ACTION,
+)
+from azathoth.sensitivity import Sensitivity
+
+
+@dataclass(frozen=True)
+class WikiHandlers:
+    """What each wiki command runs, returning its exit code."""
+
+    subjects: Callable[[str], int]
+    show: Callable[[UUID, str, datetime | None, str], int]
+    history: Callable[[UUID], int]
+    submissions: Callable[[UUID], int]
+    receipt: Callable[[UUID, str], int]
+    submit: Callable[[Path, Sensitivity | None], int]
+    grants: Callable[[str | None, str], int]
+    grant: Callable[[str, str], int]
+    revoke: Callable[[str, str], int]
+
+
+def dispatch_wiki_command(
+    arguments: Namespace,
+    *,
+    handlers: WikiHandlers,
+) -> int | None:
+    """Dispatch one parsed wiki command; None when it names no action."""
+
+    action = cast(str | None, getattr(arguments, WIKI_ACTION_ATTRIBUTE, None))
+    output = cast(str, getattr(arguments, WIKI_OUTPUT_ATTRIBUTE, "text"))
+
+    if action == WIKI_SUBJECTS_ACTION:
+        return handlers.subjects(output)
+
+    if action == WIKI_SHOW_ACTION:
+        return handlers.show(
+            cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)),
+            cast(str, getattr(arguments, WIKI_SCOPE_ATTRIBUTE)),
+            cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
+            output,
+        )
+
+    if action == WIKI_HISTORY_ACTION:
+        return handlers.history(cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)))
+
+    if action == WIKI_SUBMISSIONS_ACTION:
+        return handlers.submissions(cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)))
+
+    if action == WIKI_RECEIPT_ACTION:
+        return handlers.receipt(cast(UUID, getattr(arguments, WIKI_SUBMISSION_ATTRIBUTE)), output)
+
+    if action == WIKI_SUBMIT_ACTION:
+        return handlers.submit(
+            cast(Path, getattr(arguments, WIKI_DOCUMENT_ATTRIBUTE)),
+            cast(Sensitivity | None, getattr(arguments, WIKI_SENSITIVITY_ATTRIBUTE)),
+        )
+
+    if action == WIKI_GRANTS_ACTION:
+        return handlers.grants(
+            cast(str | None, getattr(arguments, WIKI_PRINCIPAL_ATTRIBUTE)), output
+        )
+
+    if action in (WIKI_GRANT_ACTION, WIKI_REVOKE_ACTION):
+        granted = (
+            cast(str, getattr(arguments, WIKI_PRINCIPAL_ATTRIBUTE)),
+            cast(str, getattr(arguments, WIKI_COMPARTMENT_ATTRIBUTE)),
+        )
+
+        return (
+            handlers.grant(*granted) if action == WIKI_GRANT_ACTION else handlers.revoke(*granted)
+        )
+
+    return None
+
+
+__all__ = [
+    "WikiHandlers",
+    "dispatch_wiki_command",
+]

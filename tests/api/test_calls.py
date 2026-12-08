@@ -321,3 +321,23 @@ def test_only_budgets_are_set_by_the_set_budget_action() -> None:
     ]
 
     assert sets_budgets == ["budgets.set", "budgets.clear", "budgets.set_output_allowance"]
+
+
+def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it() -> None:
+    wiki = {call.name: call for call in SERVICE_CALLS if call.name.startswith("wiki.")}
+
+    assert {name: call.actions for name, call in wiki.items()} == {
+        "wiki.subjects": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.read": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.receipt": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.submit": (Action.SUBMIT_WIKI,),
+        "wiki.grants": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.grant": (Action.GRANT_WIKI,),
+        "wiki.revoke": (Action.GRANT_WIKI,),
+    }
+
+    for call in wiki.values():
+        if Action.READ_WIKI_EVIDENCE in call.actions:
+            assert AuditEventKind.WIKI_READ in call.audit, call.name
+
+    assert {name for name, call in wiki.items() if call.also} == {"wiki.read", "wiki.receipt"}

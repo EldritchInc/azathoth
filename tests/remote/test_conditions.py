@@ -20,7 +20,13 @@ EXAMPLES = Path(__file__).parents[2] / "examples" / "tools"
 MISSING = UUID("c1080000-0000-4000-8000-000000000001")
 
 READS = frozenset(
-    {Action.READ_CAPABILITIES, Action.READ_CATALOG, Action.READ_RUNS, Action.READ_PORTFOLIO}
+    {
+        Action.READ_CAPABILITIES,
+        Action.READ_CATALOG,
+        Action.READ_RUNS,
+        Action.READ_PORTFOLIO,
+        Action.READ_WIKI_EVIDENCE,
+    }
 )
 """The actions of a call that only reads."""
 
