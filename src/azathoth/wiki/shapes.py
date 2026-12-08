@@ -380,10 +380,16 @@ class SubmissionKind(StrEnum):
 
 
 class Submission(BaseModel):
-    """Claims proposed on evidence, of a kind, or with the kind left to the judge."""
+    """Claims proposed on evidence, of a kind, or with the kind left to the judge.
+
+    A claim names a subject the wiki keeps, or one the submission introduces
+    in `subjects`; an introduced subject is kept once its submission is
+    accepted.
+    """
 
     model_config = _FROZEN
 
+    subjects: tuple[Subject, ...] = Field(default=(), max_length=MAX_ITEMS)
     claims: tuple[Claim, ...] = Field(min_length=1, max_length=MAX_ITEMS)
     evidence: tuple[Evidence, ...] = Field(min_length=1, max_length=MAX_ITEMS)
     kind: SubmissionKind | None = None
@@ -392,7 +398,10 @@ class Submission(BaseModel):
     def check_claims(
         self,
     ) -> Self:
-        """Require one claim per subject and scope, and an overlay's claims to end."""
+        """Require subjects introduced once, a claim per subject and scope, and overlays to end."""
+
+        if len({subject.id for subject in self.subjects}) != len(self.subjects):
+            raise ValueError("A submission introduces each subject once.")
 
         places = [(claim.subject_id, claim.scope) for claim in self.claims]
 

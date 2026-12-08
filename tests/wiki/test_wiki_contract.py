@@ -9,16 +9,16 @@ invocation, and whose initial context opens with the invocation event.
 
 But a child is always started as a production invocation, by a step of
 whatever run started it, in its parent's process or in its own. So whether
-a run's tree is production is its root's to say, and nothing yet carries
-that down a tree: a child's lineage names its root, its depth, its label
-and its budget, and no more.
+a run's tree is production is its root's to say, and a child's lineage
+carries it down the tree, beside its root, depth, label and budget, and
+who started the tree.
 
 A step attempt keeps its identity across a resume: an attempt that never
 finished runs again under the same number, so what a step writes once is
 keyed by its run, step and attempt, as a child it starts already is
 (ADR 0105).
 
-A run records no caller. Whoever started it is the instance's author
+A run records no caller of its own. Whoever started it is the instance's author
 locally, and the principal a remote's authenticator named on a remote; an
 invocation's caller metadata is only what the caller chose to send. A
 principal says who the caller is, never how they signed in.
@@ -122,16 +122,27 @@ def test_a_child_of_a_workflow_run_is_itself_a_production_invocation(
     assert lineage is not None
     assert lineage.root == LineageRun(workflow_id=PARENT_ID, run_id=parent.id)
     assert lineage.parent.step_id == PARENT_STEP_ID
+    assert lineage.production is False
 
 
-def test_lineage_carries_a_trees_root_depth_label_and_budget_and_no_more() -> None:
-    assert set(StepLineage.model_fields) == {"step", "depth", "root", "sensitivity", "budget_usd"}
+def test_lineage_carries_a_trees_root_depth_label_budget_production_and_caller() -> None:
+    assert set(StepLineage.model_fields) == {
+        "step",
+        "depth",
+        "root",
+        "sensitivity",
+        "budget_usd",
+        "production",
+        "caller",
+    }
     assert set(WorkflowLineage.model_fields) == {
         "parent",
         "depth",
         "root",
         "sensitivity",
         "budget_usd",
+        "production",
+        "caller",
     }
     assert set(LineageRun.model_fields) == {"workflow_id", "run_id"}
 

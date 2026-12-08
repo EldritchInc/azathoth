@@ -87,7 +87,10 @@ from azathoth.tools import (
 )
 from azathoth.wiki import (
     WIKI_TABLES,
+    RunMemory,
+    SQLiteRunMemory,
     SQLiteWikiRepository,
+    SqlRunMemory,
     SqlWikiRepository,
     WikiRepository,
 )
@@ -362,6 +365,16 @@ class Repositories:
         path = self._sqlite_path
 
         return SQLiteWikiRepository(path) if path is not None else SqlWikiRepository(self._database)
+
+    @cached_property
+    def run_memory(
+        self,
+    ) -> RunMemory:
+        """Return where each tree not started for production keeps what it submitted (ADR 0165)."""
+
+        path = self._sqlite_path
+
+        return SQLiteRunMemory(path) if path is not None else SqlRunMemory(self._database)
 
     @cached_property
     def replay_answers(

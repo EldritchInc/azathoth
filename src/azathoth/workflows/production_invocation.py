@@ -9,6 +9,9 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from azathoth.context import (
+    PRODUCTION_INVOCATION_EVENT_TYPE as PRODUCTION_INVOCATION_EVENT_TYPE,
+)
+from azathoth.context import (
     Context,
     ContextEvent,
     WorkflowLineage,
@@ -22,7 +25,6 @@ from azathoth.inputs import (
 from azathoth.sensitivity import Sensitivity
 from azathoth.workflows.input import create_workflow_input_events
 
-PRODUCTION_INVOCATION_EVENT_TYPE = "production.invocation.received"
 PRODUCTION_INVOCATION_PRODUCER = "azathoth.production"
 
 MAX_IDEMPOTENCY_KEY_LENGTH = 255

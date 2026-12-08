@@ -129,6 +129,7 @@ VERSION_11_TABLE_NAMES = (
     "wiki_verdicts",
     "wiki_claims",
     "wiki_claim_ends",
+    "wiki_run_memory",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)

@@ -1,5 +1,12 @@
 """The wiki's mechanics: what a workflow may submit, read, and have judged (ADR 0165)."""
 
+from azathoth.wiki.access import (
+    WikiAccess,
+    WikiReading,
+    WikiSubmissionError,
+    record_evidence,
+    submission_key,
+)
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
     MAX_COMPARTMENT_LENGTH,
@@ -33,8 +40,12 @@ from azathoth.wiki.storage import (
     ClaimEndKind,
     ClaimHistory,
     ClaimRecord,
+    InMemoryRunMemory,
     InMemoryWikiRepository,
+    RunMemory,
+    SQLiteRunMemory,
     SQLiteWikiRepository,
+    SqlRunMemory,
     SqlWikiRepository,
     Standing,
     SubmissionRecord,
@@ -84,4 +95,13 @@ __all__ = [
     "WikiConflictError",
     "WikiRepository",
     "standing_of",
+    "InMemoryRunMemory",
+    "RunMemory",
+    "SQLiteRunMemory",
+    "SqlRunMemory",
+    "WikiAccess",
+    "WikiReading",
+    "WikiSubmissionError",
+    "record_evidence",
+    "submission_key",
 ]

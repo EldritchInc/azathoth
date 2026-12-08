@@ -147,8 +147,33 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_run_memory",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_run_memory (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    root_run_id TEXT NOT NULL,
+                    submission_key TEXT UNIQUE,
+                    submitted_at TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                wiki_run_memory_by_root
+            ON
+                wiki_run_memory (root_run_id)
+            """,
+        ),
+    ),
 )
-"""The wiki's tables, first declared in schema version 11, so nothing is backfilled."""
+"""The wiki's tables, first declared in schema version 11, so nothing is backfilled.
+
+`wiki_run_memory` is not the wiki: it holds what a tree not started for
+production submitted, read only by that tree (ADR 0165).
+"""
 
 
 class WikiConflictError(Exception):
@@ -1047,6 +1072,211 @@ class SQLiteWikiRepository(SqlWikiRepository):
         super().__init__(SQLiteDatabase(database))
 
 
+# A tree's own memory
+
+
+class RunMemory(Protocol):
+    """Keep what each tree not started for production submitted, for that tree alone.
+
+    It never reaches the wiki: no judge sees it, and no other tree reads it.
+    A submission written under a key is written once, as in the wiki.
+    """
+
+    def record_submission(
+        self,
+        root_run_id: UUID,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a tree's submission, or return the one already kept under its key.
+
+        Raises:
+            WikiConflictError: A submission with its id is already kept, or
+                another submission is kept under its key.
+        """
+
+        ...
+
+    def submission(
+        self,
+        root_run_id: UUID,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return one of a tree's submissions, or None."""
+
+        ...
+
+    def submissions(
+        self,
+        root_run_id: UUID,
+        subject_id: UUID | None = None,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return a tree's submissions, of one subject or all, oldest first."""
+
+        ...
+
+
+class InMemoryRunMemory:
+    """Keep each tree's own memory in memory, for one process."""
+
+    def __init__(self) -> None:
+        self._submissions: dict[UUID, tuple[UUID, SubmissionRecord]] = {}
+        self._keys: dict[str, UUID] = {}
+
+    def record_submission(
+        self,
+        root_run_id: UUID,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a tree's submission, or return the one already kept under its key."""
+
+        if record.key is not None and record.key in self._keys:
+            return _same(self._submissions[self._keys[record.key]][1], record)
+
+        if record.id in self._submissions:
+            raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+        self._submissions[record.id] = (root_run_id, record)
+
+        if record.key is not None:
+            self._keys[record.key] = record.id
+
+        return record
+
+    def submission(
+        self,
+        root_run_id: UUID,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return one of a tree's submissions, or None."""
+
+        kept = self._submissions.get(submission_id)
+
+        return kept[1] if kept is not None and kept[0] == root_run_id else None
+
+    def submissions(
+        self,
+        root_run_id: UUID,
+        subject_id: UUID | None = None,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return a tree's submissions, of one subject or all, oldest first."""
+
+        return tuple(
+            sorted(
+                (
+                    record
+                    for root, record in self._submissions.values()
+                    if root == root_run_id
+                    and (subject_id is None or subject_id in record.subject_ids)
+                ),
+                key=_by_submitted,
+            )
+        )
+
+
+class SqlRunMemory:
+    """Keep each tree's own memory in either database."""
+
+    def __init__(
+        self,
+        database: Database,
+    ) -> None:
+        self._database = database
+        database.prepare(WIKI_TABLES)
+
+    def record_submission(
+        self,
+        root_run_id: UUID,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a tree's submission, or return the one already kept under its key."""
+
+        with self._database.transaction(lock="wiki_run_memory") as session:
+            if record.key is not None:
+                kept = session.fetchone(
+                    "SELECT document FROM wiki_run_memory WHERE submission_key = ?",
+                    (record.key,),
+                )
+
+                if kept is not None:
+                    return _same(SubmissionRecord.model_validate_json(_document(kept)), record)
+
+            if not _absent(session, "SELECT id FROM wiki_run_memory WHERE id = ?", str(record.id)):
+                raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+            session.execute(
+                """
+                INSERT INTO wiki_run_memory (
+                    id,
+                    root_run_id,
+                    submission_key,
+                    submitted_at,
+                    document
+                )
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    str(record.id),
+                    str(root_run_id),
+                    record.key,
+                    record.submitted_at.isoformat(),
+                    record.model_dump_json(),
+                ),
+            )
+
+        return record
+
+    def submission(
+        self,
+        root_run_id: UUID,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return one of a tree's submissions, or None."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(
+                "SELECT document FROM wiki_run_memory WHERE id = ? AND root_run_id = ?",
+                (str(submission_id), str(root_run_id)),
+            )
+
+        return None if row is None else SubmissionRecord.model_validate_json(_document(row))
+
+    def submissions(
+        self,
+        root_run_id: UUID,
+        subject_id: UUID | None = None,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return a tree's submissions, of one subject or all, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                "SELECT document FROM wiki_run_memory WHERE root_run_id = ?",
+                (str(root_run_id),),
+            )
+
+        records = (SubmissionRecord.model_validate_json(_document(row)) for row in rows)
+
+        return tuple(
+            sorted(
+                (
+                    record
+                    for record in records
+                    if subject_id is None or subject_id in record.subject_ids
+                ),
+                key=_by_submitted,
+            )
+        )
+
+
+class SQLiteRunMemory(SqlRunMemory):
+    """Keep each tree's own memory in a SQLite database."""
+
+    def __init__(
+        self,
+        database: str | Path,
+    ) -> None:
+        super().__init__(SQLiteDatabase(database))
+
+
 def _same(
     kept: SubmissionRecord,
     record: SubmissionRecord,
@@ -1137,7 +1367,11 @@ __all__ = [
     "ClaimEndKind",
     "ClaimHistory",
     "ClaimRecord",
+    "InMemoryRunMemory",
     "InMemoryWikiRepository",
+    "RunMemory",
+    "SQLiteRunMemory",
+    "SqlRunMemory",
     "SQLiteWikiRepository",
     "SqlWikiRepository",
     "Standing",
