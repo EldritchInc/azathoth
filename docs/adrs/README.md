@@ -186,3 +186,4 @@ requests that made it:
 - [ADR 0161: Give Each Step Only What It Reads](0161-give-each-step-only-what-it-reads.md)
 - [ADR 0162: Price Spend at the Price in Effect When Each Call Ran](0162-price-spend-at-the-price-in-effect-when-each-call-ran.md)
 - [ADR 0163: Declare What a Tool Does and What It May Be Given](0163-declare-what-a-tool-does-and-what-it-may-be-given.md)
+- [ADR 0164: Cap What an Instance Spends on Models](0164-cap-what-an-instance-spends-on-models.md)

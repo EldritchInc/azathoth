@@ -14,7 +14,9 @@ for its models; it now starts none, and asks each provider once. It also
 stores a run's context once: a run of 100 steps took 9,592 KiB, and now
 takes 359 KiB. Each step is given only what it reads, and spend prices
 every call at the price in effect when it ran. Tools say what they do and
-what data they may be given, and an instance can refuse what they do.
+what data they may be given, and an instance can refuse what they do. An
+operator can cap what the instance spends on models, and a call that would
+cross a cap is refused before its model is asked.
 
 ### Child Workflows
 
@@ -116,6 +118,41 @@ what data they may be given, and an instance can refuse what they do.
   internal data." Declare its `data_labels`, or declare them here with
   `azathoth tool policy`. Refusing any side effect refuses every tool that
   declares none, since it may do anything.
+
+### Budgets
+
+- Every model call is written to the spend ledger as it is answered: the
+  model asked and the one that answered, its tokens, its cost, and, for a
+  step's call, its run and the root of its tree ([ADR 0164](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0164-cap-what-an-instance-spends-on-models.md)).
+  Judges' calls and embeddings are written too.
+- `azathoth budget set` sets a budget `--per-run` (with `--workflow
+  <WORKFLOW_ID>`, of one workflow's runs), `--per-day`, `--per-week` or
+  `--per-month`, in US dollars, recording who set it and when. `budget
+  show` lists them, and `budget clear` clears one. A budget per run counts
+  a run and every child it starts; the others count UTC calendar periods,
+  a week from Monday. The service API's `budgets` does the same. On a
+  remote, setting and clearing is the new `set_budget` action, audited as
+  `budget_set` and `budget_cleared`.
+- Before a call held to a budget is asked, Azathoth works out what it may
+  cost: its prompt's tokens, counted high, at the input price, and the
+  output allowance at the output price. The allowance is 4,096 tokens
+  until `azathoth budget set --output-allowance <TOKENS>` sets it.
+- A call whose cost would take spend past a budget is refused before its
+  model is asked, and its step fails without retrying: "Step <STEP_ID>
+  asked nothing. Model <MODEL> may cost up to $0.0615, which would take
+  spend past the budget per day of $5.00: $4.98 spent and $0.005 reserved
+  today (UTC)." A judge refused ends judging, a production caller is told
+  why, and the service API's embed raises `api.BudgetExceededError`, code
+  `budget_exceeded`.
+- `azathoth workflow run --budget-usd <USD>`, and `runs.run(budget_usd=...)`,
+  hold one run and every child it starts to a budget below the budget per
+  run; one above it is refused before the run starts. `runs.readiness`
+  says, as `spent_budgets`, each budget per day, week or month already
+  spent.
+- Under any budget, a model with no price, or a prompt that shows an image
+  or a document, is refused, since what it may cost cannot be told before
+  it is asked. A model on your own hardware priced at zero runs. With no
+  budget set, nothing is refused.
 
 ### Runs Stored Once
 

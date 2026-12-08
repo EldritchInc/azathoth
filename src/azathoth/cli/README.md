@@ -4001,6 +4001,22 @@ azathoth workflow run <WORKFLOW_ID> --input '"claim 412"' --budget-usd 0.25
 A run's budget may lower the budget per run of $0.10, but not raise it to $0.25.
 ```
 
+A call that would take the run past its own budget is refused the same way,
+and is told to start the run again with more:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget this run was given of $0.05: $0.00 spent and $0.00 reserved in run <ROOT_RUN_ID>. Start the run again with a larger `--budget-usd`.
+```
+
+Under any budget, a call whose cost cannot be told before it is asked, to a
+model with no price or with a prompt that shows an image or a document, is
+refused. Give the model a price, or priced at zero if it runs on your own
+hardware, to run it:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> cannot be held to the budget per run: the model has no price, so what it may cost cannot be told before it is asked. Under a budget, only a call whose cost can be told is asked.
+```
+
 # Trace Model Usage
 
 Show everywhere one exact model is depended upon with:

@@ -1,7 +1,8 @@
 # Budgets
 
 `azathoth.budgets` keeps what this instance spends on models, call by call,
-and the caps its operator sets on that (ADR 0164).
+and the caps its operator sets on that
+([ADR 0164](../../../docs/adrs/0164-cap-what-an-instance-spends-on-models.md)).
 
 ```python
 from azathoth.budgets import SpendMeter, SpentCall, metered_registry
