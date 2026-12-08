@@ -32,7 +32,8 @@ replay key, and of the runs whose answers are never replayed (ADR 0153).
 Version 11 adds the tables of the data labels an operator declares each tool
 implementation may be given, and of the side effects the instance refuses
 tools do (ADR 0163), and the tables of the spend ledger of every model call and
-of the caps the operator sets on spend (ADR 0164).
+of the caps the operator sets on spend (ADR 0164), and the tables of the wiki's
+subjects, submissions, verdicts, claims and their ends (ADR 0165).
 """
 
 Parameter = str | int | float | bytes | None

@@ -1,0 +1,1149 @@
+"""Where the wiki keeps what it was given and what was decided, changing and removing none of it.
+
+Every submission is kept, with its evidence as recorded, decided or not;
+every verdict is kept beside it. An accepted claim is kept as it was
+accepted. When a claim stops standing, that is kept too, as its end: it was
+superseded by a correction, retired with a reason, or it expired. Nothing is
+updated in place and nothing is deleted (ADR 0165).
+
+What stands for a subject and scope at a moment is worked out from that
+history: the latest accepted claim that has not ended and whose lifetime
+still holds, with a live overlay standing in its place while it lasts.
+"""
+
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Final, Protocol, Self
+from uuid import UUID, uuid4
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from azathoth.persistence import (
+    Database,
+    IntegrityError,
+    Row,
+    Session,
+    SQLiteDatabase,
+    Table,
+    require_text,
+)
+from azathoth.wiki.shapes import (
+    MAX_REASON_LENGTH,
+    Claim,
+    LifetimeKind,
+    Receipt,
+    RecordedEvidence,
+    Subject,
+    Submission,
+    SubmissionKind,
+    Verdict,
+    shape_digest,
+)
+
+MAX_SUBMISSION_KEY_LENGTH: Final = 255
+"""The most characters the key a submission is written once under holds."""
+
+_FROZEN: Final = ConfigDict(frozen=True, extra="forbid")
+
+WIKI_TABLES: Final = (
+    Table(
+        name="wiki_subjects",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_subjects (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_submissions",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_submissions (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    submission_key TEXT UNIQUE,
+                    run_id TEXT,
+                    submitted_at TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_submission_subjects",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_submission_subjects (
+                    submission_id TEXT NOT NULL,
+                    subject_id TEXT NOT NULL,
+                    PRIMARY KEY (submission_id, subject_id)
+                )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                wiki_submission_subjects_by_subject
+            ON
+                wiki_submission_subjects (subject_id)
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_verdicts",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_verdicts (
+                    submission_id TEXT NOT NULL PRIMARY KEY,
+                    run_id TEXT,
+                    decided_at TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_claims",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_claims (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    submission_id TEXT NOT NULL,
+                    subject_id TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    accepted_at TEXT NOT NULL,
+                    ends_at TEXT,
+                    document TEXT NOT NULL
+                )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                wiki_claims_by_subject
+            ON
+                wiki_claims (subject_id)
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_claim_ends",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_claim_ends (
+                    claim_id TEXT NOT NULL PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    ended_at TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+)
+"""The wiki's tables, first declared in schema version 11, so nothing is backfilled."""
+
+
+class WikiConflictError(Exception):
+    """A write would change or contradict what the wiki already keeps."""
+
+
+def _utc(
+    moment: datetime,
+) -> datetime:
+    """Return a time with an offset as the same moment in UTC."""
+
+    return moment.astimezone(UTC)
+
+
+# Records
+
+
+class SubmissionRecord(BaseModel):
+    """A submission as the wiki keeps it: its evidence as recorded, when, by which run.
+
+    A submission written under a key is written once: one written again
+    under the same key is the one already kept (ADR 0105).
+    """
+
+    model_config = _FROZEN
+
+    id: UUID = Field(default_factory=uuid4)
+    submission: Submission
+    evidence: tuple[RecordedEvidence, ...]
+    submitted_at: AwareDatetime
+    run_id: UUID | None = None
+    key: str | None = Field(default=None, min_length=1, max_length=MAX_SUBMISSION_KEY_LENGTH)
+
+    @field_validator("submitted_at")
+    @classmethod
+    def in_utc(
+        cls,
+        submitted_at: datetime,
+    ) -> datetime:
+        """Keep when it was submitted as the same moment in UTC."""
+
+        return _utc(submitted_at)
+
+    @model_validator(mode="after")
+    def check_evidence(
+        self,
+    ) -> Self:
+        """Require the submission's evidence, in order, each recorded once."""
+
+        if tuple(recorded.evidence for recorded in self.evidence) != self.submission.evidence:
+            raise ValueError("A submission's record holds its evidence as recorded, in order.")
+
+        if len({recorded.id for recorded in self.evidence}) != len(self.evidence):
+            raise ValueError("Each item of evidence is recorded once.")
+
+        return self
+
+    @property
+    def subject_ids(
+        self,
+    ) -> tuple[UUID, ...]:
+        """Return each subject the submission proposes a claim of, once, in order."""
+
+        return tuple(dict.fromkeys(claim.subject_id for claim in self.submission.claims))
+
+
+class VerdictRecord(BaseModel):
+    """A verdict as the wiki keeps it: the submission it decided, when, by which run."""
+
+    model_config = _FROZEN
+
+    submission_id: UUID
+    verdict: Verdict
+    decided_at: AwareDatetime
+    run_id: UUID | None = None
+
+    @field_validator("decided_at")
+    @classmethod
+    def in_utc(
+        cls,
+        decided_at: datetime,
+    ) -> datetime:
+        """Keep when it was decided as the same moment in UTC."""
+
+        return _utc(decided_at)
+
+
+class ClaimRecord(BaseModel):
+    """An accepted claim: the submission it came from, its kind, when, and what it covers.
+
+    A correction covers the claim it replaced; an overlay covers the claim
+    it stands in place of while it lasts.
+    """
+
+    model_config = _FROZEN
+
+    id: UUID = Field(default_factory=uuid4)
+    claim: Claim
+    submission_id: UUID
+    kind: SubmissionKind
+    accepted_at: AwareDatetime
+    covers: UUID | None = None
+
+    @field_validator("accepted_at")
+    @classmethod
+    def in_utc(
+        cls,
+        accepted_at: datetime,
+    ) -> datetime:
+        """Keep when it was accepted as the same moment in UTC."""
+
+        return _utc(accepted_at)
+
+
+class ClaimEndKind(StrEnum):
+    """Why a claim stopped standing."""
+
+    SUPERSEDED = "superseded"
+    RETIRED = "retired"
+    EXPIRED = "expired"
+
+
+class ClaimEnd(BaseModel):
+    """When and why a claim stopped standing.
+
+    A superseded claim names the claim that replaced it; a retired one says
+    why, and may name the submission that retired it; an expired one ended
+    when its lifetime did.
+    """
+
+    model_config = _FROZEN
+
+    claim_id: UUID
+    kind: ClaimEndKind
+    ended_at: AwareDatetime
+    by: UUID | None = None
+    reason: str = Field(default="", max_length=MAX_REASON_LENGTH)
+
+    @field_validator("ended_at")
+    @classmethod
+    def in_utc(
+        cls,
+        ended_at: datetime,
+    ) -> datetime:
+        """Keep when it ended as the same moment in UTC."""
+
+        return _utc(ended_at)
+
+    @model_validator(mode="after")
+    def check_kind(
+        self,
+    ) -> Self:
+        """Require a superseded claim to name its successor, and a retired one a reason."""
+
+        if self.kind == ClaimEndKind.SUPERSEDED and self.by is None:
+            raise ValueError("A superseded claim names the claim that replaced it.")
+
+        if self.kind == ClaimEndKind.RETIRED and not self.reason.strip():
+            raise ValueError("A retired claim says why.")
+
+        return self
+
+
+class ClaimHistory(BaseModel):
+    """One accepted claim, and its end if it has one."""
+
+    model_config = _FROZEN
+
+    record: ClaimRecord
+    end: ClaimEnd | None = None
+
+    def stands_at(
+        self,
+        moment: datetime,
+    ) -> bool:
+        """Return whether the claim stood at a moment: accepted by then, not ended, still live."""
+
+        return (
+            self.record.accepted_at <= moment
+            and self.record.claim.lifetime.live_at(moment)
+            and (self.end is None or moment < self.end.ended_at)
+        )
+
+
+class Standing(BaseModel):
+    """What stands for a subject and scope at a moment: its base claim, and a live overlay."""
+
+    model_config = _FROZEN
+
+    subject_id: UUID
+    scope: str
+    at: AwareDatetime
+    base: ClaimRecord | None = None
+    overlay: ClaimRecord | None = None
+
+    @property
+    def claim(
+        self,
+    ) -> ClaimRecord | None:
+        """Return what a reader is given: a live overlay in place of the base claim."""
+
+        return self.overlay if self.overlay is not None else self.base
+
+
+def standing_of(
+    history: Sequence[ClaimHistory],
+    subject_id: UUID,
+    scope: str,
+    at: datetime,
+) -> Standing:
+    """Return what stands for a subject and scope at a moment, from its claims' history.
+
+    Of the claims standing then, the latest accepted base claim is the base,
+    and the latest accepted overlay stands in its place.
+    """
+
+    standing = [
+        entry.record
+        for entry in history
+        if entry.record.claim.subject_id == subject_id
+        and entry.record.claim.scope == scope
+        and entry.stands_at(at)
+    ]
+
+    def latest(
+        records: list[ClaimRecord],
+    ) -> ClaimRecord | None:
+        return max(records, key=lambda record: (record.accepted_at, str(record.id)), default=None)
+
+    return Standing(
+        subject_id=subject_id,
+        scope=scope,
+        at=at,
+        base=latest([record for record in standing if record.kind != SubmissionKind.OVERLAY]),
+        overlay=latest([record for record in standing if record.kind == SubmissionKind.OVERLAY]),
+    )
+
+
+def _expired(
+    history: Sequence[ClaimHistory],
+    now: datetime,
+) -> tuple[ClaimEnd, ...]:
+    """Return the end of each claim whose lifetime has run out and whose end is not kept."""
+
+    return tuple(
+        ClaimEnd(claim_id=entry.record.id, kind=ClaimEndKind.EXPIRED, ended_at=until)
+        for entry in history
+        if entry.end is None
+        and entry.record.claim.lifetime.kind == LifetimeKind.SHORT_LIVED
+        and (until := entry.record.claim.lifetime.until) is not None
+        and until <= now
+    )
+
+
+# Repositories
+
+
+class WikiRepository(Protocol):
+    """Keep the wiki: subjects, submissions, verdicts, claims and their ends."""
+
+    def add_subject(
+        self,
+        subject: Subject,
+    ) -> Subject:
+        """Keep a subject.
+
+        Raises:
+            WikiConflictError: A subject with its id is already kept.
+        """
+
+        ...
+
+    def subject(
+        self,
+        subject_id: UUID,
+    ) -> Subject | None:
+        """Return a subject, or None when none has that id."""
+
+        ...
+
+    def subjects(
+        self,
+    ) -> tuple[Subject, ...]:
+        """Return every subject, by name."""
+
+        ...
+
+    def record_submission(
+        self,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a submission, or return the one already kept under its key.
+
+        Raises:
+            WikiConflictError: A submission with its id is already kept, or
+                another submission is kept under its key.
+        """
+
+        ...
+
+    def submission(
+        self,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return a submission, or None when none has that id."""
+
+        ...
+
+    def submissions(
+        self,
+        subject_id: UUID,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission proposing a claim of a subject, oldest first."""
+
+        ...
+
+    def record_decision(
+        self,
+        verdict: VerdictRecord,
+        claims: Sequence[ClaimRecord] = (),
+        ends: Sequence[ClaimEnd] = (),
+    ) -> None:
+        """Keep a verdict, the claims it accepted, and the claims it ended, together.
+
+        Raises:
+            WikiConflictError: The submission is not kept or already has a
+                verdict, a claim names another submission or is already
+                kept, or a claim to end is not kept or has already ended.
+        """
+
+        ...
+
+    def verdict(
+        self,
+        submission_id: UUID,
+    ) -> VerdictRecord | None:
+        """Return the verdict of a submission, or None while it waits."""
+
+        ...
+
+    def history(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted of a subject, with its end, oldest first."""
+
+        ...
+
+    def record_expiries(
+        self,
+        now: datetime,
+    ) -> tuple[ClaimEnd, ...]:
+        """Keep the end of every claim whose lifetime ran out by now, and return them."""
+
+        ...
+
+    def receipt(
+        self,
+        submission_id: UUID,
+    ) -> Receipt | None:
+        """Return where a submission stands, or None when none has that id."""
+
+        ...
+
+    def standing(
+        self,
+        subject_id: UUID,
+        scope: str,
+        at: datetime,
+    ) -> Standing:
+        """Return what stands for a subject and scope at a moment."""
+
+        ...
+
+
+class _Reads:
+    """What every repository works out from what it keeps."""
+
+    def submission(
+        self,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        raise NotImplementedError
+
+    def verdict(
+        self,
+        submission_id: UUID,
+    ) -> VerdictRecord | None:
+        raise NotImplementedError
+
+    def history(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        raise NotImplementedError
+
+    def receipt(
+        self,
+        submission_id: UUID,
+    ) -> Receipt | None:
+        """Return where a submission stands, or None when none has that id."""
+
+        record = self.submission(submission_id)
+
+        if record is None:
+            return None
+
+        waiting = Receipt.waiting(record.id, record.submitted_at)
+        decided = self.verdict(submission_id)
+
+        if decided is None:
+            return waiting
+
+        return Receipt.decided(waiting, decided.verdict, decided.decided_at)
+
+    def standing(
+        self,
+        subject_id: UUID,
+        scope: str,
+        at: datetime,
+    ) -> Standing:
+        """Return what stands for a subject and scope at a moment."""
+
+        return standing_of(self.history(subject_id), subject_id, scope, at)
+
+
+def _check_decision(
+    verdict: VerdictRecord,
+    claims: Sequence[ClaimRecord],
+    ends: Sequence[ClaimEnd],
+) -> None:
+    """Refuse a decision whose claims name another submission, or that ends a claim twice.
+
+    Raises:
+        WikiConflictError: It does.
+    """
+
+    if any(record.submission_id != verdict.submission_id for record in claims):
+        raise WikiConflictError("A decision accepts only claims of the submission it decides.")
+
+    if len({record.id for record in claims}) != len(claims):
+        raise WikiConflictError("A decision accepts each claim once.")
+
+    if len({end.claim_id for end in ends}) != len(ends):
+        raise WikiConflictError("A decision ends each claim once.")
+
+
+class InMemoryWikiRepository(_Reads):
+    """Keep the wiki in memory, for one process."""
+
+    def __init__(self) -> None:
+        self._subjects: dict[UUID, Subject] = {}
+        self._submissions: dict[UUID, SubmissionRecord] = {}
+        self._keys: dict[str, UUID] = {}
+        self._verdicts: dict[UUID, VerdictRecord] = {}
+        self._claims: dict[UUID, ClaimRecord] = {}
+        self._ends: dict[UUID, ClaimEnd] = {}
+
+    def add_subject(
+        self,
+        subject: Subject,
+    ) -> Subject:
+        """Keep a subject."""
+
+        if subject.id in self._subjects:
+            raise WikiConflictError(f"Subject {subject.id} is already kept.")
+
+        self._subjects[subject.id] = subject
+
+        return subject
+
+    def subject(
+        self,
+        subject_id: UUID,
+    ) -> Subject | None:
+        """Return a subject, or None."""
+
+        return self._subjects.get(subject_id)
+
+    def subjects(
+        self,
+    ) -> tuple[Subject, ...]:
+        """Return every subject, by name."""
+
+        return tuple(sorted(self._subjects.values(), key=_by_name))
+
+    def record_submission(
+        self,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a submission, or return the one already kept under its key."""
+
+        if record.key is not None and record.key in self._keys:
+            return _same(self._submissions[self._keys[record.key]], record)
+
+        if record.id in self._submissions:
+            raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+        self._submissions[record.id] = record
+
+        if record.key is not None:
+            self._keys[record.key] = record.id
+
+        return record
+
+    def submission(
+        self,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return a submission, or None."""
+
+        return self._submissions.get(submission_id)
+
+    def submissions(
+        self,
+        subject_id: UUID,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission proposing a claim of a subject, oldest first."""
+
+        return tuple(
+            sorted(
+                (
+                    record
+                    for record in self._submissions.values()
+                    if subject_id in record.subject_ids
+                ),
+                key=_by_submitted,
+            )
+        )
+
+    def record_decision(
+        self,
+        verdict: VerdictRecord,
+        claims: Sequence[ClaimRecord] = (),
+        ends: Sequence[ClaimEnd] = (),
+    ) -> None:
+        """Keep a verdict, its claims and the ends it made, together."""
+
+        _check_decision(verdict, claims, ends)
+
+        if verdict.submission_id not in self._submissions:
+            raise WikiConflictError(f"Submission {verdict.submission_id} is not kept.")
+
+        if verdict.submission_id in self._verdicts:
+            raise WikiConflictError(f"Submission {verdict.submission_id} is already decided.")
+
+        for record in claims:
+            if record.id in self._claims:
+                raise WikiConflictError(f"Claim {record.id} is already kept.")
+
+        accepted = {record.id for record in claims}
+
+        for end in ends:
+            if end.claim_id not in self._claims and end.claim_id not in accepted:
+                raise WikiConflictError(f"Claim {end.claim_id} is not kept.")
+
+            if end.claim_id in self._ends:
+                raise WikiConflictError(f"Claim {end.claim_id} has already ended.")
+
+        self._verdicts[verdict.submission_id] = verdict
+        self._claims.update((record.id, record) for record in claims)
+        self._ends.update((end.claim_id, end) for end in ends)
+
+    def verdict(
+        self,
+        submission_id: UUID,
+    ) -> VerdictRecord | None:
+        """Return the verdict of a submission, or None."""
+
+        return self._verdicts.get(submission_id)
+
+    def history(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted of a subject, with its end, oldest first."""
+
+        return tuple(
+            sorted(
+                (
+                    ClaimHistory(record=record, end=self._ends.get(record.id))
+                    for record in self._claims.values()
+                    if record.claim.subject_id == subject_id
+                ),
+                key=_by_accepted,
+            )
+        )
+
+    def record_expiries(
+        self,
+        now: datetime,
+    ) -> tuple[ClaimEnd, ...]:
+        """Keep the end of every claim whose lifetime ran out by now."""
+
+        expired = _expired(
+            [
+                ClaimHistory(record=record, end=self._ends.get(record.id))
+                for record in self._claims.values()
+            ],
+            now,
+        )
+        self._ends.update((end.claim_id, end) for end in expired)
+
+        return expired
+
+
+class SqlWikiRepository(_Reads):
+    """Keep the wiki in either database."""
+
+    def __init__(
+        self,
+        database: Database,
+    ) -> None:
+        self._database = database
+        database.prepare(WIKI_TABLES)
+
+    def add_subject(
+        self,
+        subject: Subject,
+    ) -> Subject:
+        """Keep a subject."""
+
+        try:
+            with self._database.transaction() as session:
+                session.execute(
+                    "INSERT INTO wiki_subjects (id, name, document) VALUES (?, ?, ?)",
+                    (str(subject.id), subject.name, subject.model_dump_json()),
+                )
+        except IntegrityError as exc:
+            raise WikiConflictError(f"Subject {subject.id} is already kept.") from exc
+
+        return subject
+
+    def subject(
+        self,
+        subject_id: UUID,
+    ) -> Subject | None:
+        """Return a subject, or None."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(
+                "SELECT document FROM wiki_subjects WHERE id = ?", (str(subject_id),)
+            )
+
+        return None if row is None else Subject.model_validate_json(_document(row))
+
+    def subjects(
+        self,
+    ) -> tuple[Subject, ...]:
+        """Return every subject, by name."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall("SELECT document FROM wiki_subjects")
+
+        return tuple(
+            sorted((Subject.model_validate_json(_document(row)) for row in rows), key=_by_name)
+        )
+
+    def record_submission(
+        self,
+        record: SubmissionRecord,
+    ) -> SubmissionRecord:
+        """Keep a submission, or return the one already kept under its key."""
+
+        with self._database.transaction(lock="wiki_submissions") as session:
+            if record.key is not None:
+                kept = session.fetchone(
+                    "SELECT document FROM wiki_submissions WHERE submission_key = ?",
+                    (record.key,),
+                )
+
+                if kept is not None:
+                    return _same(SubmissionRecord.model_validate_json(_document(kept)), record)
+
+            if (
+                session.fetchone("SELECT id FROM wiki_submissions WHERE id = ?", (str(record.id),))
+                is not None
+            ):
+                raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+            session.execute(
+                """
+                INSERT INTO wiki_submissions (
+                    id,
+                    submission_key,
+                    run_id,
+                    submitted_at,
+                    digest,
+                    document
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(record.id),
+                    record.key,
+                    None if record.run_id is None else str(record.run_id),
+                    record.submitted_at.isoformat(),
+                    shape_digest(record.submission),
+                    record.model_dump_json(),
+                ),
+            )
+
+            for subject_id in record.subject_ids:
+                session.execute(
+                    """
+                    INSERT INTO wiki_submission_subjects (submission_id, subject_id)
+                    VALUES (?, ?)
+                    """,
+                    (str(record.id), str(subject_id)),
+                )
+
+        return record
+
+    def submission(
+        self,
+        submission_id: UUID,
+    ) -> SubmissionRecord | None:
+        """Return a submission, or None."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(
+                "SELECT document FROM wiki_submissions WHERE id = ?", (str(submission_id),)
+            )
+
+        return None if row is None else SubmissionRecord.model_validate_json(_document(row))
+
+    def submissions(
+        self,
+        subject_id: UUID,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission proposing a claim of a subject, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT wiki_submissions.document
+                FROM wiki_submissions
+                JOIN wiki_submission_subjects
+                    ON wiki_submission_subjects.submission_id = wiki_submissions.id
+                WHERE wiki_submission_subjects.subject_id = ?
+                """,
+                (str(subject_id),),
+            )
+
+        return tuple(
+            sorted(
+                (SubmissionRecord.model_validate_json(_document(row)) for row in rows),
+                key=_by_submitted,
+            )
+        )
+
+    def record_decision(
+        self,
+        verdict: VerdictRecord,
+        claims: Sequence[ClaimRecord] = (),
+        ends: Sequence[ClaimEnd] = (),
+    ) -> None:
+        """Keep a verdict, its claims and the ends it made, together."""
+
+        _check_decision(verdict, claims, ends)
+
+        with self._database.transaction(lock="wiki_verdicts") as session:
+            submission = str(verdict.submission_id)
+
+            if _absent(session, "SELECT id FROM wiki_submissions WHERE id = ?", submission):
+                raise WikiConflictError(f"Submission {submission} is not kept.")
+
+            if not _absent(
+                session,
+                "SELECT submission_id FROM wiki_verdicts WHERE submission_id = ?",
+                submission,
+            ):
+                raise WikiConflictError(f"Submission {submission} is already decided.")
+
+            for record in claims:
+                if not _absent(session, "SELECT id FROM wiki_claims WHERE id = ?", str(record.id)):
+                    raise WikiConflictError(f"Claim {record.id} is already kept.")
+
+            accepted = {record.id for record in claims}
+
+            for end in ends:
+                claim = str(end.claim_id)
+
+                if end.claim_id not in accepted and _absent(
+                    session, "SELECT id FROM wiki_claims WHERE id = ?", claim
+                ):
+                    raise WikiConflictError(f"Claim {claim} is not kept.")
+
+                if not _absent(
+                    session, "SELECT claim_id FROM wiki_claim_ends WHERE claim_id = ?", claim
+                ):
+                    raise WikiConflictError(f"Claim {claim} has already ended.")
+
+            session.execute(
+                """
+                INSERT INTO wiki_verdicts (submission_id, run_id, decided_at, document)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    submission,
+                    None if verdict.run_id is None else str(verdict.run_id),
+                    verdict.decided_at.isoformat(),
+                    verdict.model_dump_json(),
+                ),
+            )
+
+            for record in claims:
+                until = record.claim.lifetime.until
+                session.execute(
+                    """
+                    INSERT INTO wiki_claims (
+                        id,
+                        submission_id,
+                        subject_id,
+                        scope,
+                        accepted_at,
+                        ends_at,
+                        document
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(record.id),
+                        submission,
+                        str(record.claim.subject_id),
+                        record.claim.scope,
+                        record.accepted_at.isoformat(),
+                        None if until is None else until.isoformat(),
+                        record.model_dump_json(),
+                    ),
+                )
+
+            _insert_ends(session, ends)
+
+    def verdict(
+        self,
+        submission_id: UUID,
+    ) -> VerdictRecord | None:
+        """Return the verdict of a submission, or None."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(
+                "SELECT document FROM wiki_verdicts WHERE submission_id = ?",
+                (str(submission_id),),
+            )
+
+        return None if row is None else VerdictRecord.model_validate_json(_document(row))
+
+    def history(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted of a subject, with its end, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT wiki_claims.document, wiki_claim_ends.document
+                FROM wiki_claims
+                LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
+                WHERE wiki_claims.subject_id = ?
+                """,
+                (str(subject_id),),
+            )
+
+        return tuple(sorted((_history(row) for row in rows), key=_by_accepted))
+
+    def record_expiries(
+        self,
+        now: datetime,
+    ) -> tuple[ClaimEnd, ...]:
+        """Keep the end of every claim whose lifetime ran out by now."""
+
+        with self._database.transaction(lock="wiki_claim_ends") as session:
+            rows = session.fetchall(
+                """
+                SELECT wiki_claims.document, wiki_claim_ends.document
+                FROM wiki_claims
+                LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
+                WHERE wiki_claims.ends_at IS NOT NULL AND wiki_claim_ends.claim_id IS NULL
+                """
+            )
+            expired = _expired([_history(row) for row in rows], now)
+            _insert_ends(session, expired)
+
+        return expired
+
+
+class SQLiteWikiRepository(SqlWikiRepository):
+    """Keep the wiki in a SQLite database."""
+
+    def __init__(
+        self,
+        database: str | Path,
+    ) -> None:
+        super().__init__(SQLiteDatabase(database))
+
+
+def _same(
+    kept: SubmissionRecord,
+    record: SubmissionRecord,
+) -> SubmissionRecord:
+    """Return the submission kept under a key, refusing another one under it.
+
+    Raises:
+        WikiConflictError: The kept submission is not the one written again.
+    """
+
+    if shape_digest(kept.submission) != shape_digest(record.submission):
+        raise WikiConflictError(f"Another submission is already kept under key {record.key!r}.")
+
+    return kept
+
+
+def _absent(
+    session: Session,
+    query: str,
+    value: str,
+) -> bool:
+    """Return whether a query for one value finds nothing."""
+
+    return session.fetchone(query, (value,)) is None
+
+
+def _insert_ends(
+    session: Session,
+    ends: Sequence[ClaimEnd],
+) -> None:
+    """Keep the ends of claims."""
+
+    for end in ends:
+        session.execute(
+            "INSERT INTO wiki_claim_ends (claim_id, kind, ended_at, document) VALUES (?, ?, ?, ?)",
+            (str(end.claim_id), end.kind.value, end.ended_at.isoformat(), end.model_dump_json()),
+        )
+
+
+def _document(
+    row: Row,
+    index: int = 0,
+) -> str:
+    """Return a row's JSON document."""
+
+    return require_text(row[index], "A wiki document was not text.")
+
+
+def _history(
+    row: Row,
+) -> ClaimHistory:
+    """Return a claim and its end from a row of both documents."""
+
+    return ClaimHistory(
+        record=ClaimRecord.model_validate_json(_document(row)),
+        end=None if row[1] is None else ClaimEnd.model_validate_json(_document(row, 1)),
+    )
+
+
+def _by_name(
+    subject: Subject,
+) -> tuple[str, str]:
+    """Order subjects by name, ignoring case, then by id."""
+
+    return subject.name.casefold(), str(subject.id)
+
+
+def _by_submitted(
+    record: SubmissionRecord,
+) -> tuple[datetime, str]:
+    """Order submissions oldest first."""
+
+    return record.submitted_at, str(record.id)
+
+
+def _by_accepted(
+    entry: ClaimHistory,
+) -> tuple[datetime, str]:
+    """Order claims oldest accepted first."""
+
+    return entry.record.accepted_at, str(entry.record.id)
+
+
+__all__ = [
+    "MAX_SUBMISSION_KEY_LENGTH",
+    "WIKI_TABLES",
+    "ClaimEnd",
+    "ClaimEndKind",
+    "ClaimHistory",
+    "ClaimRecord",
+    "InMemoryWikiRepository",
+    "SQLiteWikiRepository",
+    "SqlWikiRepository",
+    "Standing",
+    "SubmissionRecord",
+    "VerdictRecord",
+    "WikiConflictError",
+    "WikiRepository",
+    "standing_of",
+]

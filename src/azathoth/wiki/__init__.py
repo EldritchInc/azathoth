@@ -26,6 +26,23 @@ from azathoth.wiki.shapes import (
     VerdictDecision,
     shape_digest,
 )
+from azathoth.wiki.storage import (
+    MAX_SUBMISSION_KEY_LENGTH,
+    WIKI_TABLES,
+    ClaimEnd,
+    ClaimEndKind,
+    ClaimHistory,
+    ClaimRecord,
+    InMemoryWikiRepository,
+    SQLiteWikiRepository,
+    SqlWikiRepository,
+    Standing,
+    SubmissionRecord,
+    VerdictRecord,
+    WikiConflictError,
+    WikiRepository,
+    standing_of,
+)
 
 __all__ = [
     "MAX_ALIASES",
@@ -52,4 +69,19 @@ __all__ = [
     "Verdict",
     "VerdictDecision",
     "shape_digest",
+    "MAX_SUBMISSION_KEY_LENGTH",
+    "WIKI_TABLES",
+    "ClaimEnd",
+    "ClaimEndKind",
+    "ClaimHistory",
+    "ClaimRecord",
+    "InMemoryWikiRepository",
+    "SQLiteWikiRepository",
+    "SqlWikiRepository",
+    "Standing",
+    "SubmissionRecord",
+    "VerdictRecord",
+    "WikiConflictError",
+    "WikiRepository",
+    "standing_of",
 ]
