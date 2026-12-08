@@ -1,4 +1,9 @@
-"""Running the queue worker from the command line (ADR 0107)."""
+"""Running the queue worker from the command line (ADR 0107).
+
+A queued job says nothing of who sent it, so an invocation the worker
+starts records no caller, and its tree reads the wiki as no one does
+(ADR 0165).
+"""
 
 import asyncio
 import signal

@@ -16,6 +16,7 @@ from azathoth.cli.remote_runs import child_run, run_job_on_remote
 from azathoth.cli.rendering.jobs import render_job_result
 from azathoth.cli.rendering.sensitivity import warn_if_restricted
 from azathoth.cli.reporting import invocation_sensitivity
+from azathoth.cli.service import local_caller
 from azathoth.cli.tracing import run_traced
 from azathoth.jobs import (
     InvokeJobRequest,
@@ -53,6 +54,9 @@ def run_job_request(
     conflict or a rejection needs no provider credentials.
 
     The command returns 0 when the job succeeded, and 1 otherwise.
+
+    The invocation records whoever runs the command as its caller, as
+    `workflow invoke` does (ADR 0165).
 
     With tracing on, the job, the invocation it starts, its run and their
     steps are traced (ADR 0100). Tracing that cannot be configured prints
@@ -208,6 +212,7 @@ def _run(
                     invocation_run_repository=stores.invocation_runs,
                     runner=runner,
                     lineage=lineage,
+                    caller=local_caller(lineage),
                 ),
             ),
             resume=runtime_job_resumer(

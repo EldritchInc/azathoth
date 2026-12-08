@@ -15,7 +15,7 @@ from azathoth.cli import (
     run_workflow,
 )
 from azathoth.cli.output_format import WorkflowOutputFormat
-from azathoth.context import ContextEvent
+from azathoth.context import RUN_CALLER_EVENT_TYPE, ContextEvent
 from azathoth.sensitivity import Sensitivity
 from azathoth.workflows import (
     WORKFLOW_INPUT_EVENT_TYPE,
@@ -49,15 +49,14 @@ def only_run(
 def only_input_event(
     run: WorkflowRun,
 ) -> ContextEvent:
-    """Return the single event a run started with, requiring it to be workflow input."""
+    """Return the input event a run started with, requiring only its caller after it."""
 
-    assert len(run.initial_context.events) == 1
+    assert [event.event_type for event in run.initial_context.events] == [
+        WORKFLOW_INPUT_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
+    ]
 
-    event = run.initial_context.events[0]
-
-    assert event.event_type == WORKFLOW_INPUT_EVENT_TYPE
-
-    return event
+    return run.initial_context.events[0]
 
 
 def test_configured_run_producer_names_configured_execution() -> None:
@@ -150,7 +149,7 @@ def test_workflow_run_records_supplied_null_input(
     assert only_input_event(only_run(database)).payload == {"input": None}
 
 
-def test_workflow_run_without_input_starts_with_an_empty_context(
+def test_workflow_run_without_input_starts_with_only_its_caller(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -170,7 +169,9 @@ def test_workflow_run_without_input_starts_with_an_empty_context(
 
     assert result == 0
 
-    assert only_run(database).initial_context.events == ()
+    assert [event.event_type for event in only_run(database).initial_context.events] == [
+        RUN_CALLER_EVENT_TYPE
+    ]
 
 
 def test_cli_workflow_run_records_input_end_to_end(

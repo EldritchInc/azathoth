@@ -27,6 +27,7 @@ from azathoth.context import (
     StepLineage,
     child_lineage,
     lineage_of,
+    run_caller,
     running_step,
 )
 from azathoth.persistence.repositories import open_repositories
@@ -352,8 +353,11 @@ def test_a_child_runs_in_its_parents_process_as_workflow_invoke_would_run_it(
         ),
         depth=0,
         root=LineageRun(workflow_id=PARENT_ID, run_id=parent.id),
+        caller=run_caller(parent.initial_context),
     )
 
+    assert step.caller is not None
+    assert run_caller(invocation.initial_context) is None
     assert lineage_of(invocation.initial_context) == child_lineage(step, workflow_id=CHILD_ID)
     assert invocation.idempotency is not None
     assert invocation.idempotency.key == child_idempotency_key(step)

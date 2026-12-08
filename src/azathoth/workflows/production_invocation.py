@@ -12,10 +12,12 @@ from azathoth.context import (
     PRODUCTION_INVOCATION_EVENT_TYPE as PRODUCTION_INVOCATION_EVENT_TYPE,
 )
 from azathoth.context import (
+    Caller,
     Context,
     ContextEvent,
     WorkflowLineage,
     create_lineage_event,
+    create_run_caller_event,
 )
 from azathoth.inputs import (
     JSON_MEDIA_TYPE,
@@ -160,6 +162,7 @@ def create_production_invocation(
     idempotency: InvocationIdempotency | None = None,
     lineage: WorkflowLineage | None = None,
     sensitivity: Sensitivity | None = None,
+    caller: Caller | None = None,
 ) -> ProductionInvocation:
     """Create one production invocation from caller-supplied input.
 
@@ -175,8 +178,17 @@ def create_production_invocation(
     `workflow.input.sensitivity` event (ADR 0123). An invocation started
     through a job envelope records its idempotency (ADR 0097). An invocation
     started by a step of another run records its lineage last, as a
-    `workflow.lineage.received` event (ADR 0104).
+    `workflow.lineage.received` event (ADR 0104). An invocation an entry
+    point started records who called it last, as a `workflow.run.caller`
+    event; a child records none, since its lineage carries its root's
+    (ADR 0165).
+
+    Raises:
+        ValueError: Both lineage and a caller are given.
     """
+
+    if lineage is not None and caller is not None:
+        raise ValueError("A child records no caller: its lineage carries its root's.")
 
     invocation_id = uuid4()
     created_at = utc_now()
@@ -208,6 +220,17 @@ def create_production_invocation(
             *(
                 (create_lineage_event(lineage, occurred_at=created_at),)
                 if lineage is not None
+                else ()
+            ),
+            *(
+                (
+                    create_run_caller_event(
+                        caller,
+                        producer=PRODUCTION_INVOCATION_PRODUCER,
+                        occurred_at=created_at,
+                    ),
+                )
+                if caller is not None
                 else ()
             ),
         )

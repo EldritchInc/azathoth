@@ -29,6 +29,7 @@ from azathoth.cli.reporting import (
     step_observer,
     write_terminal_record,
 )
+from azathoth.cli.service import local_caller
 from azathoth.cli.step_output import JsonLinesOutputWriter
 from azathoth.context import WorkflowLineage
 from azathoth.inputs import InlineInput, InputSourceError
@@ -157,6 +158,7 @@ def invoke_with_key(
                     invocation_run_repository=stores.invocation_runs,
                     runner=runner,
                     lineage=lineage,
+                    caller=local_caller(lineage),
                 ),
             ),
             resume=runtime_job_resumer(
