@@ -16,7 +16,10 @@ takes 359 KiB. Each step is given only what it reads, and spend prices
 every call at the price in effect when it ran. Tools say what they do and
 what data they may be given, and an instance can refuse what they do. An
 operator can cap what the instance spends on models, and a call that would
-cross a cap is refused before its model is asked.
+cross a cap is refused before its model is asked. And workflows gain a wiki:
+the engine keeps what they submit and what the instance's judge decides,
+works out what stands, and shows each run only the evidence its caller may
+see.
 
 ### Child Workflows
 
@@ -40,7 +43,7 @@ cross a cap is refused before its model is asked.
 - Two refusals read differently: "Only process, MCP and workflow tool
   implementations may declare a timeout." and "Tool implementations other
   than MCP and workflow ones must declare a source." The supported runtimes
-  are `mcp, process, python, workflow`.
+  are `mcp, process, python, wiki, workflow`, with the wiki's (below).
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
@@ -153,6 +156,44 @@ cross a cap is refused before its model is asked.
   or a document, is refused, since what it may cost cannot be told before
   it is asked. A model on your own hardware priced at zero runs. With no
   budget set, nothing is refused.
+
+### The Wiki
+
+- Workflows gain the mechanics of a wiki ([ADR 0165](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0165-give-workflows-the-mechanics-of-a-wiki.md)).
+  A submission proposes claims about subjects, with the evidence for them,
+  each item filed in the compartments its workflow names. The instance's
+  judge, a workflow, accepts, rejects or finds it insufficient, and each
+  verdict names the judge revision that made it. Nothing is changed or
+  removed: what stands for a subject is worked out from every claim
+  accepted, corrected, overlaid, retired or expired. The engine reads no
+  meaning into a source, a compartment or a kind of evidence.
+- A fifth tool runtime, `wiki`, and three standard tools reach the wiki from
+  a step: `wiki_submit`, `wiki_receipt` and `wiki_read`. `azathoth init`
+  installs them.
+- Only a production tree writes to the wiki. A step of a tree started by
+  `workflow run` submits to that tree's own memory, which only it reads, no
+  judge decides, and `run prune` removes with it.
+- Every root run records who started it, as a `workflow.run.caller` event,
+  last in its initial context: `AZATHOTH_AUTHOR` or the operating system
+  user on the command line, the instance's author through the service API,
+  and on a remote the principal it authenticated. A child's lineage
+  carries its root's, with whether the tree is production. The queue
+  worker records none.
+- A run reads the wiki as its caller: the compartment `everyone`, their
+  own, `caller:<principal>`, and the compartments granted them, never
+  evidence more sensitive than its own label. It is shown only what it
+  works out from evidence it may see. Evidence its source says came from
+  the caller is attested only when the caller was authenticated.
+- `azathoth wiki subjects`, `show`, `history`, `submissions` and `receipt`
+  read the wiki in every compartment; `wiki submit <FILE>` submits outside
+  any run; and `wiki grant`, `revoke` and `grants` change and list the
+  compartments each principal's runs read, recording who granted each. The
+  service API's `wiki` does the same. On a remote, reading is the new
+  `read_wiki_evidence` action, with `read_restricted` too for restricted
+  evidence, submitting `submit_wiki` and granting `grant_wiki`, audited as
+  `wiki_read`, `wiki_submitted`, `wiki_granted` and `wiki_revoked`.
+- A submission waits until the instance's judge decides it; running the
+  judge comes later in 1.8.
 
 ### Runs Stored Once
 

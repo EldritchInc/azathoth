@@ -1,0 +1,116 @@
+# The Wiki
+
+`azathoth.wiki` keeps the wiki's mechanics: what a workflow may submit,
+what the instance's judge decided about it, what stands, and who may see
+which evidence
+([ADR 0165](../../../docs/adrs/0165-give-workflows-the-mechanics-of-a-wiki.md)).
+It never decides whether a claim is true, and it knows no users, people or
+kinds of evidence. Judging and weighing are workflows; the engine keeps
+what they decide.
+
+```python
+from azathoth.wiki import Submission, WikiAccess, WikiJudging
+```
+
+# Shapes
+
+The engine checks a submission's shape, never its meaning:
+
+```text
+Submission
+├── subjects      the subjects it introduces, each a Subject: id, name and aliases
+├── claims        1 to 100, at most one per subject and scope
+│   └── Claim     subject_id, scope ("" for the whole subject), value, lifetime
+├── evidence      1 to 100
+│   └── Evidence  source, compartments (1 to 50), kind, content, given_at,
+│                 source_is_caller
+└── kind          new_fact, correction, overlay, or None for the judge to say
+```
+
+A `Lifetime` is `timeless`, `durable` with an optional
+`recheck_after_seconds`, or `short_lived` until a time, and its `basis` says
+whether its source stated it or it was guessed. An overlay's claims are
+short-lived. A source, a compartment and a kind of evidence are strings the
+engine reads no meaning into.
+
+A `Verdict` accepts a submission as a kind, rejects it with a `reason`, or
+finds it `insufficient`, naming what is `missing`; it names the judge
+revision that made it, and the claims it `rests_on`. A `Receipt` says where
+a submission stands: `waiting`, or `accepted`, `rejected` or
+`insufficient` with its verdict and when it was decided.
+
+# What Is Kept
+
+A `WikiRepository` (in memory, SQLite, or the SQL database
+`Repositories.wiki` opens) keeps subjects, submissions, verdicts, claims,
+their ends and weights, in tables of schema version 11. Nothing is changed
+or removed:
+
+- `record_submission` keeps a submission with its evidence as recorded,
+  once under its key.
+- `record_decision` keeps a verdict, the claims it accepts, the subjects
+  they introduce, and the ends they make, in one transaction. A
+  submission is decided once.
+- A claim ends once: `superseded` by the claim that replaced it, `retired`
+  with a reason, or `expired` when its lifetime does; `record_expiries`
+  keeps each lapsed lifetime's end.
+- `history(subject_id)` returns every claim accepted of a subject, with its
+  end. `standing(subject_id, scope, at)` works out what stood then: the
+  latest base claim standing, and a live overlay in its place.
+
+# Who Writes Where
+
+A root run records who started it, its caller, as a `workflow.run.caller`
+event, and lineage carries the caller, and whether the tree was started
+for production, down the tree. `WikiAccess` submits, asks after and reads
+as a step of a tree, or outside any run:
+
+- A step of a production tree submits to the wiki; a step of any other
+  tree to that tree's own memory, a `RunMemory` kept in
+  `wiki_run_memory`, which only that tree reads and no judge decides.
+- A step submits once per position of its attempt, under
+  `azathoth:<run>:<step>:<attempt>:wiki:<position>`.
+- Evidence that says its source is the caller is refused without a
+  caller, or naming another, and attested when the caller was
+  authenticated.
+
+# Compartments
+
+A `Reader` holds compartments and the most sensitive label it may be
+given. A run reads as `everyone`, its caller's `caller:<principal>`, and
+the compartments the instance granted that caller (`CompartmentGrants`,
+kept in `wiki_grants`), under its own label; unlabelled evidence is
+internal. `Reader.anyone()` sees every compartment, of any label, as the
+`read_wiki_evidence` action does.
+
+A reader is shown only what it works out from the evidence it may see. A
+submission shows only that evidence, a claim none of whose evidence is
+visible is not shown, the subject is named only when something of it is
+visible, and what stands is worked out from the claims that are.
+
+# Judging and Weighing
+
+`WikiJudging` is how judging and weighing workflows reach the wiki:
+
+- `record_verdict` keeps a verdict only from the judge revision the
+  instance runs, only for an undecided submission in the wiki, and only
+  resting on claims it keeps. A new fact is accepted only where no claim
+  stands, a correction only over one that does, and an overlay only of
+  short-lived claims:
+
+  ```text
+  A new fact stands where no claim does, but claim <CLAIM_ID> stands for subject <SUBJECT_ID>; accept it as a correction.
+  ```
+
+- `record_weight` keeps a weigher's result once per claim, evidence
+  digest, weigher revision and reader's view, in `wiki_claim_weights`;
+  `weight` returns it only while the claim's evidence is the evidence
+  weighed. `claim_evidence` and `evidence_digest` give a weigher what it
+  weighs.
+
+# Reaching the Wiki
+
+A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`
+and `wiki_read`, on the `wiki` runtime. An operator reads it in every
+compartment, submits outside any run and grants compartments through the
+service API's `wiki`, or `azathoth wiki`, here or on a remote.
