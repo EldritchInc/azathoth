@@ -132,6 +132,7 @@ VERSION_11_TABLE_NAMES = (
     "wiki_claim_weights",
     "wiki_grants",
     "wiki_evidence",
+    "wiki_submission_keys",
     "wiki_run_memory",
 )
 

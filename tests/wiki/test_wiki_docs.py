@@ -105,7 +105,7 @@ def correction_refusal() -> str:
     )
 
 
-LATER_TABLES = frozenset({"wiki_evidence"})
+LATER_TABLES = frozenset({"wiki_evidence", "wiki_submission_keys"})
 """The wiki's tables a later decision added: ADR 0166's."""
 
 

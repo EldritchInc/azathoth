@@ -174,7 +174,12 @@ def test_a_production_step_submits_to_the_wiki_once_per_attempt_and_position(
 
     first = access.submit(submission(), step=production, now=GIVEN)
     again = access.submit(submission(), step=production, now=GIVEN + timedelta(minutes=5))
-    second = access.submit(submission(), step=production, position=1, now=GIVEN)
+    second = access.submit(
+        Submission(claims=(claim(scope="by car"),), evidence=(evidence(),)),
+        step=production,
+        position=1,
+        now=GIVEN,
+    )
     kept = {record.key: record.run_id for record in wiki.submissions(SUBJECT)}
 
     assert first == again
@@ -194,7 +199,11 @@ def test_another_attempt_writes_a_submission_of_its_own(
     access = WikiAccess(wiki, memory)
 
     access.submit(submission(), step=step(production=True, attempt=1), now=GIVEN)
-    access.submit(submission(), step=step(production=True, attempt=2), now=GIVEN)
+    access.submit(
+        Submission(claims=(claim(scope="on foot"),), evidence=(evidence(),)),
+        step=step(production=True, attempt=2),
+        now=GIVEN,
+    )
 
     assert len(wiki.submissions(SUBJECT)) == 2
 

@@ -262,3 +262,10 @@ def test_a_pruned_tree_takes_the_evidence_it_kept_with_it(
         )
 
     assert roots == sorted(["", str(new.id)])
+
+    with held.transaction(read_only=True) as session:
+        keyed = [
+            str(row[0]) for row in session.fetchall("SELECT root_run_id FROM wiki_submission_keys")
+        ]
+
+    assert keyed == [str(new.id)]

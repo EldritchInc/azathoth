@@ -1,5 +1,6 @@
 """Tests that the wiki keeps all it is given and decides, changing and removing none of it."""
 
+import itertools
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -61,6 +62,10 @@ def wiki(
     yield kept
 
 
+_TOLD = itertools.count()
+"""Tells each submission of the route apart."""
+
+
 def submitted(
     wiki: WikiRepository,
     submission: Submission | None = None,
@@ -68,9 +73,16 @@ def submitted(
     at: datetime = GIVEN,
     key: str | None = None,
 ) -> SubmissionRecord:
-    """Keep a submission of the route, with its evidence recorded as given."""
+    """Keep a submission of the route, with its evidence recorded as given.
 
-    submission = submission or Submission(claims=(claim(),), evidence=(evidence(),))
+    Each submission of the route is told apart by what its evidence says,
+    so none is the same submission made again (ADR 0166).
+    """
+
+    submission = submission or Submission(
+        claims=(claim(),),
+        evidence=(evidence(content={"said": "Take Neptune Ave.", "told": next(_TOLD)}),),
+    )
 
     return wiki.record_submission(
         SubmissionRecord(
@@ -147,8 +159,9 @@ def test_a_submission_is_kept_as_given_and_waits(
 def test_a_submission_under_a_key_is_kept_once(
     wiki: WikiRepository,
 ) -> None:
-    first = submitted(wiki, key="azathoth:run:step:1:0")
-    again = submitted(wiki, key="azathoth:run:step:1:0", at=LATER)
+    route = Submission(claims=(claim(),), evidence=(evidence(),))
+    first = submitted(wiki, route, key="azathoth:run:step:1:0")
+    again = submitted(wiki, route, key="azathoth:run:step:1:0", at=LATER)
 
     assert again == first
     assert wiki.submissions(SUBJECT) == (first,)

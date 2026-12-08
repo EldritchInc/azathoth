@@ -69,6 +69,7 @@ REMOVED_WITH_A_RUN: Final = (
     ("replay_evicted_runs", "run_id"),
     ("wiki_run_memory", "root_run_id"),
     ("wiki_evidence", "root_run_id"),
+    ("wiki_submission_keys", "root_run_id"),
 )
 """What is kept for a run alone, by table and the column naming the run."""
 

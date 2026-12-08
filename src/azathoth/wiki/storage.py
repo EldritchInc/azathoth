@@ -55,8 +55,10 @@ from azathoth.wiki.shapes import (
     Submission,
     SubmissionKind,
     Verdict,
+    VerdictDecision,
     WorkflowRevision,
     shape_digest,
+    submission_identity,
 )
 
 MAX_SUBMISSION_KEY_LENGTH: Final = 255
@@ -88,12 +90,18 @@ WIKI_TABLES: Final = (
             CREATE TABLE IF NOT EXISTS
                 wiki_submissions (
                     id TEXT NOT NULL PRIMARY KEY,
-                    submission_key TEXT UNIQUE,
+                    identity TEXT NOT NULL,
                     run_id TEXT,
                     submitted_at TEXT NOT NULL,
                     digest TEXT NOT NULL,
                     document TEXT NOT NULL
                 )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                wiki_submissions_by_identity
+            ON
+                wiki_submissions (identity)
             """,
         ),
     ),
@@ -216,6 +224,19 @@ WIKI_TABLES: Final = (
         ),
     ),
     Table(
+        name="wiki_submission_keys",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_submission_keys (
+                    submission_key TEXT NOT NULL PRIMARY KEY,
+                    root_run_id TEXT NOT NULL,
+                    submission_id TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
         name="wiki_run_memory",
         statements=(
             """
@@ -223,7 +244,7 @@ WIKI_TABLES: Final = (
                 wiki_run_memory (
                     id TEXT NOT NULL PRIMARY KEY,
                     root_run_id TEXT NOT NULL,
-                    submission_key TEXT UNIQUE,
+                    identity TEXT NOT NULL,
                     submitted_at TEXT NOT NULL,
                     document TEXT NOT NULL
                 )
@@ -232,7 +253,7 @@ WIKI_TABLES: Final = (
             CREATE INDEX IF NOT EXISTS
                 wiki_run_memory_by_root
             ON
-                wiki_run_memory (root_run_id)
+                wiki_run_memory (root_run_id, identity)
             """,
         ),
     ),
@@ -242,7 +263,9 @@ WIKI_TABLES: Final = (
 `wiki_run_memory` is not the wiki: it holds what a tree not started for
 production submitted, read only by that tree (ADR 0165). `wiki_evidence`
 holds each item of evidence once, the wiki's under `WIKI_ROOT` and each
-tree's under its root run, with how often it was seen (ADR 0166).
+tree's under its root run, with how often it was seen, and
+`wiki_submission_keys` the submission each step attempt's key answers with,
+the same submission made again being kept once (ADR 0166).
 """
 
 
@@ -261,11 +284,34 @@ def _utc(
 # Records
 
 
+class Resubmission(BaseModel):
+    """How often a submission was made, when more than once, and when and by which run last."""
+
+    model_config = _FROZEN
+
+    times: int = Field(ge=2)
+    last_submitted_at: AwareDatetime
+    last_run_id: UUID | None = None
+
+    @field_validator("last_submitted_at")
+    @classmethod
+    def in_utc(
+        cls,
+        last_submitted_at: datetime,
+    ) -> datetime:
+        """Keep when it was last made as the same moment in UTC."""
+
+        return _utc(last_submitted_at)
+
+
 class SubmissionRecord(BaseModel):
     """A submission as the wiki keeps it: its evidence as recorded, when, by which run.
 
     A submission written under a key is written once: one written again
-    under the same key is the one already kept (ADR 0105).
+    under the same key is the one already kept (ADR 0105). The same
+    submission made again is kept once, `resubmitted` counting it, and its
+    `submitted_at`, `run_id` and `key` are those it was first made with
+    (ADR 0166).
     """
 
     model_config = _FROZEN
@@ -276,6 +322,7 @@ class SubmissionRecord(BaseModel):
     submitted_at: AwareDatetime
     run_id: UUID | None = None
     key: str | None = Field(default=None, min_length=1, max_length=MAX_SUBMISSION_KEY_LENGTH)
+    resubmitted: Resubmission | None = None
 
     @field_validator("submitted_at")
     @classmethod
@@ -308,6 +355,45 @@ class SubmissionRecord(BaseModel):
         """Return each subject the submission proposes a claim of, once, in order."""
 
         return tuple(dict.fromkeys(claim.subject_id for claim in self.submission.claims))
+
+    @property
+    def times_submitted(
+        self,
+    ) -> int:
+        """Return how often the submission was made."""
+
+        return 1 if self.resubmitted is None else self.resubmitted.times
+
+    @property
+    def last_submitted_at(
+        self,
+    ) -> datetime:
+        """Return when the submission was last made."""
+
+        return self.submitted_at if self.resubmitted is None else self.resubmitted.last_submitted_at
+
+    def again(
+        self,
+        record: "SubmissionRecord",
+    ) -> "SubmissionRecord":
+        """Return this submission counting the same one made again as another record."""
+
+        latest = record.submitted_at >= self.last_submitted_at
+        last_run = (
+            (self.run_id if self.resubmitted is None else self.resubmitted.last_run_id)
+            if not latest
+            else record.run_id
+        )
+
+        return self.model_copy(
+            update={
+                "resubmitted": Resubmission(
+                    times=self.times_submitted + 1,
+                    last_submitted_at=max(self.last_submitted_at, record.submitted_at),
+                    last_run_id=last_run,
+                )
+            }
+        )
 
 
 class VerdictRecord(BaseModel):
@@ -810,21 +896,57 @@ class InMemoryWikiRepository(_Reads):
         self,
         record: SubmissionRecord,
     ) -> SubmissionRecord:
-        """Keep a submission, or return the one already kept under its key."""
+        """Keep a submission, fold it into the same one kept, or return the one under its key."""
+
+        identity = submission_identity(record.submission, record.evidence, root_run_id=None)
 
         if record.key is not None and record.key in self._keys:
-            return _refreshed(_same(self._submissions[self._keys[record.key]], record), self._seen)
+            kept = self._submissions[self._keys[record.key]]
+
+            return _refreshed(_same(kept, identity, record.key), self._seen)
 
         if record.id in self._submissions:
             raise WikiConflictError(f"Submission {record.id} is already kept.")
 
-        self._submissions[record.id] = record
+        same = [
+            kept
+            for kept in self._submissions.values()
+            if submission_identity(kept.submission, kept.evidence, root_run_id=None) == identity
+        ]
+        latest = max(same, key=_by_submitted, default=None)
+
+        if latest is not None and self._folds(latest, record.submitted_at):
+            folded = latest.again(record)
+            self._submissions[folded.id] = folded
+        else:
+            folded = record
+            self._submissions[record.id] = record
+
         _count(self._seen, record)
 
         if record.key is not None:
-            self._keys[record.key] = record.id
+            self._keys[record.key] = folded.id
 
-        return _refreshed(record, self._seen)
+        return _refreshed(folded, self._seen)
+
+    def _folds(
+        self,
+        kept: SubmissionRecord,
+        at: datetime,
+    ) -> bool:
+        """Return whether the same submission made at a moment folds into one kept."""
+
+        verdict = self._verdicts.get(kept.id)
+
+        return _folds(
+            None if verdict is None else verdict.verdict,
+            [
+                ClaimHistory(record=claim, end=self._ends.get(claim.id))
+                for claim in self._claims.values()
+                if claim.submission_id == kept.id
+            ],
+            at,
+        )
 
     def submission(
         self,
@@ -1025,19 +1147,24 @@ class SqlWikiRepository(_Reads):
         self,
         record: SubmissionRecord,
     ) -> SubmissionRecord:
-        """Keep a submission, or return the one already kept under its key."""
+        """Keep a submission, fold it into the same one kept, or return the one under its key."""
+
+        identity = submission_identity(record.submission, record.evidence, root_run_id=None)
 
         with self._database.transaction(lock="wiki_submissions") as session:
             if record.key is not None:
-                kept = session.fetchone(
-                    "SELECT document FROM wiki_submissions WHERE submission_key = ?",
-                    (record.key,),
-                )
+                named = _named(session, record.key)
 
-                if kept is not None:
-                    (found,) = _loaded(session, WIKI_ROOT, (_document(kept),))
+                if named is not None:
+                    row = session.fetchone(
+                        "SELECT identity, document FROM wiki_submissions WHERE id = ?", (named,)
+                    )
 
-                    return _same(found, record)
+                    assert row is not None, "A key names a submission the wiki keeps."
+
+                    (found,) = _loaded(session, WIKI_ROOT, (_document(row, 1),))
+
+                    return _same(found, identity, record.key, _document(row))
 
             if (
                 session.fetchone("SELECT id FROM wiki_submissions WHERE id = ?", (str(record.id),))
@@ -1045,40 +1172,63 @@ class SqlWikiRepository(_Reads):
             ):
                 raise WikiConflictError(f"Submission {record.id} is already kept.")
 
-            session.execute(
+            latest = session.fetchone(
                 """
-                INSERT INTO wiki_submissions (
-                    id,
-                    submission_key,
-                    run_id,
-                    submitted_at,
-                    digest,
-                    document
-                )
-                VALUES (?, ?, ?, ?, ?, ?)
+                SELECT document FROM wiki_submissions
+                WHERE identity = ?
+                ORDER BY submitted_at DESC, id DESC
                 """,
-                (
-                    str(record.id),
-                    record.key,
-                    None if record.run_id is None else str(record.run_id),
-                    record.submitted_at.isoformat(),
-                    shape_digest(record.submission),
-                    _referencing(record),
-                ),
+                (identity,),
             )
+            candidate = (
+                None if latest is None else _loaded(session, WIKI_ROOT, (_document(latest),))[0]
+            )
+
+            if candidate is not None and _sql_folds(session, candidate, record.submitted_at):
+                folded = candidate.again(record)
+                session.execute(
+                    "UPDATE wiki_submissions SET document = ? WHERE id = ?",
+                    (_referencing(folded), str(folded.id)),
+                )
+            else:
+                folded = record
+                session.execute(
+                    """
+                    INSERT INTO wiki_submissions (
+                        id,
+                        identity,
+                        run_id,
+                        submitted_at,
+                        digest,
+                        document
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(record.id),
+                        identity,
+                        None if record.run_id is None else str(record.run_id),
+                        record.submitted_at.isoformat(),
+                        shape_digest(record.submission),
+                        _referencing(record),
+                    ),
+                )
+
+                for subject_id in record.subject_ids:
+                    session.execute(
+                        """
+                        INSERT INTO wiki_submission_subjects (submission_id, subject_id)
+                        VALUES (?, ?)
+                        """,
+                        (str(record.id), str(subject_id)),
+                    )
 
             seen = _counted(session, WIKI_ROOT, record)
 
-            for subject_id in record.subject_ids:
-                session.execute(
-                    """
-                    INSERT INTO wiki_submission_subjects (submission_id, subject_id)
-                    VALUES (?, ?)
-                    """,
-                    (str(record.id), str(subject_id)),
-                )
+            if record.key is not None:
+                _name(session, record.key, WIKI_ROOT, folded.id)
 
-        return _refreshed(record, seen)
+        return _refreshed(folded, seen)
 
     def submission(
         self,
@@ -1421,25 +1571,34 @@ class InMemoryRunMemory:
         root_run_id: UUID,
         record: SubmissionRecord,
     ) -> SubmissionRecord:
-        """Keep a tree's submission, or return the one already kept under its key."""
+        """Keep a tree's submission, fold it into the same one, or return the one under its key."""
 
         seen = self._seen.setdefault(root_run_id, {})
+        identity = submission_identity(record.submission, record.evidence, root_run_id=root_run_id)
 
         if record.key is not None and record.key in self._keys:
             root, kept = self._submissions[self._keys[record.key]]
 
-            return _refreshed(_same(kept, record), self._seen[root])
+            return _refreshed(_same(kept, identity, record.key, root=root), self._seen[root])
 
         if record.id in self._submissions:
             raise WikiConflictError(f"Submission {record.id} is already kept.")
 
-        self._submissions[record.id] = (root_run_id, record)
+        same = [
+            kept
+            for root, kept in self._submissions.values()
+            if root == root_run_id
+            and submission_identity(kept.submission, kept.evidence, root_run_id=root) == identity
+        ]
+        latest = max(same, key=_by_submitted, default=None)
+        folded = record if latest is None else latest.again(record)
+        self._submissions[folded.id] = (root_run_id, folded)
         _count(seen, record)
 
         if record.key is not None:
-            self._keys[record.key] = record.id
+            self._keys[record.key] = folded.id
 
-        return _refreshed(record, seen)
+        return _refreshed(folded, seen)
 
     def submission(
         self,
@@ -1490,46 +1649,74 @@ class SqlRunMemory:
         root_run_id: UUID,
         record: SubmissionRecord,
     ) -> SubmissionRecord:
-        """Keep a tree's submission, or return the one already kept under its key."""
+        """Keep a tree's submission, fold it into the same one, or return the one under its key."""
+
+        root = str(root_run_id)
+        identity = submission_identity(record.submission, record.evidence, root_run_id=root_run_id)
 
         with self._database.transaction(lock="wiki_run_memory") as session:
             if record.key is not None:
-                kept = session.fetchone(
-                    "SELECT root_run_id, document FROM wiki_run_memory WHERE submission_key = ?",
-                    (record.key,),
-                )
+                named = _named(session, record.key)
 
-                if kept is not None:
-                    (found,) = _loaded(session, _document(kept), (_document(kept, 1),))
+                if named is not None:
+                    row = session.fetchone(
+                        "SELECT root_run_id, identity, document FROM wiki_run_memory WHERE id = ?",
+                        (named,),
+                    )
 
-                    return _same(found, record)
+                    assert row is not None, "A key names a submission a tree keeps."
+
+                    (found,) = _loaded(session, _document(row), (_document(row, 2),))
+
+                    return _same(found, identity, record.key, _document(row, 1))
 
             if not _absent(session, "SELECT id FROM wiki_run_memory WHERE id = ?", str(record.id)):
                 raise WikiConflictError(f"Submission {record.id} is already kept.")
 
-            session.execute(
+            latest = session.fetchone(
                 """
-                INSERT INTO wiki_run_memory (
-                    id,
-                    root_run_id,
-                    submission_key,
-                    submitted_at,
-                    document
-                )
-                VALUES (?, ?, ?, ?, ?)
+                SELECT document FROM wiki_run_memory
+                WHERE root_run_id = ? AND identity = ?
+                ORDER BY submitted_at DESC, id DESC
                 """,
-                (
-                    str(record.id),
-                    str(root_run_id),
-                    record.key,
-                    record.submitted_at.isoformat(),
-                    _referencing(record),
-                ),
+                (root, identity),
             )
 
-            seen = _counted(session, str(root_run_id), record)
+            if latest is not None:
+                (candidate,) = _loaded(session, root, (_document(latest),))
+                folded = candidate.again(record)
+                session.execute(
+                    "UPDATE wiki_run_memory SET document = ? WHERE id = ?",
+                    (_referencing(folded), str(folded.id)),
+                )
+            else:
+                folded = record
+                session.execute(
+                    """
+                    INSERT INTO wiki_run_memory (
+                        id,
+                        root_run_id,
+                        identity,
+                        submitted_at,
+                        document
+                    )
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(record.id),
+                        root,
+                        identity,
+                        record.submitted_at.isoformat(),
+                        _referencing(record),
+                    ),
+                )
 
-        return _refreshed(record, seen)
+            seen = _counted(session, root, record)
+
+            if record.key is not None:
+                _name(session, record.key, root, folded.id)
+
+        return _refreshed(folded, seen)
 
     def submission(
         self,
@@ -1589,7 +1776,11 @@ class SQLiteRunMemory(SqlRunMemory):
 
 def _same(
     kept: SubmissionRecord,
-    record: SubmissionRecord,
+    identity: str,
+    key: str,
+    kept_identity: str | None = None,
+    *,
+    root: UUID | None = None,
 ) -> SubmissionRecord:
     """Return the submission kept under a key, refusing another one under it.
 
@@ -1597,10 +1788,93 @@ def _same(
         WikiConflictError: The kept submission is not the one written again.
     """
 
-    if shape_digest(kept.submission) != shape_digest(record.submission):
-        raise WikiConflictError(f"Another submission is already kept under key {record.key!r}.")
+    known = (
+        kept_identity
+        if kept_identity is not None
+        else submission_identity(kept.submission, kept.evidence, root_run_id=root)
+    )
+
+    if known != identity:
+        raise WikiConflictError(f"Another submission is already kept under key {key!r}.")
 
     return kept
+
+
+def _folds(
+    verdict: Verdict | None,
+    claims: Sequence[ClaimHistory],
+    at: datetime,
+) -> bool:
+    """Return whether the same submission made at a moment folds into one kept.
+
+    It does while the kept one waits, was rejected or found insufficient, or
+    was accepted and every claim it made still stands then.
+    """
+
+    if verdict is None or verdict.decision != VerdictDecision.ACCEPT:
+        return True
+
+    return all(
+        (entry.end is None or at < entry.end.ended_at) and entry.record.claim.lifetime.live_at(at)
+        for entry in claims
+    )
+
+
+def _sql_folds(
+    session: Session,
+    kept: SubmissionRecord,
+    at: datetime,
+) -> bool:
+    """Return whether the same submission made at a moment folds into one the database keeps."""
+
+    decided = session.fetchone(
+        "SELECT document FROM wiki_verdicts WHERE submission_id = ?", (str(kept.id),)
+    )
+    rows = session.fetchall(
+        """
+        SELECT wiki_claims.document, wiki_claim_ends.document
+        FROM wiki_claims
+        LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
+        WHERE wiki_claims.submission_id = ?
+        """,
+        (str(kept.id),),
+    )
+
+    return _folds(
+        None if decided is None else VerdictRecord.model_validate_json(_document(decided)).verdict,
+        [_history(row) for row in rows],
+        at,
+    )
+
+
+def _named(
+    session: Session,
+    key: str,
+) -> str | None:
+    """Return the submission a step attempt's key answers with, or None."""
+
+    row = session.fetchone(
+        "SELECT submission_id FROM wiki_submission_keys WHERE submission_key = ?", (key,)
+    )
+
+    return None if row is None else _document(row)
+
+
+def _name(
+    session: Session,
+    key: str,
+    root: str,
+    submission_id: UUID,
+) -> None:
+    """Keep the submission a step attempt's key answers with."""
+
+    session.execute(
+        """
+        INSERT INTO wiki_submission_keys (submission_key, root_run_id, submission_id)
+        VALUES (?, ?, ?)
+        """,
+        (key, root, str(submission_id)),
+    )
 
 
 def _referencing(

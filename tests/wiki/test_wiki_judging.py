@@ -1,5 +1,6 @@
 """Tests for the seams the judging and weighing workflows reach the wiki through (ADR 0165)."""
 
+import itertools
 from collections.abc import Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -67,6 +68,10 @@ def stores(
     yield wiki, memory
 
 
+_TOLD = itertools.count()
+"""Tells each submission apart, so none is the same submission made again (ADR 0166)."""
+
+
 def submit(
     stores: tuple[WikiRepository, RunMemory],
     *claims: Claim,
@@ -79,7 +84,12 @@ def submit(
     return (
         WikiAccess(*stores)
         .submit(
-            Submission(claims=claims or (claim(),), evidence=(evidence(),), kind=kind, **fields),
+            Submission(
+                claims=claims or (claim(),),
+                evidence=(evidence(content={"told": next(_TOLD)}),),
+                kind=kind,
+                **fields,
+            ),
             step=None,
             now=at,
         )

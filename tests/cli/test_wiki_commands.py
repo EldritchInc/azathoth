@@ -208,7 +208,10 @@ def test_a_rejection_and_missing_evidence_say_why(
         rejected,
         Verdict(decision=VerdictDecision.REJECT, reason="No one named the road.", judge=JUDGE),
     )
-    short = submitted(capsys, introducing())
+    short = submitted(
+        capsys,
+        Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(source="source-18"),)),
+    )
     decide(
         database,
         short,
