@@ -2,8 +2,9 @@
 
 Every run is kept until it is pruned. Pruning removes the runs that finished
 before a cutoff, each with what was kept for it alone: its journal, its
-lease, its place among its parent's children, its judges' evaluations and
-the replay answers it recorded.
+lease, its place among its parent's children, its judges' evaluations, the
+replay answers it recorded and, for a root, what its tree submitted to its
+own memory (ADR 0165).
 
 A run is kept, however old, when something names it:
 
@@ -66,6 +67,7 @@ REMOVED_WITH_A_RUN: Final = (
     ("workflow_run_evaluations", "run_id"),
     ("replay_answers", "run_id"),
     ("replay_evicted_runs", "run_id"),
+    ("wiki_run_memory", "root_run_id"),
 )
 """What is kept for a run alone, by table and the column naming the run."""
 

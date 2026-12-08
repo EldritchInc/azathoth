@@ -35,6 +35,9 @@ INSTALLED = (
     "Installed tool split_s3_object@1.0.0 revision 1.\n"
     "Installed tool read_s3_object@1.0.0 revision 1.\n"
     "Installed tool segment_pdf@1.0.0 revision 1.\n"
+    "Installed tool wiki_submit@1.0.0 revision 1.\n"
+    "Installed tool wiki_receipt@1.0.0 revision 1.\n"
+    "Installed tool wiki_read@1.0.0 revision 1.\n"
 )
 
 ALREADY_INSTALLED = (
@@ -51,6 +54,9 @@ ALREADY_INSTALLED = (
     "Tool split_s3_object@1.0.0 is already installed (revision 1).\n"
     "Tool read_s3_object@1.0.0 is already installed (revision 1).\n"
     "Tool segment_pdf@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_submit@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
 )
 
 
@@ -202,6 +208,9 @@ def test_installing_again_writes_nothing(
         ("split_s3_object", 1),
         ("read_s3_object", 1),
         ("segment_pdf", 1),
+        ("wiki_submit", 1),
+        ("wiki_receipt", 1),
+        ("wiki_read", 1),
     ]
 
 
@@ -232,6 +241,9 @@ def test_install_skips_a_tool_already_imported_from_the_same_document(
         "Installed tool split_s3_object@1.0.0 revision 1.\n"
         "Installed tool read_s3_object@1.0.0 revision 1.\n"
         "Installed tool segment_pdf@1.0.0 revision 1.\n"
+        "Installed tool wiki_submit@1.0.0 revision 1.\n"
+        "Installed tool wiki_receipt@1.0.0 revision 1.\n"
+        "Installed tool wiki_read@1.0.0 revision 1.\n"
     )
 
 
@@ -262,6 +274,9 @@ def test_install_appends_a_revision_over_a_modified_copy(
         "Installed tool split_s3_object@1.0.0 revision 1.\n"
         "Installed tool read_s3_object@1.0.0 revision 1.\n"
         "Installed tool segment_pdf@1.0.0 revision 1.\n"
+        "Installed tool wiki_submit@1.0.0 revision 1.\n"
+        "Installed tool wiki_receipt@1.0.0 revision 1.\n"
+        "Installed tool wiki_read@1.0.0 revision 1.\n"
     )
 
     loop = standard_document("loop_workflow")
@@ -305,6 +320,9 @@ def test_install_notes_a_revision_identical_to_an_earlier_one(
         "Tool split_s3_object@1.0.0 is already installed (revision 1).\n"
         "Tool read_s3_object@1.0.0 is already installed (revision 1).\n"
         "Tool segment_pdf@1.0.0 is already installed (revision 1).\n"
+        "Tool wiki_submit@1.0.0 is already installed (revision 1).\n"
+        "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
+        "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
     )
     assert revision_numbers(database) == [
         ("run_workflow", 1),
@@ -322,6 +340,9 @@ def test_install_notes_a_revision_identical_to_an_earlier_one(
         ("split_s3_object", 1),
         ("read_s3_object", 1),
         ("segment_pdf", 1),
+        ("wiki_submit", 1),
+        ("wiki_receipt", 1),
+        ("wiki_read", 1),
     ]
 
 

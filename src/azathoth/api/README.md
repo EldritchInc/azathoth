@@ -574,6 +574,35 @@ otherwise it is refused before its model is asked. A step refused so fails,
 and is not retried, and a production caller is told why; an embedding
 refused so raises `BudgetExceededError`.
 
+## The Wiki
+
+`instance.wiki` reads, submits to and grants compartments of an instance's
+wiki (ADR 0165). Read here, the wiki is read in every compartment, of any
+label, as the `read_wiki_evidence` action reads it; a step reads it as its
+run, through the standard wiki tools.
+
+| Call | Returns |
+| --- | --- |
+| `wiki.subjects()` | Every `Subject` the wiki keeps, by name. |
+| `wiki.read(subject_id, *, scope="", at=None)` | A `WikiPage`: what stands at `at`, now when not given, the claims' history and the submissions. |
+| `wiki.receipt(submission_id)` | A `WikiReceipt`: where one submission stands. |
+| `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
+| `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
+| `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
+| `wiki.revoke(principal, compartment)` | Revokes a compartment; returns the principal's grants. |
+
+A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
+evidence they show in `sensitivity`, or `None` when it is internal; a
+remote asks `read_restricted` too when it is `restricted`. A subject the
+wiki keeps nothing of, or a submission it does not keep, is a
+`NotFoundError`, as is revoking a grant not held. A submission is made as
+the instance's caller, its author, so evidence that says its source is the
+caller names that author; one that names another, a claim of a subject
+neither kept nor introduced, or text that is not a submission, is an
+`InvalidArgumentError`. A submission waits for the instance's judge. A
+grant is recorded with the author who made it, and a run its principal
+starts reads what is filed in the compartment.
+
 ## Invocations
 
 `instance.invocations.get(invocation_id)` reads one invocation back, as
@@ -940,6 +969,13 @@ refused.
 | `budgets.set` | `set_budget` |  | `budget_set` |
 | `budgets.clear` | `set_budget` |  | `budget_cleared` |
 | `budgets.set_output_allowance` | `set_budget` |  | `budget_set` |
+| `wiki.subjects` | `read_wiki_evidence` |  | `wiki_read` |
+| `wiki.read` | `read_wiki_evidence` | `read_restricted` for a reading of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.submit` | `submit_wiki` |  | `wiki_submitted` |
+| `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
+| `wiki.grant` | `grant_wiki` |  | `wiki_granted` |
+| `wiki.revoke` | `grant_wiki` |  | `wiki_revoked` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

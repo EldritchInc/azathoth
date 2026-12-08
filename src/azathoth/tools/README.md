@@ -728,7 +728,7 @@ runs:
 - execution raises `UnsupportedToolRuntimeError`
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, workflow.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, wiki, workflow.
 ```
 
 Stored records are never rejected on decode, so the check lives at import and

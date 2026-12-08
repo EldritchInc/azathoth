@@ -12,6 +12,7 @@ from azathoth.tools.execution import (
 )
 from azathoth.tools.implementation import (
     PROCESS_TOOL_RUNTIME,
+    WIKI_TOOL_RUNTIME,
     WORKFLOW_TOOL_RUNTIME,
     ToolImplementation,
 )
@@ -19,6 +20,7 @@ from azathoth.tools.mcp_binding import MCP_TOOL_RUNTIME
 from azathoth.tools.mcp_execution import McpToolExecutor
 from azathoth.tools.process import ProcessToolExecutor
 from azathoth.tools.protocols import ToolExecutor
+from azathoth.tools.wiki import WikiToolExecutor
 
 
 def default_tool_executors() -> dict[str, ToolExecutor]:
@@ -28,6 +30,7 @@ def default_tool_executors() -> dict[str, ToolExecutor]:
         MCP_TOOL_RUNTIME: McpToolExecutor(),
         PROCESS_TOOL_RUNTIME: ProcessToolExecutor(),
         PYTHON_TOOL_RUNTIME: PythonToolExecutor(),
+        WIKI_TOOL_RUNTIME: WikiToolExecutor(),
         WORKFLOW_TOOL_RUNTIME: WorkflowToolExecutor(),
     }
 

@@ -16,6 +16,7 @@ from azathoth.cli.dispatching.revision_diffs import dispatch_diff_command
 from azathoth.cli.dispatching.runs import dispatch_run_command
 from azathoth.cli.dispatching.spend import dispatch_spend_command
 from azathoth.cli.dispatching.tools import dispatch_tool_command
+from azathoth.cli.dispatching.wiki import dispatch_wiki_command
 from azathoth.cli.dispatching.worker import dispatch_worker_command
 from azathoth.cli.dispatching.workflows import dispatch_workflow_command
 
@@ -23,6 +24,7 @@ __all__ = [
     "dispatch_benchmark_authoring_command",
     "dispatch_benchmark_command",
     "dispatch_budget_command",
+    "dispatch_wiki_command",
     "dispatch_diff_command",
     "dispatch_experiment_command",
     "dispatch_goal_command",

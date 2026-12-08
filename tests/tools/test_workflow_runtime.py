@@ -163,7 +163,7 @@ def execute(
 
 
 def test_workflow_is_a_supported_runtime_with_its_own_executor() -> None:
-    assert supported_tool_runtimes() == ("mcp", "process", "python", "workflow")
+    assert supported_tool_runtimes() == ("mcp", "process", "python", "wiki", "workflow")
     assert isinstance(default_tool_executors()[WORKFLOW_TOOL_RUNTIME], WorkflowToolExecutor)
 
 

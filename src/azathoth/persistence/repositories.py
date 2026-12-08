@@ -85,6 +85,18 @@ from azathoth.tools import (
     ToolPolicyRepository,
     ToolRepository,
 )
+from azathoth.wiki import (
+    WIKI_TABLES,
+    CompartmentGrants,
+    RunMemory,
+    SqlCompartmentGrants,
+    SQLiteCompartmentGrants,
+    SQLiteRunMemory,
+    SQLiteWikiRepository,
+    SqlRunMemory,
+    SqlWikiRepository,
+    WikiRepository,
+)
 from azathoth.workflows import (
     PRODUCTION_INVOCATION_RUN_TABLES,
     PRODUCTION_INVOCATION_TABLES,
@@ -173,6 +185,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *TOOL_POLICY_TABLES,
     *MODEL_SPEND_TABLES,
     *BUDGET_TABLES,
+    *WIKI_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -345,6 +358,40 @@ class Repositories:
             if path is not None
             else SqlBudgetRepository(self._database)
         )
+
+    @cached_property
+    def wiki(
+        self,
+    ) -> WikiRepository:
+        """Return where the wiki is kept: subjects, submissions, verdicts and claims (ADR 0165)."""
+
+        path = self._sqlite_path
+
+        return SQLiteWikiRepository(path) if path is not None else SqlWikiRepository(self._database)
+
+    @cached_property
+    def wiki_grants(
+        self,
+    ) -> CompartmentGrants:
+        """Return the compartments the instance granted each principal (ADR 0165)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteCompartmentGrants(path)
+            if path is not None
+            else SqlCompartmentGrants(self._database)
+        )
+
+    @cached_property
+    def run_memory(
+        self,
+    ) -> RunMemory:
+        """Return where each tree not started for production keeps what it submitted (ADR 0165)."""
+
+        path = self._sqlite_path
+
+        return SQLiteRunMemory(path) if path is not None else SqlRunMemory(self._database)
 
     @cached_property
     def replay_answers(

@@ -1,0 +1,314 @@
+"""Tests for `azathoth wiki`: reading, submitting to and granting compartments of the wiki.
+
+Each command asks the service API's `wiki`, so it reads every compartment,
+of any label, as `read_wiki_evidence` does (ADR 0165).
+"""
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from uuid import UUID
+
+import pytest
+
+from azathoth import api
+from azathoth.cli import main
+from azathoth.persistence.repositories import open_repositories
+from azathoth.revisions import AUTHOR_VARIABLE
+from azathoth.wiki import (
+    Submission,
+    SubmissionKind,
+    Verdict,
+    VerdictDecision,
+    WikiJudging,
+)
+from tests.cli.test_workflow_run import configure_database
+from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, short_lived
+from tests.wiki.test_wiki_storage import ROUTE
+
+TIME_PATTERN = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?\+00:00")
+
+UUID_PATTERN = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+MISSING = "c1650000-0000-4000-8000-0000000009ff"
+
+
+@pytest.fixture
+def database(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Path:
+    """Point the command line at an empty database, as Eris."""
+
+    path = configure_database(monkeypatch, tmp_path)
+    path.touch()
+    monkeypatch.setenv(AUTHOR_VARIABLE, "Eris Discordia")
+    monkeypatch.chdir(tmp_path)
+
+    with api.open(path):
+        pass
+
+    return path
+
+
+def said(
+    capsys: pytest.CaptureFixture[str],
+    *arguments: str,
+) -> tuple[int, str, str]:
+    """Run one command; return its status and what it printed, each time as <TIME>."""
+
+    status = main(arguments)
+    printed = capsys.readouterr()
+
+    return status, TIME_PATTERN.sub("<TIME>", printed.out), printed.err
+
+
+def write(
+    name: str,
+    submission: Submission,
+) -> str:
+    """Write a submission to a file in the working directory; return its name."""
+
+    Path(name).write_text(submission.model_dump_json(), encoding="utf-8")
+
+    return name
+
+
+def introducing() -> Submission:
+    """Return a submission introducing the route."""
+
+    return Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),))
+
+
+def submitted(
+    capsys: pytest.CaptureFixture[str],
+    submission: Submission,
+) -> UUID:
+    """Submit through the command line; return the submission's ID."""
+
+    status, out, _ = said(capsys, "wiki", "submit", write("submission.json", submission))
+
+    assert status == 0
+
+    (found,) = UUID_PATTERN.findall(out)
+
+    return UUID(found)
+
+
+def decide(
+    database: Path,
+    submission_id: UUID,
+    decision: Verdict,
+    at: datetime | None = None,
+) -> None:
+    """Record the instance's judge's verdict on a submission."""
+
+    WikiJudging(open_repositories(database).wiki).record_verdict(
+        submission_id, decision, judge=JUDGE, now=at
+    )
+
+
+def accepting(
+    kind: SubmissionKind = SubmissionKind.NEW_FACT,
+) -> Verdict:
+    return Verdict(decision=VerdictDecision.ACCEPT, kind=kind, judge=JUDGE)
+
+
+# Submitting and reading
+
+
+@pytest.mark.usefixtures("database")
+def test_a_submission_waits_for_the_judge(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status, out, err = said(capsys, "wiki", "submit", write("submission.json", introducing()))
+    (submission_id,) = UUID_PATTERN.findall(out)
+
+    assert (status, err) == (0, "")
+    assert out == f"Submitted {submission_id}; it waits for the instance's judge.\n"
+    assert said(capsys, "wiki", "receipt", submission_id) == (
+        0,
+        f"Submission: {submission_id}\nState: waiting\nSubmitted: <TIME>\n",
+        "",
+    )
+    assert said(capsys, "wiki", "show", str(SUBJECT)) == (
+        0,
+        f"Subject: The way home from NetCost\nID: {SUBJECT}\nScope: the whole subject\n"
+        "At: <TIME>\nStands: nothing\nSubmissions: 1 waiting\n",
+        "",
+    )
+
+
+def test_what_stands_its_history_and_the_submissions_are_shown_once_accepted(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = submitted(capsys, introducing())
+    decide(database, first, accepting())
+    overlay = submitted(
+        capsys,
+        Submission(
+            claims=(claim(lifetime=short_lived(hours=10_000)),),
+            evidence=(evidence(),),
+            kind=SubmissionKind.OVERLAY,
+        ),
+    )
+    decide(database, overlay, accepting(SubmissionKind.OVERLAY))
+    history = open_repositories(database).wiki.history(SUBJECT)
+    base, covering = (entry.record.id for entry in history)
+
+    assert said(capsys, "wiki", "show", str(SUBJECT)) == (
+        0,
+        f"Subject: The way home from NetCost\nID: {SUBJECT}\nScope: the whole subject\n"
+        'At: <TIME>\nStands: {"route": "Neptune Ave"}\n'
+        f"  Claim {covering}: overlay, accepted <TIME>, short-lived until <TIME> (stated), "
+        f"in place of {base}\n"
+        'Underneath: {"route": "Neptune Ave"}\n'
+        f"  Claim {base}: new_fact, accepted <TIME>, timeless (stated)\n"
+        "Submissions: 2 accepted\n",
+        "",
+    )
+    assert said(capsys, "wiki", "history", str(SUBJECT)) == (
+        0,
+        "History of The way home from NetCost:\n"
+        f'  {base} {{"route": "Neptune Ave"}}\n'
+        "    new_fact, accepted <TIME>, timeless (stated)\n"
+        f'  {covering} {{"route": "Neptune Ave"}}\n'
+        "    overlay, accepted <TIME>, short-lived until <TIME> (stated)\n",
+        "",
+    )
+    assert said(capsys, "wiki", "submissions", str(SUBJECT)) == (
+        0,
+        "Submissions of The way home from NetCost:\n"
+        f"  {first}: accepted, submitted <TIME>, 1 claim, 1 item of evidence\n"
+        f"  {overlay}: accepted, submitted <TIME>, 1 claim, 1 item of evidence, as overlay\n",
+        "",
+    )
+    assert said(capsys, "wiki", "receipt", str(first)) == (
+        0,
+        f"Submission: {first}\nState: accepted\nSubmitted: <TIME>\nDecided: <TIME>\n"
+        f"Judge: workflow {JUDGE.workflow_id}, revision 3\nAccepted As: new_fact\n",
+        "",
+    )
+    assert said(capsys, "wiki", "subjects") == (
+        0,
+        f"Subjects:\n  {SUBJECT}  The way home from NetCost\n",
+        "",
+    )
+
+
+def test_a_rejection_and_missing_evidence_say_why(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rejected = submitted(capsys, introducing())
+    decide(
+        database,
+        rejected,
+        Verdict(decision=VerdictDecision.REJECT, reason="No one named the road.", judge=JUDGE),
+    )
+    short = submitted(capsys, introducing())
+    decide(
+        database,
+        short,
+        Verdict(
+            decision=VerdictDecision.INSUFFICIENT,
+            missing=("Which day?", "From where?"),
+            judge=JUDGE,
+        ),
+    )
+
+    assert said(capsys, "wiki", "receipt", str(rejected))[1].endswith(
+        "Reason: No one named the road.\n"
+    )
+    assert said(capsys, "wiki", "receipt", str(short))[1].endswith(
+        "Missing: Which day?; From where?\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_a_reading_prints_as_json_when_asked(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    submitted(capsys, introducing())
+
+    status = main(("wiki", "show", str(SUBJECT), "--output", "json"))
+    page = api.WikiPage.model_validate_json(capsys.readouterr().out)
+
+    assert status == 0
+    assert page.subject == ROUTE
+    assert json.loads(page.model_dump_json())["sensitivity"] is None
+
+
+@pytest.mark.usefixtures("database")
+def test_a_restricted_reading_says_so(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status, out, _ = said(
+        capsys,
+        "wiki",
+        "submit",
+        write("submission.json", introducing()),
+        "--sensitivity",
+        "restricted",
+    )
+
+    assert status == 0
+    assert said(capsys, "wiki", "show", str(SUBJECT))[1].endswith(
+        "Submissions: 1 waiting\nSensitivity: restricted\n"
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_what_the_wiki_keeps_nothing_of_or_cannot_keep_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Path("bad.json").write_text('{"claims": []}', encoding="utf-8")
+
+    assert said(capsys, "wiki", "show", MISSING) == (
+        1,
+        "",
+        f"The wiki keeps nothing of subject {MISSING}.\n",
+    )
+    assert said(capsys, "wiki", "receipt", MISSING) == (
+        1,
+        "",
+        f"The wiki keeps no submission {MISSING}.\n",
+    )
+    assert said(capsys, "wiki", "submit", "bad.json")[0] == 1
+    assert said(capsys, "wiki", "submit", "nowhere.json")[2].startswith(
+        "Unable to read nowhere.json:"
+    )
+
+
+# Grants
+
+
+@pytest.mark.usefixtures("database")
+def test_a_compartment_is_granted_listed_and_revoked(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert said(capsys, "wiki", "grants") == (0, "Grants: none\n", "")
+    assert said(capsys, "wiki", "grant", "Alice", "family") == (
+        0,
+        "Granted Alice the compartment family.\n"
+        "Grants:\n  Alice: family, by Eris Discordia, <TIME>\n",
+        "",
+    )
+    said(capsys, "wiki", "grant", "Bob", "work")
+    assert said(capsys, "wiki", "grants", "--principal", "Bob") == (
+        0,
+        "Grants:\n  Bob: work, by Eris Discordia, <TIME>\n",
+        "",
+    )
+    assert said(capsys, "wiki", "revoke", "Alice", "family") == (
+        0,
+        "Revoked the compartment family from Alice.\nGrants: none\n",
+        "",
+    )
+    assert said(capsys, "wiki", "revoke", "Alice", "family") == (
+        1,
+        "",
+        "'Alice' holds no grant of 'family'.\n",
+    )

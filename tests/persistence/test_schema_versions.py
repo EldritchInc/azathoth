@@ -55,6 +55,7 @@ from azathoth.revisions import (
     revision_digest,
 )
 from azathoth.tools import TOOL_POLICY_TABLES
+from azathoth.wiki import WIKI_TABLES
 from azathoth.workflows import (
     REPLAY_ANSWER_TABLES,
     RUN_CHILD_TABLES,
@@ -122,6 +123,15 @@ VERSION_11_TABLE_NAMES = (
     "spend_reservations",
     "budgets",
     "budget_settings",
+    "wiki_subjects",
+    "wiki_submissions",
+    "wiki_submission_subjects",
+    "wiki_verdicts",
+    "wiki_claims",
+    "wiki_claim_ends",
+    "wiki_claim_weights",
+    "wiki_grants",
+    "wiki_run_memory",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
@@ -140,7 +150,7 @@ VERSION_9_TABLES = REMOTE_TOKEN_COMMAND_TABLES
 
 VERSION_10_TABLES = REPLAY_ANSWER_TABLES
 
-VERSION_11_TABLES = (*TOOL_POLICY_TABLES, *MODEL_SPEND_TABLES, *BUDGET_TABLES)
+VERSION_11_TABLES = (*TOOL_POLICY_TABLES, *MODEL_SPEND_TABLES, *BUDGET_TABLES, *WIKI_TABLES)
 
 VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)
 

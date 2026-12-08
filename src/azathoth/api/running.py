@@ -78,11 +78,13 @@ from azathoth.api.replays import replay_report
 from azathoth.api.resuming import ConfiguredRunResumeError, resume_configured_workflow
 from azathoth.budgets import lowering_refusal, spent_budgets
 from azathoth.context import (
+    Caller,
     Context,
     RunBudgetError,
     context_sensitivity,
     create_input_sensitivity_event,
     create_run_budget_event,
+    create_run_caller_event,
     lineage_of,
 )
 from azathoth.inputs import (
@@ -194,6 +196,9 @@ RunT = TypeVar("RunT")
 
 LanguageModelsAccess = Callable[[ModelCatalog], LanguageModelRegistry]
 """Return the executable models an instance's providers serve, for the models discovered."""
+
+CallerAccess = Callable[[], Caller | None]
+"""Return who the instance's caller is now, or None when it cannot tell (ADR 0165)."""
 
 RuntimeAccess = Callable[[Repositories], AzathothRuntime]
 """Compose the runtime that promotions and resumed invocations run in, over the repositories."""
@@ -330,13 +335,19 @@ class Runs:
         directories: DirectoriesAccess,
         language_models: LanguageModelsAccess,
         telemetry: Telemetry,
+        caller: CallerAccess = lambda: None,
     ) -> None:
-        """Run workflows over the repositories and providers given, traced by `telemetry`."""
+        """Run workflows over the repositories and providers given, traced by `telemetry`.
+
+        Every run and invocation started here records `caller`'s answer as
+        who started its tree (ADR 0165).
+        """
 
         self._repositories = repositories
         self._directories = directories
         self._language_models = language_models
         self._telemetry = telemetry
+        self._caller = caller
 
     def run(
         self,
@@ -366,6 +377,8 @@ class Runs:
         lower than the operator's budget per run of the workflow, or the one
         naming none; a model call that would take its tree past it fails its
         step before the model is asked (ADR 0164).
+
+        The run records who started it: the instance's author (ADR 0165).
 
         It is the `run_workflow` action (ADR 0134).
 
@@ -404,6 +417,13 @@ class Runs:
 
         if budget_usd is not None:
             context = _with_budget(context, repositories, workflow_id, budget_usd)
+
+        caller = self._caller()
+
+        if caller is not None:
+            context = Context(
+                events=(*context.events, create_run_caller_event(caller, producer=RUN_PRODUCER))
+            )
 
         try:
             candidate = runtime.generate_workflow_candidate(workflow_id, sensitivity=sensitivity)
@@ -481,7 +501,8 @@ class Runs:
         the input's `sensitivity` is when it is given (ADR 0123).
 
         Events report the run as it happens, and `invocation_finished` ends
-        every call, including a replay or a rejection.
+        every call, including a replay or a rejection. The invocation records
+        who started it: the instance's author (ADR 0165).
 
         It is the `invoke` action (ADR 0134).
 
@@ -534,6 +555,7 @@ class Runs:
             run_repository=repositories.runs,
             invocation_run_repository=repositories.invocation_runs,
             runner=runner,
+            caller=self._caller(),
         )
 
         async def invoke(

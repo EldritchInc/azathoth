@@ -379,7 +379,8 @@ class CallerInstances:
 
     Each caller gets an `Azathoth` of their own, made the first time they
     call, so what they import or authorize is recorded as theirs: their
-    principal's name is the author. Every instance shares the remote's
+    principal's name is the author, and the authenticated caller of every
+    tree they start (ADR 0165). Every instance shares the remote's
     repositories, and none is ever closed, since closing one would close
     the database the others serve.
     """
@@ -416,6 +417,7 @@ class CallerInstances:
                     providers=self._providers,
                     telemetry=self._telemetry,
                     author=author,
+                    authenticated=True,
                 )
                 self._instances[author] = instance
 

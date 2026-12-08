@@ -30,6 +30,7 @@ from pydantic import (
 
 from azathoth.context.budget import run_budget
 from azathoth.context.models import Context, ContextEvent
+from azathoth.context.origin import Caller, run_caller, started_for_production
 from azathoth.context.sensitivity import input_sensitivities
 from azathoth.sensitivity import (
     Sensitivity,
@@ -81,18 +82,22 @@ class _LabelledLineage(BaseModel):
     An internal run's lineage carries no label, and a run given no budget
     of its own carries none, so lineage dumps exactly as it did before it
     carried either. `budget_usd` is the budget the tree's root run was given
-    when it was started (ADR 0164).
+    when it was started (ADR 0164). `production` says the tree's root was
+    started as a production invocation, and `caller` who started it; a tree
+    that is neither carries neither (ADR 0165).
     """
 
     sensitivity: Sensitivity | None = None
     budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
+    production: bool = False
+    caller: Caller | None = None
 
     @model_serializer(mode="wrap")
     def omit_internal_sensitivity(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, JsonValue]:
-        """Leave out a label or a budget the lineage does not carry."""
+        """Leave out a label, a budget, production or a caller the lineage does not carry."""
 
         data: dict[str, JsonValue] = handler(self)
 
@@ -101,6 +106,12 @@ class _LabelledLineage(BaseModel):
 
         if self.budget_usd is None:
             data.pop("budget_usd", None)
+
+        if not self.production:
+            data.pop("production", None)
+
+        if self.caller is None:
+            data.pop("caller", None)
 
         return data
 
@@ -166,6 +177,8 @@ def child_lineage(
         root=step.root,
         sensitivity=step.sensitivity,
         budget_usd=step.budget_usd,
+        production=step.production,
+        caller=step.caller,
     )
 
 
@@ -215,7 +228,8 @@ class RunLineage(BaseModel):
 
     `sensitivity` is the run's label, or None for an internal run (ADR 0123).
     `budget_usd` is the budget its tree's root run was given, or None (ADR
-    0164).
+    0164). `production` says its tree was started for production, and
+    `caller` who started it, if its root recorded them (ADR 0165).
     """
 
     model_config = ConfigDict(
@@ -228,6 +242,8 @@ class RunLineage(BaseModel):
     root: LineageRun
     sensitivity: Sensitivity | None = None
     budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
+    production: bool = False
+    caller: Caller | None = None
 
     def step(
         self,
@@ -248,6 +264,8 @@ class RunLineage(BaseModel):
             root=self.root,
             sensitivity=self.sensitivity,
             budget_usd=self.budget_usd,
+            production=self.production,
+            caller=self.caller,
         )
 
 
@@ -282,13 +300,17 @@ def run_lineage(
 
     A root run, whose context records no lineage, is its own root at depth 0,
     and holds its tree to the budget its context records it was given, if
-    any; a child is held to its root's, as its lineage says (ADR 0164).
+    any; a child is held to its root's, as its lineage says (ADR 0164). A
+    root is production when it was started as a production invocation, and
+    its caller is the one its context records; a child's are its root's, as
+    its lineage says, whatever started the child (ADR 0165).
     The run's label is `context_sensitivity`'s, kept only when the run is not
     internal (ADR 0123).
 
     Raises:
         LineageError: The context's lineage is not valid lineage.
         RunBudgetError: The context's run budget is not one budget.
+        RunCallerError: The context's caller is not one caller.
         ValueError: A sensitivity event holds no label Azathoth knows.
     """
 
@@ -308,6 +330,8 @@ def run_lineage(
             root=run,
             sensitivity=sensitivity,
             budget_usd=run_budget(context),
+            production=started_for_production(context),
+            caller=run_caller(context),
         )
 
     return RunLineage(
@@ -316,6 +340,8 @@ def run_lineage(
         root=lineage.root,
         sensitivity=sensitivity,
         budget_usd=lineage.budget_usd,
+        production=lineage.production,
+        caller=lineage.caller,
     )
 
 

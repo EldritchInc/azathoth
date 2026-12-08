@@ -92,7 +92,7 @@ imported before it existed: its backfill writes them, as part of the same
 | `8` | `service_jobs`, `service_job_events` and `service_job_runners`, which keep the jobs a remote runs, the events each tells, and the runners that run them (ADR 0138). |
 | `9` | `remote_token_commands`, which keeps the command each named remote's token is printed by, when one is (ADR 0141). |
 | `10` | `replay_answers` and `replay_evicted_runs`, which keep where each answer a model gave is, by replay key, and the runs whose answers are never replayed (ADR 0153). |
-| `11` | `tool_data_label_policies` and `tool_refused_side_effects`, which keep the labels of the data an operator declares each tool implementation may be given, and the side effects the instance refuses tools do, with who declared each and when (ADR 0163); `model_spend` and `spend_reservations`, the spend ledger of every model call the instance made, written as each is answered, and what is reserved for calls being asked; and `budgets` and `budget_settings`, the caps the operator sets on spend and the output allowance, with who set each and when (ADR 0164). |
+| `11` | `tool_data_label_policies` and `tool_refused_side_effects`, which keep the labels of the data an operator declares each tool implementation may be given, and the side effects the instance refuses tools do, with who declared each and when (ADR 0163); `model_spend` and `spend_reservations`, the spend ledger of every model call the instance made, written as each is answered, and what is reserved for calls being asked; and `budgets` and `budget_settings`, the caps the operator sets on spend and the output allowance, with who set each and when (ADR 0164); and `wiki_subjects`, `wiki_submissions`, `wiki_submission_subjects`, `wiki_verdicts`, `wiki_claims` and `wiki_claim_ends`, the wiki's subjects, every submission with its evidence, every verdict, every accepted claim and when each stopped standing, none of them ever changed or removed; `wiki_claim_weights`, what weighing workflows made of each claim's evidence, a cache and never evidence; `wiki_grants`, the compartments the instance granted each caller; and `wiki_run_memory`, what each tree not started for production submitted, read by that tree alone (ADR 0165). |
 
 An SQLite file needs no `init` to be used: each repository creates its
 tables when it opens the file, so a file of an earlier version gains the
@@ -151,6 +151,15 @@ upgraded in place, as it always has been. `init` still installs the standard too
 | `spend_reservations` | `azathoth.budgets` |
 | `budgets` | `azathoth.budgets` |
 | `budget_settings` | `azathoth.budgets` |
+| `wiki_subjects` | `azathoth.wiki` |
+| `wiki_submissions` | `azathoth.wiki` |
+| `wiki_submission_subjects` | `azathoth.wiki` |
+| `wiki_verdicts` | `azathoth.wiki` |
+| `wiki_claims` | `azathoth.wiki` |
+| `wiki_claim_ends` | `azathoth.wiki` |
+| `wiki_claim_weights` | `azathoth.wiki` |
+| `wiki_grants` | `azathoth.wiki` |
+| `wiki_run_memory` | `azathoth.wiki` |
 
 Documents and evidence stay JSON text, never `JSONB`, so what Azathoth reads
 back is byte for byte what it wrote, and digests over it hold in either

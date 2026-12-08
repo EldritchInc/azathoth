@@ -62,6 +62,7 @@ from azathoth.api.production import Production
 from azathoth.api.provider_status import Providers
 from azathoth.api.running import Runs
 from azathoth.api.spend import Spend
+from azathoth.api.wiki import Wiki
 from azathoth.remote.client import DEFAULT_TIMEOUT_SECONDS, HttpClient, require_remote_url
 
 if TYPE_CHECKING:
@@ -679,6 +680,11 @@ class Instance(Protocol):
     ) -> Budgeting: ...
 
     @property
+    def wiki(
+        self,
+    ) -> Wiki: ...
+
+    @property
     def runs(
         self,
     ) -> Runs: ...
@@ -1005,6 +1011,14 @@ class ConnectedInstance:
         """Read and set the caps on what the remote spends."""
 
         return cast(Budgeting, self._collection("budgets"))
+
+    @property
+    def wiki(
+        self,
+    ) -> Wiki:
+        """Read, submit to and grant compartments of the remote's wiki."""
+
+        return cast(Wiki, self._collection("wiki"))
 
     @property
     def runs(

@@ -46,6 +46,7 @@ from azathoth.cli.dispatching import (
     dispatch_run_command,
     dispatch_spend_command,
     dispatch_tool_command,
+    dispatch_wiki_command,
     dispatch_worker_command,
     dispatch_workflow_command,
 )
@@ -92,6 +93,7 @@ from azathoth.cli.parsing import (
     RUN_COMMAND,
     SPEND_COMMAND,
     TOOL_COMMAND,
+    WIKI_COMMAND,
     WORKER_COMMAND,
     WORKFLOW_COMMAND,
     build_parser,
@@ -164,6 +166,7 @@ from azathoth.cli.usage import (
     model_usage,
     tool_usage,
 )
+from azathoth.cli.wiki_commands import WIKI_HANDLERS
 from azathoth.cli.worker import check_worker_health, run_worker
 from azathoth.cli.workflows import (
     export_workflow,
@@ -462,6 +465,9 @@ def _dispatch(
             set_budget=set_budget,
             clear_budget=clear_budget,
         )
+
+    if command == WIKI_COMMAND:
+        return dispatch_wiki_command(arguments, handlers=WIKI_HANDLERS)
 
     if command == SPEND_COMMAND:
         return dispatch_spend_command(arguments, report_spend=spend_command)

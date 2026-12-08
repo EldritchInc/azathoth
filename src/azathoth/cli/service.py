@@ -14,6 +14,7 @@ from azathoth.cli.bootstrap import current_models
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.persistence import local_repositories, repositories
 from azathoth.cli.remote_choice import connected_instance
+from azathoth.context import Caller, WorkflowLineage
 from azathoth.providers import ModelCatalog, ProviderModel
 from azathoth.revisions import Author, AuthorError, LineageRecord, resolve_author
 
@@ -262,9 +263,29 @@ def current_author() -> Author | None:
         return None
 
 
+def local_caller(
+    lineage: WorkflowLineage | None,
+) -> Caller | None:
+    """Return who a command starts a tree as: the author it runs as, never authenticated.
+
+    A run another run's step started records no caller, since its lineage
+    carries its root's; nor does a command that cannot tell who runs it,
+    whose tree then holds only the compartment everyone holds (ADR 0165).
+    """
+
+    if lineage is not None:
+        return None
+
+    try:
+        return Caller(principal=str(resolve_author()))
+    except AuthorError:
+        return None
+
+
 __all__ = [
     "author_note",
     "current_author",
+    "local_caller",
     "history_line",
     "lineage_lines",
     "revision_lineage_lines",

@@ -1,0 +1,635 @@
+"""The shapes the wiki keeps, checked for shape and never for meaning (ADR 0165).
+
+The engine gives a workflow the mechanics of a wiki and judges nothing. A
+claim states a value of a subject in a scope, for a lifetime. Evidence says
+who gave it, which compartments it is filed in, what kind it is, what it
+says, and when; its source, its compartments and its kind are names a
+workflow chooses, and nothing here reads meaning into them. A submission
+proposes claims on evidence, and its verdict comes from a judge workflow:
+accept, reject with a reason, or insufficient evidence with what is
+missing, naming the judge revision that made it.
+"""
+
+import unicodedata
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Final, Self
+from uuid import UUID, uuid4
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
+
+from azathoth.revisions import json_digest
+from azathoth.sensitivity import Sensitivity
+
+MAX_NAME_LENGTH: Final = 200
+"""The most characters a subject's name or alias holds."""
+
+MAX_ALIASES: Final = 50
+"""The most aliases a subject has."""
+
+MAX_SCOPE_LENGTH: Final = 200
+"""The most characters a claim's scope holds."""
+
+MAX_SOURCE_LENGTH: Final = 500
+"""The most characters an evidence source holds."""
+
+MAX_COMPARTMENT_LENGTH: Final = 200
+"""The most characters a compartment's name holds."""
+
+MAX_COMPARTMENTS: Final = 50
+"""The most compartments one item of evidence is filed in."""
+
+MAX_KIND_LENGTH: Final = 100
+"""The most characters a kind of evidence holds."""
+
+MAX_REASON_LENGTH: Final = 2_000
+"""The most characters a reason, or one missing item, holds."""
+
+MAX_ITEMS: Final = 100
+"""The most claims, evidence or missing items one submission or verdict holds."""
+
+_FROZEN: Final = ConfigDict(frozen=True, extra="forbid")
+
+
+def _text(
+    value: str,
+    what: str,
+    max_length: int,
+    *,
+    empty: bool = False,
+) -> str:
+    """Return a text in its composed form, or raise when it is not one line of text.
+
+    Raises:
+        ValueError: The text is blank (unless `empty` allows an empty one),
+            longer than `max_length`, or holds a control character.
+    """
+
+    composed = unicodedata.normalize("NFC", value)
+
+    if not composed and empty:
+        return composed
+
+    if not composed.strip():
+        raise ValueError(f"{what} must not be blank.")
+
+    if len(composed) > max_length:
+        raise ValueError(f"{what} holds at most {max_length} characters; got {len(composed)}.")
+
+    if any(unicodedata.category(character) == "Cc" for character in composed):
+        raise ValueError(f"{what} must not hold control characters.")
+
+    return composed
+
+
+def _utc(
+    moment: datetime,
+) -> datetime:
+    """Return a time with an offset as the same moment in UTC."""
+
+    return moment.astimezone(UTC)
+
+
+# Subjects
+
+
+class Subject(BaseModel):
+    """What claims are about: a name, and the other names it goes by."""
+
+    model_config = _FROZEN
+
+    id: UUID = Field(default_factory=uuid4)
+    name: str
+    aliases: tuple[str, ...] = Field(default=(), max_length=MAX_ALIASES)
+
+    @field_validator("name")
+    @classmethod
+    def check_name(
+        cls,
+        name: str,
+    ) -> str:
+        """Require one line of text."""
+
+        return _text(name, "A subject's name", MAX_NAME_LENGTH)
+
+    @field_validator("aliases")
+    @classmethod
+    def check_aliases(
+        cls,
+        aliases: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        """Require each alias to be one line of text."""
+
+        return tuple(_text(alias, "An alias", MAX_NAME_LENGTH) for alias in aliases)
+
+    @model_validator(mode="after")
+    def check_names_once(
+        self,
+    ) -> Self:
+        """Require each name, ignoring case, once among the name and its aliases."""
+
+        names = [self.name, *self.aliases]
+        folded = {name.casefold() for name in names}
+
+        if len(folded) != len(names):
+            raise ValueError("A subject is named once by each name, ignoring case.")
+
+        return self
+
+
+# Lifetimes
+
+
+class LifetimeKind(StrEnum):
+    """How long a claim should hold, kept apart from how sure anyone is of it."""
+
+    TIMELESS = "timeless"
+    DURABLE = "durable"
+    SHORT_LIVED = "short_lived"
+
+
+class LifetimeBasis(StrEnum):
+    """Whether a claim's lifetime was stated by its source, or guessed."""
+
+    STATED = "stated"
+    GUESSED = "guessed"
+
+
+class Lifetime(BaseModel):
+    """How long a claim should hold.
+
+    A timeless claim holds for good; a durable one holds until something
+    replaces it, and may hint when it is worth checking again; a
+    short-lived one holds until its time, and then falls away.
+    """
+
+    model_config = _FROZEN
+
+    kind: LifetimeKind
+    basis: LifetimeBasis
+    recheck_after_seconds: int | None = Field(default=None, gt=0)
+    until: AwareDatetime | None = None
+
+    @field_validator("until")
+    @classmethod
+    def in_utc(
+        cls,
+        until: datetime | None,
+    ) -> datetime | None:
+        """Keep the end of a lifetime as the same moment in UTC."""
+
+        return None if until is None else _utc(until)
+
+    @model_validator(mode="after")
+    def check_kind(
+        self,
+    ) -> Self:
+        """Require exactly what the lifetime's kind holds."""
+
+        if self.kind == LifetimeKind.SHORT_LIVED:
+            if self.until is None:
+                raise ValueError("A short-lived lifetime says when it ends.")
+
+            if self.recheck_after_seconds is not None:
+                raise ValueError("A short-lived lifetime ends; it is not rechecked.")
+
+        elif self.until is not None:
+            raise ValueError(f"A {self.kind.value} lifetime has no end.")
+
+        if self.kind == LifetimeKind.TIMELESS and self.recheck_after_seconds is not None:
+            raise ValueError("A timeless lifetime is not rechecked.")
+
+        return self
+
+    def live_at(
+        self,
+        moment: datetime,
+    ) -> bool:
+        """Return whether a claim of this lifetime still holds at a moment."""
+
+        return self.until is None or moment < self.until
+
+
+# Claims and evidence
+
+
+class Claim(BaseModel):
+    """A value of a subject, in a scope, for a lifetime.
+
+    The scope is a name a workflow chooses ("by car", "at rush hour"), or
+    empty for none; claims of one subject in different scopes are different
+    claims.
+    """
+
+    model_config = _FROZEN
+
+    subject_id: UUID
+    scope: str = ""
+    value: JsonValue
+    lifetime: Lifetime
+
+    @field_validator("scope")
+    @classmethod
+    def check_scope(
+        cls,
+        scope: str,
+    ) -> str:
+        """Require one line of text, or none."""
+
+        return _text(scope, "A claim's scope", MAX_SCOPE_LENGTH, empty=True)
+
+    @field_validator("value")
+    @classmethod
+    def check_value(
+        cls,
+        value: JsonValue,
+    ) -> JsonValue:
+        """Require a value."""
+
+        if value is None:
+            raise ValueError("A claim states a value.")
+
+        return value
+
+
+class Evidence(BaseModel):
+    """One item of evidence: who gave it, where it is filed, what kind, what it says, and when.
+
+    Its source, compartments and kind are names the submitting workflow
+    chooses. A reader is shown only evidence filed in a compartment its run
+    holds. `source_is_caller` says the source is whoever started the run,
+    which the engine can attest; any other source is the workflow's word.
+    """
+
+    model_config = _FROZEN
+
+    source: str
+    compartments: tuple[str, ...] = Field(min_length=1, max_length=MAX_COMPARTMENTS)
+    kind: str
+    content: JsonValue
+    given_at: AwareDatetime
+    source_is_caller: bool = False
+
+    @field_validator("source")
+    @classmethod
+    def check_source(
+        cls,
+        source: str,
+    ) -> str:
+        """Require one line of text."""
+
+        return _text(source, "An evidence source", MAX_SOURCE_LENGTH)
+
+    @field_validator("compartments")
+    @classmethod
+    def check_compartments(
+        cls,
+        compartments: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        """Require each compartment named once, kept in one order."""
+
+        names = [_text(name, "A compartment", MAX_COMPARTMENT_LENGTH) for name in compartments]
+
+        if len(set(names)) != len(names):
+            raise ValueError("Evidence is filed in each compartment once.")
+
+        return tuple(sorted(names))
+
+    @field_validator("kind")
+    @classmethod
+    def check_kind(
+        cls,
+        kind: str,
+    ) -> str:
+        """Require one line of text."""
+
+        return _text(kind, "A kind of evidence", MAX_KIND_LENGTH)
+
+    @field_validator("content")
+    @classmethod
+    def check_content(
+        cls,
+        content: JsonValue,
+    ) -> JsonValue:
+        """Require something said."""
+
+        if content is None:
+            raise ValueError("Evidence says something.")
+
+        return content
+
+    @field_validator("given_at")
+    @classmethod
+    def in_utc(
+        cls,
+        given_at: datetime,
+    ) -> datetime:
+        """Keep the time evidence was given as the same moment in UTC."""
+
+        return _utc(given_at)
+
+
+class RecordedEvidence(BaseModel):
+    """Evidence as the engine recorded it: when, by which run, and whether its source is attested.
+
+    The engine attests a source only when the evidence says its source is
+    the caller and the run's caller is the one it recorded. `sensitivity`
+    is the label of the run that recorded it, kept as data keeps labels:
+    none for internal.
+    """
+
+    model_config = _FROZEN
+
+    id: UUID = Field(default_factory=uuid4)
+    evidence: Evidence
+    recorded_at: AwareDatetime
+    run_id: UUID | None = None
+    attested: bool = False
+    sensitivity: Sensitivity | None = None
+
+    @model_validator(mode="after")
+    def check_attested(
+        self,
+    ) -> Self:
+        """Attest only evidence whose source says it is the caller."""
+
+        if self.attested and not self.evidence.source_is_caller:
+            raise ValueError("Only evidence whose source is the caller can be attested.")
+
+        return self
+
+
+# Submissions
+
+
+class SubmissionKind(StrEnum):
+    """What a submission does to the claims standing on its subjects and scopes.
+
+    A new fact stands where no claim does; a correction replaces the claim
+    standing, which is kept; an overlay covers it while it lives, and falls
+    away when it ends, leaving it as it was.
+    """
+
+    NEW_FACT = "new_fact"
+    CORRECTION = "correction"
+    OVERLAY = "overlay"
+
+
+class Submission(BaseModel):
+    """Claims proposed on evidence, of a kind, or with the kind left to the judge.
+
+    A claim names a subject the wiki keeps, or one the submission introduces
+    in `subjects`; an introduced subject is kept once its submission is
+    accepted.
+    """
+
+    model_config = _FROZEN
+
+    subjects: tuple[Subject, ...] = Field(default=(), max_length=MAX_ITEMS)
+    claims: tuple[Claim, ...] = Field(min_length=1, max_length=MAX_ITEMS)
+    evidence: tuple[Evidence, ...] = Field(min_length=1, max_length=MAX_ITEMS)
+    kind: SubmissionKind | None = None
+
+    @model_validator(mode="after")
+    def check_claims(
+        self,
+    ) -> Self:
+        """Require subjects introduced once, a claim per subject and scope, and overlays to end."""
+
+        if len({subject.id for subject in self.subjects}) != len(self.subjects):
+            raise ValueError("A submission introduces each subject once.")
+
+        places = [(claim.subject_id, claim.scope) for claim in self.claims]
+
+        if len(set(places)) != len(places):
+            raise ValueError("A submission proposes one claim per subject and scope.")
+
+        if self.kind == SubmissionKind.OVERLAY and any(
+            claim.lifetime.kind != LifetimeKind.SHORT_LIVED for claim in self.claims
+        ):
+            raise ValueError("An overlay's claims are short-lived.")
+
+        return self
+
+
+# Verdicts and receipts
+
+
+class VerdictDecision(StrEnum):
+    """What a judge decided of a submission."""
+
+    ACCEPT = "accept"
+    REJECT = "reject"
+    INSUFFICIENT = "insufficient"
+
+
+class WorkflowRevision(BaseModel):
+    """One revision of a workflow: the judge that made a verdict, or the weigher of a claim."""
+
+    model_config = _FROZEN
+
+    workflow_id: UUID
+    revision: int = Field(ge=1)
+
+
+JudgeRevision = WorkflowRevision
+"""The revision of the judge workflow that made a verdict."""
+
+
+class Verdict(BaseModel):
+    """A judge's decision of a submission, and what it rests on.
+
+    An acceptance names the kind it accepts; a rejection says why; a
+    submission short of evidence is told what is missing. `rests_on` names
+    the claims the judgement depended on.
+    """
+
+    model_config = _FROZEN
+
+    decision: VerdictDecision
+    kind: SubmissionKind | None = None
+    reason: str = ""
+    missing: tuple[str, ...] = Field(default=(), max_length=MAX_ITEMS)
+    judge: JudgeRevision
+    rests_on: tuple[UUID, ...] = Field(default=(), max_length=MAX_ITEMS)
+
+    @field_validator("reason")
+    @classmethod
+    def check_reason(
+        cls,
+        reason: str,
+    ) -> str:
+        """Require a reason to be empty or text."""
+
+        return _text(reason, "A verdict's reason", MAX_REASON_LENGTH, empty=True)
+
+    @field_validator("missing")
+    @classmethod
+    def check_missing(
+        cls,
+        missing: tuple[str, ...],
+    ) -> tuple[str, ...]:
+        """Require each missing item to be text."""
+
+        return tuple(_text(item, "A missing item", MAX_REASON_LENGTH) for item in missing)
+
+    @field_validator("rests_on")
+    @classmethod
+    def check_rests_on(
+        cls,
+        rests_on: tuple[UUID, ...],
+    ) -> tuple[UUID, ...]:
+        """Require each claim rested on once."""
+
+        if len(set(rests_on)) != len(rests_on):
+            raise ValueError("A verdict rests on each claim once.")
+
+        return rests_on
+
+    @model_validator(mode="after")
+    def check_decision(
+        self,
+    ) -> Self:
+        """Require what the decision needs, and missing items only when evidence is short."""
+
+        if self.decision == VerdictDecision.ACCEPT and self.kind is None:
+            raise ValueError("An acceptance names the kind it accepts.")
+
+        if self.decision == VerdictDecision.REJECT and not self.reason:
+            raise ValueError("A rejection says why.")
+
+        if self.decision == VerdictDecision.INSUFFICIENT and not self.missing:
+            raise ValueError("A submission short of evidence is told what is missing.")
+
+        if self.decision != VerdictDecision.INSUFFICIENT and self.missing:
+            raise ValueError("Only a submission short of evidence is told what is missing.")
+
+        return self
+
+
+class ReceiptState(StrEnum):
+    """Where a submission stands."""
+
+    WAITING = "waiting"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    INSUFFICIENT = "insufficient"
+
+
+_STATES: Final[dict[VerdictDecision, ReceiptState]] = {
+    VerdictDecision.ACCEPT: ReceiptState.ACCEPTED,
+    VerdictDecision.REJECT: ReceiptState.REJECTED,
+    VerdictDecision.INSUFFICIENT: ReceiptState.INSUFFICIENT,
+}
+"""The state a receipt is in once its submission is decided."""
+
+
+class Receipt(BaseModel):
+    """Where a submission stands: waiting, or decided with its verdict."""
+
+    model_config = _FROZEN
+
+    submission_id: UUID
+    state: ReceiptState
+    submitted_at: AwareDatetime
+    verdict: Verdict | None = None
+    decided_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def check_state(
+        self,
+    ) -> Self:
+        """Require a verdict and its time exactly when decided, in the verdict's state."""
+
+        if self.state == ReceiptState.WAITING:
+            if self.verdict is not None or self.decided_at is not None:
+                raise ValueError("A waiting receipt has no verdict.")
+
+            return self
+
+        if self.verdict is None or self.decided_at is None:
+            raise ValueError("A decided receipt carries its verdict and when it was decided.")
+
+        if _STATES[self.verdict.decision] != self.state:
+            raise ValueError(f"A receipt {self.state.value} carries a verdict of that decision.")
+
+        if self.decided_at < self.submitted_at:
+            raise ValueError("A submission is decided after it was submitted.")
+
+        return self
+
+    @classmethod
+    def waiting(
+        cls,
+        submission_id: UUID,
+        submitted_at: datetime,
+    ) -> "Receipt":
+        """Return the receipt of a submission not yet decided."""
+
+        return cls(
+            submission_id=submission_id,
+            state=ReceiptState.WAITING,
+            submitted_at=submitted_at,
+        )
+
+    @classmethod
+    def decided(
+        cls,
+        receipt: "Receipt",
+        verdict: Verdict,
+        decided_at: datetime,
+    ) -> "Receipt":
+        """Return a receipt as its verdict decided it."""
+
+        return cls(
+            submission_id=receipt.submission_id,
+            state=_STATES[verdict.decision],
+            submitted_at=receipt.submitted_at,
+            verdict=verdict,
+            decided_at=decided_at,
+        )
+
+
+def shape_digest(
+    shape: BaseModel,
+) -> str:
+    """Return the sha256 hex digest of a shape's canonical JSON, without what it leaves unset."""
+
+    return json_digest(shape.model_dump(mode="json", exclude_none=True))
+
+
+__all__ = [
+    "MAX_ALIASES",
+    "MAX_COMPARTMENTS",
+    "MAX_COMPARTMENT_LENGTH",
+    "MAX_ITEMS",
+    "MAX_KIND_LENGTH",
+    "MAX_NAME_LENGTH",
+    "MAX_REASON_LENGTH",
+    "MAX_SCOPE_LENGTH",
+    "MAX_SOURCE_LENGTH",
+    "Claim",
+    "Evidence",
+    "JudgeRevision",
+    "Lifetime",
+    "LifetimeBasis",
+    "LifetimeKind",
+    "Receipt",
+    "ReceiptState",
+    "RecordedEvidence",
+    "Subject",
+    "Submission",
+    "SubmissionKind",
+    "Verdict",
+    "VerdictDecision",
+    "WorkflowRevision",
+    "shape_digest",
+]

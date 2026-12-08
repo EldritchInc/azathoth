@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from azathoth.context import WorkflowLineage
+from azathoth.context import Caller, WorkflowLineage
 from azathoth.inputs import InputProvenance
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -58,6 +58,7 @@ async def invoke_production_workflow(
     lineage: WorkflowLineage | None = None,
     sensitivity: Sensitivity | None = None,
     portfolio: ModelPortfolio | None = None,
+    caller: Caller | None = None,
 ) -> ProductionInvocationResult:
     """Invoke one workflow against its active production state.
 
@@ -71,7 +72,9 @@ async def invoke_production_workflow(
     which is recorded with the invocation before anything runs (ADR 0097).
 
     An invocation started by a step of another run passes its lineage, which
-    the invocation records in its initial context (ADR 0104).
+    the invocation records in its initial context (ADR 0104). One an entry
+    point started passes who called it instead, recorded the same way
+    (ADR 0165).
 
     An input that breaks the promoted workflow's input schema fails the
     invocation with `invalid_input` before any run starts (ADR 0118).
@@ -89,6 +92,7 @@ async def invoke_production_workflow(
         idempotency=idempotency,
         lineage=lineage,
         sensitivity=sensitivity,
+        caller=caller,
     )
 
     invocation_repository.save(

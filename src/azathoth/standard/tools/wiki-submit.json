@@ -1,0 +1,58 @@
+{
+  "definition": {
+    "id": "c5000000-0000-4000-8000-000000000001",
+    "name": "wiki_submit",
+    "description": "Submit claims on evidence to the wiki, or to the run's own memory when its tree was not started for production, and return the receipt at once.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "submission": {
+            "type": "object"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "submission"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "receipt"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c5000000-0000-4000-8000-000000000011",
+      "tool_id": "c5000000-0000-4000-8000-000000000001",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "wiki",
+      "entrypoint": "submit",
+      "side_effects": [
+        "write"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

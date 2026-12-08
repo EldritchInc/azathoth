@@ -6,7 +6,7 @@ from pathlib import Path
 from azathoth.standard import standard_tool_documents
 from azathoth.telemetry import ATTRIBUTE_KEYS, MISSING_EXTRA_MESSAGE, SPAN_NAMES
 from azathoth.telemetry.conventions import ATTEMPT_FAILED_EVENT
-from azathoth.tools import MANAGED_ENVIRONMENT_VARIABLES
+from azathoth.tools import MANAGED_ENVIRONMENT_VARIABLES, WIKI_TOOL_RUNTIME
 from tests.standard.harness import process_implementation
 
 PROJECT_ROOT = Path(__file__).parents[2]
@@ -80,7 +80,11 @@ def test_the_standard_readme_lists_the_shipped_implementations_and_grants() -> N
     text = STANDARD_README.read_text(encoding="utf-8")
 
     for document in standard_tool_documents():
-        implementation = process_implementation(document)
+        implementation = (
+            document.implementations[0]
+            if document.implementations[0].runtime == WIKI_TOOL_RUNTIME
+            else process_implementation(document)
+        )
 
         row = (
             rf"^\| `{document.definition.name}` +\| {re.escape(document.definition.version)} +"

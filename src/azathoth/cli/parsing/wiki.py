@@ -1,0 +1,209 @@
+"""Wiki command-line parser construction (ADR 0165)."""
+
+from __future__ import annotations
+
+from argparse import ArgumentParser, ArgumentTypeError, _SubParsersAction
+from datetime import datetime
+from pathlib import Path
+from typing import Final
+from uuid import UUID
+
+from azathoth.cli.parsing.common import sensitivity
+
+WIKI_COMMAND: Final = "wiki"
+
+WIKI_ACTION_ATTRIBUTE: Final = "wiki_action"
+
+WIKI_SUBJECTS_ACTION: Final = "subjects"
+WIKI_SHOW_ACTION: Final = "show"
+WIKI_HISTORY_ACTION: Final = "history"
+WIKI_SUBMISSIONS_ACTION: Final = "submissions"
+WIKI_RECEIPT_ACTION: Final = "receipt"
+WIKI_SUBMIT_ACTION: Final = "submit"
+WIKI_GRANTS_ACTION: Final = "grants"
+WIKI_GRANT_ACTION: Final = "grant"
+WIKI_REVOKE_ACTION: Final = "revoke"
+
+WIKI_SUBJECT_ATTRIBUTE: Final = "wiki_subject"
+WIKI_SCOPE_ATTRIBUTE: Final = "wiki_scope"
+WIKI_AT_ATTRIBUTE: Final = "wiki_at"
+WIKI_SUBMISSION_ATTRIBUTE: Final = "wiki_submission"
+WIKI_DOCUMENT_ATTRIBUTE: Final = "wiki_document"
+WIKI_SENSITIVITY_ATTRIBUTE: Final = "wiki_sensitivity"
+WIKI_PRINCIPAL_ATTRIBUTE: Final = "wiki_principal"
+WIKI_COMPARTMENT_ATTRIBUTE: Final = "wiki_compartment"
+WIKI_OUTPUT_ATTRIBUTE: Final = "wiki_output"
+
+WIKI_OUTPUT_FORMATS: Final = ("text", "json")
+"""How a reading prints: as lines, or as the service API's value in JSON."""
+
+
+def moment(
+    text: str,
+) -> datetime:
+    """Read a time with its zone, such as 2026-12-08T13:00:00+00:00 or 2026-12-08T13:00Z.
+
+    Raises:
+        ArgumentTypeError: The text is not a time, or names no zone.
+    """
+
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ArgumentTypeError(f"{text!r} is not a time, such as 2026-12-08T13:00Z") from exc
+
+    if parsed.utcoffset() is None:
+        raise ArgumentTypeError(f"{text!r} names no time zone, such as Z or -05:00")
+
+    return parsed
+
+
+def _output(
+    parser: ArgumentParser,
+) -> None:
+    parser.add_argument(
+        "--output",
+        dest=WIKI_OUTPUT_ATTRIBUTE,
+        choices=WIKI_OUTPUT_FORMATS,
+        default="text",
+        help="Print lines, the default, or the service API's value as JSON.",
+    )
+
+
+def _subject(
+    parser: ArgumentParser,
+) -> None:
+    parser.add_argument(
+        WIKI_SUBJECT_ATTRIBUTE,
+        type=UUID,
+        metavar="SUBJECT_ID",
+        help="The subject to read.",
+    )
+
+
+def _granted(
+    parser: ArgumentParser,
+) -> None:
+    parser.add_argument(WIKI_PRINCIPAL_ATTRIBUTE, metavar="PRINCIPAL", help="Who is granted it.")
+    parser.add_argument(
+        WIKI_COMPARTMENT_ATTRIBUTE, metavar="COMPARTMENT", help="The compartment granted."
+    )
+
+
+def add_wiki_parser(
+    commands: _SubParsersAction[ArgumentParser],
+) -> None:
+    """Add the wiki commands to the Azathoth parser."""
+
+    wiki_parser = commands.add_parser(
+        WIKI_COMMAND,
+        help="Read, submit to and grant compartments of this instance's wiki (ADR 0165).",
+    )
+
+    actions = wiki_parser.add_subparsers(dest=WIKI_ACTION_ATTRIBUTE)
+
+    _output(actions.add_parser(WIKI_SUBJECTS_ACTION, help="List every subject the wiki keeps."))
+
+    show = actions.add_parser(
+        WIKI_SHOW_ACTION, help="Show what stands for a subject, read in every compartment."
+    )
+    _subject(show)
+    show.add_argument(
+        "--scope",
+        dest=WIKI_SCOPE_ATTRIBUTE,
+        default="",
+        metavar="SCOPE",
+        help="The scope to read; the whole subject by default.",
+    )
+    show.add_argument(
+        "--at",
+        dest=WIKI_AT_ATTRIBUTE,
+        type=moment,
+        metavar="TIME",
+        help="Show what stood at this time, with its zone; now by default.",
+    )
+    _output(show)
+
+    _subject(
+        actions.add_parser(
+            WIKI_HISTORY_ACTION, help="List every claim accepted of a subject, and its end."
+        )
+    )
+    _subject(
+        actions.add_parser(
+            WIKI_SUBMISSIONS_ACTION, help="List every submission naming a subject, and its state."
+        )
+    )
+
+    receipt = actions.add_parser(WIKI_RECEIPT_ACTION, help="Show where a submission stands.")
+    receipt.add_argument(
+        WIKI_SUBMISSION_ATTRIBUTE,
+        type=UUID,
+        metavar="SUBMISSION_ID",
+        help="The submission to ask after.",
+    )
+    _output(receipt)
+
+    submit = actions.add_parser(
+        WIKI_SUBMIT_ACTION, help="Submit claims and their evidence; it waits for the judge."
+    )
+    submit.add_argument(
+        WIKI_DOCUMENT_ATTRIBUTE,
+        type=Path,
+        metavar="FILE",
+        help="A JSON file holding one submission.",
+    )
+    submit.add_argument(
+        "--sensitivity",
+        dest=WIKI_SENSITIVITY_ATTRIBUTE,
+        type=sensitivity,
+        metavar="LABEL",
+        help="Label the evidence public, internal or restricted (ADR 0123).",
+    )
+
+    grants = actions.add_parser(
+        WIKI_GRANTS_ACTION, help="List the compartments granted each principal."
+    )
+    grants.add_argument(
+        "--principal",
+        dest=WIKI_PRINCIPAL_ATTRIBUTE,
+        metavar="PRINCIPAL",
+        help="List only this principal's grants.",
+    )
+    _output(grants)
+
+    _granted(
+        actions.add_parser(
+            WIKI_GRANT_ACTION, help="Grant a principal a compartment their runs read."
+        )
+    )
+    _granted(
+        actions.add_parser(WIKI_REVOKE_ACTION, help="Revoke a compartment granted a principal.")
+    )
+
+
+__all__ = [
+    "WIKI_ACTION_ATTRIBUTE",
+    "WIKI_AT_ATTRIBUTE",
+    "WIKI_COMMAND",
+    "WIKI_COMPARTMENT_ATTRIBUTE",
+    "WIKI_DOCUMENT_ATTRIBUTE",
+    "WIKI_GRANTS_ACTION",
+    "WIKI_GRANT_ACTION",
+    "WIKI_HISTORY_ACTION",
+    "WIKI_OUTPUT_ATTRIBUTE",
+    "WIKI_OUTPUT_FORMATS",
+    "WIKI_PRINCIPAL_ATTRIBUTE",
+    "WIKI_RECEIPT_ACTION",
+    "WIKI_REVOKE_ACTION",
+    "WIKI_SCOPE_ATTRIBUTE",
+    "WIKI_SENSITIVITY_ATTRIBUTE",
+    "WIKI_SHOW_ACTION",
+    "WIKI_SUBJECTS_ACTION",
+    "WIKI_SUBJECT_ATTRIBUTE",
+    "WIKI_SUBMISSIONS_ACTION",
+    "WIKI_SUBMISSION_ATTRIBUTE",
+    "WIKI_SUBMIT_ACTION",
+    "add_wiki_parser",
+    "moment",
+]

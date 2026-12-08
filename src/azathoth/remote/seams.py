@@ -104,6 +104,9 @@ class Action(StrEnum):
     OPTIMIZE = "optimize"
     READ_SPEND = "read_spend"
     SET_BUDGET = "set_budget"
+    READ_WIKI_EVIDENCE = "read_wiki_evidence"
+    SUBMIT_WIKI = "submit_wiki"
+    GRANT_WIKI = "grant_wiki"
     MANAGE_TOKENS = "manage_tokens"
 
     @property
@@ -132,6 +135,8 @@ _DESCRIPTIONS: Final[Mapping[Action, str]] = {
     Action.READ_RESTRICTED: "read restricted data",
     Action.TOOL_FROM_MCP: "make a tool from an MCP server",
     Action.SET_BUDGET: "set budgets",
+    Action.SUBMIT_WIKI: "submit to the wiki",
+    Action.GRANT_WIKI: "grant wiki compartments",
 }
 """The actions whose description is worded rather than read from their value."""
 
@@ -234,6 +239,10 @@ class AuditEventKind(StrEnum):
     WORKFLOW_OPTIMIZED = "workflow_optimized"
     BUDGET_SET = "budget_set"
     BUDGET_CLEARED = "budget_cleared"
+    WIKI_READ = "wiki_read"
+    WIKI_SUBMITTED = "wiki_submitted"
+    WIKI_GRANTED = "wiki_granted"
+    WIKI_REVOKED = "wiki_revoked"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -285,6 +294,10 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.WORKFLOW_OPTIMIZED: Action.OPTIMIZE,
     AuditEventKind.BUDGET_SET: Action.SET_BUDGET,
     AuditEventKind.BUDGET_CLEARED: Action.SET_BUDGET,
+    AuditEventKind.WIKI_READ: Action.READ_WIKI_EVIDENCE,
+    AuditEventKind.WIKI_SUBMITTED: Action.SUBMIT_WIKI,
+    AuditEventKind.WIKI_GRANTED: Action.GRANT_WIKI,
+    AuditEventKind.WIKI_REVOKED: Action.GRANT_WIKI,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

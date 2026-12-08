@@ -17,7 +17,12 @@ from azathoth.cli import (
 from azathoth.cli.keyed_invocation import keyed_request
 from azathoth.cli.output_format import WorkflowOutputFormat
 from azathoth.cli.workflows import SENSITIVITY_WITHOUT_INPUT_MESSAGE
-from azathoth.context import INPUT_SENSITIVITY_EVENT_TYPE, Context, context_sensitivity
+from azathoth.context import (
+    INPUT_SENSITIVITY_EVENT_TYPE,
+    RUN_CALLER_EVENT_TYPE,
+    Context,
+    context_sensitivity,
+)
 from azathoth.inputs import (
     FileInputResolver,
     InputPolicy,
@@ -349,6 +354,7 @@ def test_run_records_the_file_input_and_its_provenance(
     assert [event.event_type for event in context.events] == [
         WORKFLOW_INPUT_EVENT_TYPE,
         WORKFLOW_INPUT_RESOLVED_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
     ]
     assert context.events[0].payload == {"input": TEXT}
     assert context.events[1].payload == resolved_payload(path, "text/plain")
@@ -374,6 +380,7 @@ def test_an_inline_run_records_no_provenance(
 
     assert [event.event_type for event in initial_context(database).events] == [
         WORKFLOW_INPUT_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
     ]
 
 
@@ -559,6 +566,7 @@ def test_invoke_reads_a_file_and_records_its_provenance(
         PRODUCTION_INVOCATION_EVENT_TYPE,
         WORKFLOW_INPUT_EVENT_TYPE,
         WORKFLOW_INPUT_RESOLVED_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
     ]
     assert first.initial_context.events[0].payload == {"input": TEXT}
     assert first.initial_context.events[1].payload == {"input": TEXT}
@@ -567,6 +575,7 @@ def test_invoke_reads_a_file_and_records_its_provenance(
     assert [event.event_type for event in second.initial_context.events] == [
         PRODUCTION_INVOCATION_EVENT_TYPE,
         WORKFLOW_INPUT_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
     ]
 
 
@@ -730,6 +739,7 @@ def test_run_records_the_label_given_to_its_file_input(
         WORKFLOW_INPUT_EVENT_TYPE,
         WORKFLOW_INPUT_RESOLVED_EVENT_TYPE,
         INPUT_SENSITIVITY_EVENT_TYPE,
+        RUN_CALLER_EVENT_TYPE,
     ]
     assert labels_of(initial_context(database)) == ["public"]
 

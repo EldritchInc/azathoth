@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
+from azathoth.wiki import ClaimHistory, Receipt, Standing, Subject, SubmissionRecord
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -2909,6 +2910,46 @@ class Budgets(ApiModel):
     )
 
 
+class WikiPage(ApiModel):
+    """What the wiki keeps of one subject and scope, read in every compartment (ADR 0165)."""
+
+    subject: Subject
+
+    scope: str = Field(description="The scope read; empty for the subject as a whole.")
+
+    at: datetime = Field(description="When what stands was worked out.")
+
+    standing: Standing = Field(
+        description="The base claim standing then, and a live overlay standing in its place.",
+    )
+
+    history: tuple[ClaimHistory, ...] = Field(
+        description="Every claim accepted of the subject, in any scope, and its end if it has one.",
+    )
+
+    submissions: tuple[SubmissionRecord, ...] = Field(
+        description="Every submission naming the subject, in the order they were kept.",
+    )
+
+    receipts: tuple[Receipt, ...] = Field(
+        description="Where each submission stands, in the same order.",
+    )
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence shown, or None when internal.",
+    )
+
+
+class WikiReceipt(ApiModel):
+    """Where one submission to the wiki stands, and how sensitive its evidence is (ADR 0165)."""
+
+    receipt: Receipt
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the submission's evidence, or None when internal.",
+    )
+
+
 RunEvent = Annotated[
     RunStarted | StepStarted | StepFinished | ContextChanged | RunFinished | InvocationFinished,
     Field(discriminator="type"),
@@ -3154,6 +3195,8 @@ __all__ = [
     "WorkflowImport",
     "WorkflowReadiness",
     "WorkflowSummary",
+    "WikiPage",
+    "WikiReceipt",
     "parse_run_event",
     "SpendGroup",
     "SpendGroupTotals",

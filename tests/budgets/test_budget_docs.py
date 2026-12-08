@@ -126,7 +126,7 @@ def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:
         if line.startswith("- Status:")
     )
 
-    assert status == "- Status: Accepted; amended by ADR 0105, ADR 0164"
+    assert status.startswith("- Status: Accepted; amended by ADR 0105, ADR 0164")
     assert "This amends ADR 0104" in flat(ADR)
 
 

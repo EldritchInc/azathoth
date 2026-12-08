@@ -1,6 +1,6 @@
 # ADR 0104: Record Lineage in a Child's Initial Context
 
-- Status: Accepted; amended by ADR 0105, ADR 0164
+- Status: Accepted; amended by ADR 0105, ADR 0164, ADR 0165
 - Date: 2026-11-01
 - Decided in: #122
 

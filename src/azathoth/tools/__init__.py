@@ -85,6 +85,11 @@ from azathoth.tools.implementation import (
     TRACEPARENT_ENVIRONMENT_VARIABLE,
     TRACESTATE_ENVIRONMENT_VARIABLE,
     UNDECLARED_DATA_LABELS,
+    WIKI_OPERATIONS,
+    WIKI_READ_OPERATION,
+    WIKI_RECEIPT_OPERATION,
+    WIKI_SUBMIT_OPERATION,
+    WIKI_TOOL_RUNTIME,
     WORKFLOW_LOOP_OPERATION,
     WORKFLOW_MAP_OPERATION,
     WORKFLOW_OPERATIONS,
@@ -150,6 +155,13 @@ from azathoth.tools.strategy import ToolStrategy
 from azathoth.tools.testing import ToolTestCase
 from azathoth.tools.verification import ToolTestResult, ToolVerification
 from azathoth.tools.verifier import ToolVerifier
+from azathoth.tools.wiki import (
+    ENVIRONMENT_WIKI_MODULE,
+    WikiToolExecutor,
+    active_wiki,
+    environment_wiki,
+    providing_wiki,
+)
 
 __all__ = [
     "CHILD_WAIT_SECONDS",
@@ -169,6 +181,16 @@ __all__ = [
     "WORKFLOW_OPERATIONS",
     "WORKFLOW_RUN_OPERATION",
     "WORKFLOW_TOOL_RUNTIME",
+    "WIKI_OPERATIONS",
+    "WIKI_READ_OPERATION",
+    "WIKI_RECEIPT_OPERATION",
+    "WIKI_SUBMIT_OPERATION",
+    "WIKI_TOOL_RUNTIME",
+    "ENVIRONMENT_WIKI_MODULE",
+    "WikiToolExecutor",
+    "active_wiki",
+    "environment_wiki",
+    "providing_wiki",
     "WorkflowToolExecutor",
     "active_child_workflows",
     "child_idempotency_key",

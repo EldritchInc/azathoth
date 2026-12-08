@@ -210,6 +210,16 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
         _also("production.promote", "when promoted from an experiment"),
         before=_from_an_experiment,
     ),
+    ConditionCheck(
+        "wiki.read",
+        _also("wiki.read", "for a reading of restricted evidence"),
+        after=_restricted_result,
+    ),
+    ConditionCheck(
+        "wiki.receipt",
+        _also("wiki.receipt", "for a receipt of restricted evidence"),
+        after=_restricted_result,
+    ),
 )
 """How a remote tells, for each call, each condition the catalog names; in the catalog's order."""
 

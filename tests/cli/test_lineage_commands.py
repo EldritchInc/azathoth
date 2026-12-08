@@ -23,6 +23,7 @@ from azathoth.context import (
     create_lineage_event,
     encode_step_lineage,
     lineage_of,
+    run_caller,
 )
 from azathoth.inputs import SQLiteContentStore, content_bytes_digest
 from azathoth.tools import LINEAGE_ENVIRONMENT_VARIABLE
@@ -417,6 +418,7 @@ def test_a_child_invoked_by_a_tool_records_the_step_and_run_that_started_it(
             attempt=1,
         ),
         root=LineageRun(workflow_id=PARENT_WORKFLOW_ID, run_id=parent.id),
+        caller=run_caller(parent.initial_context),
     )
 
 

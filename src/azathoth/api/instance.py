@@ -14,6 +14,7 @@ from azathoth.api.errors import (
     InstanceNotFoundError,
     InstanceSchemaError,
     InstanceUnavailableError,
+    InvalidAuthorError,
 )
 from azathoth.api.experiments import Experiments
 from azathoth.api.goals import Goals
@@ -27,6 +28,8 @@ from azathoth.api.providers import ProviderSettings, language_models, model_dire
 from azathoth.api.remote import Remote, Remotes, reach
 from azathoth.api.running import Runs, configured_runtime
 from azathoth.api.spend import Spend
+from azathoth.api.wiki import Wiki
+from azathoth.context import Caller
 from azathoth.inputs import S3ContentLocation, S3ContentStore
 from azathoth.persistence import (
     SCHEMA_VERSION,
@@ -58,7 +61,8 @@ class Azathoth:
     Operations are grouped by what they act on: `workflows`, `tools`,
     `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
     `production` and `invocations`; `spend` and `budgets` say what it
-    spends and cap it; `remote`
+    spends and cap it; `wiki` reads, submits to and grants compartments of
+    its wiki; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -72,6 +76,7 @@ class Azathoth:
         directories: Sequence[ProviderModelDirectory] | None = None,
         language_models: LanguageModelRegistry | None = None,
         author: str | None = None,
+        authenticated: bool = False,
     ) -> None:
         """Serve the API over one database's repositories; `open` is the way to make one.
 
@@ -81,12 +86,16 @@ class Azathoth:
         runs execute. Runs and invocations are traced by `telemetry`.
         Imports and portfolio additions are recorded as `author`'s, or, without
         it, as `AZATHOTH_AUTHOR`'s or the operating system user's (ADR 0122).
+        The same author is the caller every run and invocation records, as
+        authenticated only when the one who made the instance says it
+        checked who they are, as a remote does (ADR 0165).
 
         Raises:
             InvalidAuthorError: `author` is not `Name <email>` or `Name`.
         """
 
         self._author = author_access(author)
+        self._authenticated = authenticated
 
         self._repositories = repositories
         self._providers = providers if providers is not None else ProviderSettings()
@@ -117,6 +126,7 @@ class Azathoth:
             self._model_directories,
             self._language_models,
             telemetry,
+            self._caller,
         )
         self._production = Production(
             self._open_repositories,
@@ -134,6 +144,7 @@ class Azathoth:
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
         self._spend = Spend(self._open_repositories, self._providers)
         self._budgets = Budgeting(self._open_repositories, self._author)
+        self._wiki = Wiki(self._open_repositories, self._caller, self._author)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(
@@ -254,6 +265,14 @@ class Azathoth:
         return self._budgets
 
     @property
+    def wiki(
+        self,
+    ) -> Wiki:
+        """Read, submit to and grant compartments of this instance's wiki (ADR 0165)."""
+
+        return self._wiki
+
+    @property
     def runs(
         self,
     ) -> Runs:
@@ -356,6 +375,21 @@ class Azathoth:
             raise InstanceClosedError()
 
         return self._repositories
+
+    def _caller(
+        self,
+    ) -> Caller | None:
+        """Return who the instance's runs and invocations are started by, or None.
+
+        It is the author, or no one when who that is cannot be told.
+        """
+
+        try:
+            author = self._author()
+        except InvalidAuthorError:
+            return None
+
+        return Caller(principal=str(author), authenticated=self._authenticated)
 
     def _configured_runtime(
         self,

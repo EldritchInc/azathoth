@@ -96,6 +96,16 @@ RESTRICTED_CASE: Final = Condition(
     when="for a restricted case",
 )
 
+RESTRICTED_WIKI: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a reading of restricted evidence",
+)
+
+RESTRICTED_RECEIPT: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a receipt of restricted evidence",
+)
+
 RESTRICTED_RUN: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for a run of restricted input",
@@ -405,6 +415,24 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         (Action.SET_BUDGET,),
         audit=(AuditEventKind.BUDGET_SET,),
     ),
+    # The wiki
+    ServiceCall("wiki.subjects", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),
+    ServiceCall(
+        "wiki.read",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_WIKI,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.receipt",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_RECEIPT,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall("wiki.submit", (Action.SUBMIT_WIKI,), audit=(AuditEventKind.WIKI_SUBMITTED,)),
+    ServiceCall("wiki.grants", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),
+    ServiceCall("wiki.grant", (Action.GRANT_WIKI,), audit=(AuditEventKind.WIKI_GRANTED,)),
+    ServiceCall("wiki.revoke", (Action.GRANT_WIKI,), audit=(AuditEventKind.WIKI_REVOKED,)),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

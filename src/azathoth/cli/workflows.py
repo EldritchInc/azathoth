@@ -62,7 +62,7 @@ from azathoth.cli.reporting import (
     report_invocation_result,
     step_observer,
 )
-from azathoth.cli.service import current_author
+from azathoth.cli.service import current_author, local_caller
 from azathoth.cli.step_output import (
     JsonLinesOutputWriter,
 )
@@ -74,7 +74,7 @@ from azathoth.cli.workflow_configuration import (
     list_workflows,
     show_workflow,
 )
-from azathoth.context import Context, create_run_budget_event
+from azathoth.context import Context, create_run_budget_event, create_run_caller_event
 from azathoth.inputs import (
     InputProvenance,
     InputResolutionError,
@@ -147,6 +147,10 @@ def run_workflow(
     With `budget_usd`, the run and every child it starts are held to that
     budget, which may lower the budget per run but not raise it (ADR 0164);
     a run another run's step started is held to its root's.
+
+    The run records who ran it, `AZATHOTH_AUTHOR` or the operating system
+    user, as its caller; a run another run's step started records none
+    (ADR 0165).
 
     With `--remote`, the run is made on that remote and reported as it is
     here (ADR 0140); a run another run's step started takes no remote.
@@ -240,6 +244,16 @@ def _run_workflow(
             events=(
                 *context.events,
                 create_run_budget_event(budget_usd, producer=CONFIGURED_RUN_PRODUCER),
+            )
+        )
+
+    caller = local_caller(lineage)
+
+    if caller is not None:
+        context = Context(
+            events=(
+                *context.events,
+                create_run_caller_event(caller, producer=CONFIGURED_RUN_PRODUCER),
             )
         )
 
@@ -501,7 +515,8 @@ def invoke_workflow(
     resumes it once nothing runs it (ADR 0105).
 
     The input is labelled with `sensitivity` when it is given, and the label
-    is part of a keyed request (ADR 0123).
+    is part of a keyed request (ADR 0123). The invocation records who
+    invoked it as its caller, as a run does (ADR 0165).
 
     With `--remote`, the invocation is made on that remote and reported as
     it is here (ADR 0140); one another run's step started takes no remote.
@@ -594,6 +609,7 @@ def _invoke_workflow(
                 input_provenance=input_provenance,
                 lineage=lineage,
                 sensitivity=sensitivity,
+                caller=local_caller(lineage),
                 runner=tracing_runner(
                     telemetry,
                     observer=step_observer(

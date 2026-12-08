@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from azathoth.context import WorkflowLineage
+from azathoth.context import Caller, WorkflowLineage
 from azathoth.inputs import InputProvenance
 from azathoth.runtime import AzathothRuntime
 from azathoth.sensitivity import Sensitivity
@@ -34,11 +34,13 @@ async def invoke_active_production_workflow(
     idempotency: InvocationIdempotency | None = None,
     lineage: WorkflowLineage | None = None,
     sensitivity: Sensitivity | None = None,
+    caller: Caller | None = None,
 ) -> ProductionInvocationResult:
     """Invoke the active production state for one workflow.
 
     An invocation started by a step of another run records its lineage
-    (ADR 0104), and one given a labelled input its label (ADR 0123).
+    (ADR 0104), and one given a labelled input its label (ADR 0123). Any
+    other records who called it, when given (ADR 0165).
 
     Raises:
         IdempotencyKeyInUseError: The idempotency key is already recorded on
@@ -65,4 +67,5 @@ async def invoke_active_production_workflow(
         idempotency=idempotency,
         lineage=lineage,
         sensitivity=sensitivity,
+        caller=caller,
     )
