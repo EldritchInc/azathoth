@@ -27,6 +27,7 @@ from pydantic import (
 )
 
 from azathoth.revisions import json_digest
+from azathoth.sensitivity import Sensitivity
 
 MAX_NAME_LENGTH: Final = 200
 """The most characters a subject's name or alias holds."""
@@ -340,7 +341,9 @@ class RecordedEvidence(BaseModel):
     """Evidence as the engine recorded it: when, by which run, and whether its source is attested.
 
     The engine attests a source only when the evidence says its source is
-    the caller and the run's caller is the one it recorded.
+    the caller and the run's caller is the one it recorded. `sensitivity`
+    is the label of the run that recorded it, kept as data keeps labels:
+    none for internal.
     """
 
     model_config = _FROZEN
@@ -350,6 +353,7 @@ class RecordedEvidence(BaseModel):
     recorded_at: AwareDatetime
     run_id: UUID | None = None
     attested: bool = False
+    sensitivity: Sensitivity | None = None
 
     @model_validator(mode="after")
     def check_attested(

@@ -12,6 +12,7 @@ from azathoth.wiki import (
     Claim,
     InMemoryRunMemory,
     InMemoryWikiRepository,
+    Reader,
     ReceiptState,
     RunMemory,
     SQLiteRunMemory,
@@ -40,6 +41,9 @@ from tests.wiki.test_wiki_shapes import (
 from tests.wiki.test_wiki_storage import PARK, ROUTE
 
 LATER = GIVEN + timedelta(hours=1)
+
+FILED = Reader(compartments=frozenset({"everyone", "compartment-a"}))
+"""A reader that holds the compartment the test evidence is filed in."""
 
 WEIGHER = WorkflowRevision(workflow_id=UUID("c1650000-0000-4000-8000-000000000601"), revision=2)
 
@@ -287,12 +291,13 @@ def test_a_weight_answers_for_a_claim_while_its_evidence_is_the_one_weighed(
         claim_id, {"confidence": 0.1}, weigher=WEIGHER, evidence=digest, now=LATER
     )
     narrower = judging.record_weight(
-        claim_id, {"confidence": 0.4}, weigher=WEIGHER, evidence=digest, view="reader-a"
+        claim_id, {"confidence": 0.4}, weigher=WEIGHER, evidence=digest, reader=FILED
     )
 
     assert again == kept
     assert judging.weight(claim_id, weigher=WEIGHER) == kept
-    assert judging.weight(claim_id, weigher=WEIGHER, view="reader-a") == narrower
+    assert judging.weight(claim_id, weigher=WEIGHER, reader=FILED) == narrower
+    assert narrower.view == FILED.view != ""
     assert (
         judging.weight(
             claim_id, weigher=WorkflowRevision(workflow_id=WEIGHER.workflow_id, revision=3)

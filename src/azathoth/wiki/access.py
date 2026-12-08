@@ -9,7 +9,12 @@ is their own word, and goes to the wiki.
 
 Evidence that says its source is the caller is checked against the caller
 the tree records, and attested when the instance authenticated them; any
-other source is the submitting workflow's word, kept as given.
+other source is the submitting workflow's word, kept as given. Evidence is
+kept with the label of the run that recorded it.
+
+A step reads as its run: its caller's compartment, the compartments granted
+that caller, and `everyone`, under its run's label. What it is shown is
+worked out from the evidence it may see, and nothing else.
 """
 
 from datetime import UTC, datetime
@@ -19,6 +24,14 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from azathoth.context import Caller, StepLineage
+from azathoth.sensitivity import Sensitivity, stored_sensitivity
+from azathoth.wiki.compartments import (
+    CompartmentGrants,
+    InMemoryCompartmentGrants,
+    Reader,
+    granted,
+    run_reader,
+)
 from azathoth.wiki.shapes import Receipt, RecordedEvidence, Subject, Submission
 from azathoth.wiki.storage import (
     ClaimHistory,
@@ -26,6 +39,7 @@ from azathoth.wiki.storage import (
     Standing,
     SubmissionRecord,
     WikiRepository,
+    standing_of,
 )
 
 _FROZEN: Final = ConfigDict(frozen=True, extra="forbid")
@@ -55,8 +69,9 @@ def record_evidence(
     caller: Caller | None,
     run_id: UUID | None,
     now: datetime,
+    sensitivity: Sensitivity | None = None,
 ) -> tuple[RecordedEvidence, ...]:
-    """Return a submission's evidence as the engine records it.
+    """Return a submission's evidence as the engine records it, under a run's label.
 
     Raises:
         WikiSubmissionError: Evidence says its source is the caller, and
@@ -64,6 +79,7 @@ def record_evidence(
     """
 
     recorded: list[RecordedEvidence] = []
+    label = None if sensitivity is None else stored_sensitivity(sensitivity)
 
     for item in submission.evidence:
         if item.source_is_caller:
@@ -84,6 +100,7 @@ def record_evidence(
                 recorded_at=now,
                 run_id=run_id,
                 attested=item.source_is_caller and caller is not None and caller.authenticated,
+                sensitivity=label,
             )
         )
 
@@ -91,10 +108,12 @@ def record_evidence(
 
 
 class WikiReading(BaseModel):
-    """What a step reads of one subject and scope: what stands, its history, its submissions.
+    """What a reader is shown of one subject and scope: what stands, its history, submissions.
 
-    `own` holds what the reading run's tree submitted to its own memory,
-    when it was not started for production.
+    Only claims and submissions with evidence the reader may see are in it,
+    and each submission shows only that evidence. `own` holds what the
+    reading run's tree submitted to its own memory, when it was not started
+    for production. `view` is what weights for this reader are kept under.
     """
 
     model_config = _FROZEN
@@ -106,6 +125,7 @@ class WikiReading(BaseModel):
     history: tuple[ClaimHistory, ...]
     submissions: tuple[SubmissionRecord, ...]
     own: tuple[SubmissionRecord, ...] = ()
+    view: str = ""
 
 
 class WikiAccess:
@@ -115,9 +135,26 @@ class WikiAccess:
         self,
         wiki: WikiRepository,
         memory: RunMemory,
+        grants: CompartmentGrants | None = None,
     ) -> None:
         self._wiki = wiki
         self._memory = memory
+        self._grants: CompartmentGrants = (
+            grants if grants is not None else InMemoryCompartmentGrants()
+        )
+
+    def reader(
+        self,
+        step: StepLineage | None,
+    ) -> Reader:
+        """Return what a step reads as; outside any run, one that sees everything."""
+
+        if step is None:
+            return Reader.anyone()
+
+        held = frozenset() if step.caller is None else granted(self._grants, step.caller.principal)
+
+        return run_reader(step.caller, held, step.sensitivity)
 
     def submit(
         self,
@@ -126,11 +163,13 @@ class WikiAccess:
         step: StepLineage | None,
         position: int = 0,
         caller: Caller | None = None,
+        sensitivity: Sensitivity | None = None,
         now: datetime | None = None,
     ) -> Receipt:
         """Keep a submission where the step's tree writes, and return its receipt.
 
-        A step's caller is its tree's; `caller` is who submits outside any run.
+        A step's caller and label are its tree's; `caller` and `sensitivity`
+        are who submits outside any run, and the label they give it.
 
         Raises:
             WikiSubmissionError: A claim names a subject neither kept nor
@@ -160,6 +199,7 @@ class WikiAccess:
                 caller=step.caller if step is not None else caller,
                 run_id=None if step is None else step.step.run_id,
                 now=moment,
+                sensitivity=step.sensitivity if step is not None else sensitivity,
             ),
             submitted_at=moment,
             run_id=None if step is None else step.step.run_id,
@@ -183,13 +223,22 @@ class WikiAccess:
         submission_id: UUID,
         *,
         step: StepLineage | None,
+        reader: Reader | None = None,
     ) -> Receipt | None:
-        """Return where a submission stands, as the wiki or the step's tree keeps it, or None."""
+        """Return where a submission stands, or None when the reader may see none of it.
 
-        receipt = self._wiki.receipt(submission_id)
+        A step asks as its run, and may ask after what its tree keeps to
+        itself.
+        """
 
-        if receipt is not None or step is None or step.production:
-            return receipt
+        shown_to = reader if reader is not None else self.reader(step)
+        record = self._wiki.submission(submission_id)
+
+        if record is not None:
+            return None if shown_to.project(record) is None else self._wiki.receipt(submission_id)
+
+        if step is None or step.production:
+            return None
 
         own = self._memory.submission(step.root.run_id, submission_id)
 
@@ -201,25 +250,51 @@ class WikiAccess:
         *,
         scope: str = "",
         step: StepLineage | None,
+        reader: Reader | None = None,
         at: datetime | None = None,
     ) -> WikiReading:
-        """Return what stands of a subject and scope, its history, and the submissions on it."""
+        """Return what a reader is shown of a subject and scope.
+
+        A step reads as its run unless a reader is given.
+        """
 
         moment = at if at is not None else datetime.now(UTC)
+        shown_to = reader if reader is not None else self.reader(step)
+        submissions: dict[UUID, SubmissionRecord | None] = {}
+
+        def shown(
+            submission_id: UUID,
+        ) -> SubmissionRecord | None:
+            if submission_id not in submissions:
+                record = self._wiki.submission(submission_id)
+                submissions[submission_id] = None if record is None else shown_to.project(record)
+
+            return submissions[submission_id]
+
+        history = tuple(
+            entry for entry in self._wiki.history(subject_id) if shown(entry.record.submission_id)
+        )
+        visible = tuple(
+            projected
+            for record in self._wiki.submissions(subject_id)
+            if (projected := shown(record.id)) is not None
+        )
         own = (
             ()
             if step is None or step.production
             else self._memory.submissions(step.root.run_id, subject_id)
         )
+        subject = self._wiki.subject(subject_id)
 
         return WikiReading(
-            subject=self._wiki.subject(subject_id),
+            subject=subject if subject is not None and (history or visible or own) else None,
             scope=scope,
             at=moment,
-            standing=self._wiki.standing(subject_id, scope, moment),
-            history=self._wiki.history(subject_id),
-            submissions=self._wiki.submissions(subject_id),
+            standing=standing_of(history, subject_id, scope, moment),
+            history=history,
+            submissions=visible,
             own=own,
+            view=shown_to.view,
         )
 
 

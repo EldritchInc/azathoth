@@ -246,7 +246,7 @@ def test_a_read_gives_what_stands_its_history_and_the_submissions_on_it(
 ) -> None:
     wiki, memory = stores
     access = WikiAccess(wiki, memory)
-    access.submit(submission(), step=step(production=True), now=GIVEN)
+    access.submit(submission(compartments=("everyone",)), step=step(production=True), now=GIVEN)
 
     reading = access.read(SUBJECT, step=step(production=True), at=GIVEN)
 

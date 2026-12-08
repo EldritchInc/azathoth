@@ -10,7 +10,8 @@ left waiting, and nothing of the verdict is kept.
 
 A weight is a weighing workflow's result for a claim. It is kept as a cache
 for the claim's evidence as it was weighed, by digest, and answers for the
-claim only while that evidence is the claim's.
+claim only while that evidence is the claim's. A weight for a narrower
+reader is of the evidence that reader may see, kept under its view.
 """
 
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from azathoth.revisions import json_digest
+from azathoth.wiki.compartments import Reader
 from azathoth.wiki.shapes import (
     LifetimeKind,
     Receipt,
@@ -200,8 +202,9 @@ class WikiJudging:
     def claim_evidence(
         self,
         claim_id: UUID,
+        reader: Reader | None = None,
     ) -> tuple[RecordedEvidence, ...]:
-        """Return the evidence a claim stands on.
+        """Return the evidence a claim stands on, or as much of it as a reader may see.
 
         Raises:
             WikiJudgingError: The claim is not kept.
@@ -216,7 +219,7 @@ class WikiJudging:
 
         assert record is not None
 
-        return record.evidence
+        return record.evidence if reader is None else reader.visible(record.evidence)
 
     def record_weight(
         self,
@@ -225,18 +228,22 @@ class WikiJudging:
         *,
         weigher: WorkflowRevision,
         evidence: str,
-        view: str = "",
+        reader: Reader | None = None,
         run_id: UUID | None = None,
         now: datetime | None = None,
     ) -> ClaimWeight:
         """Keep what a weigher made of a claim's evidence, weighed under its digest.
+
+        For a reader, the evidence weighed is what that reader may see, and
+        the weight is kept under the reader's view; otherwise it is all of
+        the claim's evidence, kept for every reader.
 
         Raises:
             WikiJudgingError: The claim is not kept, or its evidence is no
                 longer the evidence weighed.
         """
 
-        current = evidence_digest(self.claim_evidence(claim_id))
+        current = evidence_digest(self.claim_evidence(claim_id, reader))
 
         if evidence != current:
             raise WikiJudgingError(
@@ -248,7 +255,7 @@ class WikiJudging:
                 claim_id=claim_id,
                 evidence_digest=evidence,
                 weigher=weigher,
-                view=view,
+                view="" if reader is None else reader.view,
                 weight=weight,
                 weighed_at=now if now is not None else datetime.now(UTC),
                 run_id=run_id,
@@ -260,15 +267,16 @@ class WikiJudging:
         claim_id: UUID,
         *,
         weigher: WorkflowRevision,
-        view: str = "",
+        reader: Reader | None = None,
     ) -> ClaimWeight | None:
-        """Return a weigher's weight of a claim for a view, while its evidence is the claim's.
+        """Return a weigher's weight of a claim for a reader, while its evidence is the one weighed.
 
         Raises:
             WikiJudgingError: The claim is not kept.
         """
 
-        current = evidence_digest(self.claim_evidence(claim_id))
+        current = evidence_digest(self.claim_evidence(claim_id, reader))
+        view = "" if reader is None else reader.view
 
         for kept in reversed(self._wiki.weights(claim_id)):
             if (kept.evidence_digest, kept.weigher, kept.view) == (current, weigher, view):

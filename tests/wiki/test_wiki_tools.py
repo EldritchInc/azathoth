@@ -59,7 +59,7 @@ def submission() -> dict[str, JsonValue]:
     return {
         "subjects": [ROUTE.model_dump(mode="json")],
         "claims": [claim().model_dump(mode="json")],
-        "evidence": [evidence().model_dump(mode="json")],
+        "evidence": [evidence(compartments=("everyone",)).model_dump(mode="json")],
     }
 
 

@@ -87,7 +87,10 @@ from azathoth.tools import (
 )
 from azathoth.wiki import (
     WIKI_TABLES,
+    CompartmentGrants,
     RunMemory,
+    SqlCompartmentGrants,
+    SQLiteCompartmentGrants,
     SQLiteRunMemory,
     SQLiteWikiRepository,
     SqlRunMemory,
@@ -365,6 +368,20 @@ class Repositories:
         path = self._sqlite_path
 
         return SQLiteWikiRepository(path) if path is not None else SqlWikiRepository(self._database)
+
+    @cached_property
+    def wiki_grants(
+        self,
+    ) -> CompartmentGrants:
+        """Return the compartments the instance granted each principal (ADR 0165)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteCompartmentGrants(path)
+            if path is not None
+            else SqlCompartmentGrants(self._database)
+        )
 
     @cached_property
     def run_memory(

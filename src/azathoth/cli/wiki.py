@@ -10,7 +10,7 @@ def environment_wiki() -> WikiAccess:
 
     stores = local_repositories(CliRuntimeConfiguration.from_environment())
 
-    return WikiAccess(stores.wiki, stores.run_memory)
+    return WikiAccess(stores.wiki, stores.run_memory, stores.wiki_grants)
 
 
 __all__ = ["environment_wiki"]

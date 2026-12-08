@@ -175,6 +175,21 @@ WIKI_TABLES: Final = (
         ),
     ),
     Table(
+        name="wiki_grants",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_grants (
+                    principal TEXT NOT NULL,
+                    compartment TEXT NOT NULL,
+                    granted_at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (principal, compartment)
+                )
+            """,
+        ),
+    ),
+    Table(
         name="wiki_run_memory",
         statements=(
             """

@@ -7,6 +7,19 @@ from azathoth.wiki.access import (
     record_evidence,
     submission_key,
 )
+from azathoth.wiki.compartments import (
+    CALLER_COMPARTMENT_PREFIX,
+    EVERYONE_COMPARTMENT,
+    CompartmentGrant,
+    CompartmentGrants,
+    InMemoryCompartmentGrants,
+    Reader,
+    SqlCompartmentGrants,
+    SQLiteCompartmentGrants,
+    caller_compartment,
+    granted,
+    run_reader,
+)
 from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
@@ -112,4 +125,15 @@ __all__ = [
     "WikiJudging",
     "WikiJudgingError",
     "evidence_digest",
+    "CALLER_COMPARTMENT_PREFIX",
+    "EVERYONE_COMPARTMENT",
+    "CompartmentGrant",
+    "CompartmentGrants",
+    "InMemoryCompartmentGrants",
+    "Reader",
+    "SQLiteCompartmentGrants",
+    "SqlCompartmentGrants",
+    "caller_compartment",
+    "granted",
+    "run_reader",
 ]
