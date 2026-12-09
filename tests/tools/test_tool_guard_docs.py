@@ -179,6 +179,7 @@ def test_the_standard_tools_declare_what_the_docs_say() -> None:
     assert declared.pop("read_s3_object") == {("read",)}
     assert declared.pop("wiki_submit") == {("write",)}
     assert declared.pop("wiki_receipt") == declared.pop("wiki_read") == {("read",)}
+    assert declared.pop("wiki_page") == {("read",)}
     assert {name: effects for name, effects in declared.items() if effects != {()}} == {}
 
     for name in ("run_workflow", "loop_workflow", "map_workflow"):

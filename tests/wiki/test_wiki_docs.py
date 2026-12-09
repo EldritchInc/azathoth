@@ -116,7 +116,9 @@ def table_names() -> list[str]:
 
 
 def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:
-    assert "\n- Status: Accepted; amended by ADR 0166\n" in ADR.read_text(encoding="utf-8")
+    assert "\n- Status: Accepted; amended by ADR 0166, ADR 0167\n" in ADR.read_text(
+        encoding="utf-8"
+    )
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
 
     status = next(

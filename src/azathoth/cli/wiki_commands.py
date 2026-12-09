@@ -1,7 +1,8 @@
 """Read, submit to and grant compartments of the wiki from the command line (ADR 0165).
 
-`azathoth wiki subjects`, `show`, `history`, `submissions` and `receipt`
-read the wiki in every compartment, of any label; `submit` submits claims
+`azathoth wiki subjects`, `show`, `page`, `topic`, `history`,
+`submissions` and `receipt` read the wiki in every compartment, of any
+label; `submit` submits claims
 and their evidence outside any run, to wait for the instance's judge; and
 `grants`, `grant` and `revoke` list and change the compartments each
 principal's runs read. Each asks the service API's `wiki`, here or on a
@@ -30,6 +31,7 @@ from azathoth.wiki import (
     CompartmentGrant,
     Lifetime,
     LifetimeKind,
+    ReachedSubject,
     Receipt,
     ReceiptState,
     VerdictDecision,
@@ -261,6 +263,55 @@ def render_receipt(
     return "\n".join(lines)
 
 
+def _sensitive(
+    lines: list[str],
+    sensitivity: Sensitivity | None,
+) -> str:
+    if sensitivity is not None:
+        lines.append(f"Sensitivity: {sensitivity.value}")
+
+    return "\n".join(lines)
+
+
+def render_subject_page(
+    shown: api.WikiSubjectPage,
+) -> str:
+    """Return a subject's page, as `azathoth wiki page` prints it: its summary."""
+
+    return _sensitive([shown.summary], shown.sensitivity)
+
+
+def _reached(
+    title: str,
+    reached: tuple[ReachedSubject, ...],
+) -> list[str]:
+    if not reached:
+        return [f"{title}: none"]
+
+    return [
+        f"{title}:",
+        *(
+            f"  {each.depth} {each.subject.name if each.subject else each.subject_id}"
+            for each in reached
+        ),
+    ]
+
+
+def render_topic(
+    shown: api.WikiTopic,
+) -> str:
+    """Return a topic, as `azathoth wiki topic` prints it: its topics, then its members."""
+
+    named = shown.subject.name if shown.subject is not None else str(shown.subject_id)
+    lines = [
+        f"Topic: {named}",
+        *_reached("Topics it is in", shown.topics),
+        *_reached("Members", shown.members),
+    ]
+
+    return _sensitive(lines, shown.sensitivity)
+
+
 def render_grants(
     grants: tuple[CompartmentGrant, ...],
 ) -> str:
@@ -336,6 +387,41 @@ def wiki_show(
         return 1
 
     print(_json(page) if output == "json" else render_page(page))
+
+    return 0
+
+
+def wiki_page(
+    subject_id: UUID,
+    at: datetime | None,
+    output: str,
+) -> int:
+    """Print a subject's page."""
+
+    shown = _asked(lambda wiki: wiki.page(subject_id, at=at))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_subject_page(shown))
+
+    return 0
+
+
+def wiki_topic(
+    topic_id: UUID,
+    depth: int,
+    at: datetime | None,
+    output: str,
+) -> int:
+    """Print the topics a subject is in and the subjects in it."""
+
+    shown = _asked(lambda wiki: wiki.topic(topic_id, depth=depth, at=at))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_topic(shown))
 
     return 0
 
@@ -495,6 +581,8 @@ WIKI_HANDLERS = WikiHandlers(
     grants=wiki_grants,
     grant=wiki_grant,
     revoke=wiki_revoke,
+    page=wiki_page,
+    topic=wiki_topic,
 )
 """What each `azathoth wiki` command runs."""
 
@@ -506,14 +594,18 @@ __all__ = [
     "render_page",
     "render_receipt",
     "render_submissions",
+    "render_subject_page",
     "render_submitted",
+    "render_topic",
     "wiki_grant",
     "wiki_grants",
     "wiki_history",
+    "wiki_page",
     "wiki_receipt",
     "wiki_revoke",
     "wiki_show",
     "wiki_subjects",
     "wiki_submissions",
     "wiki_submit",
+    "wiki_topic",
 ]

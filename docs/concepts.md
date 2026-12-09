@@ -1188,7 +1188,7 @@ Detailed architecture lives with each major package.
 | [`azathoth.execution`](../src/azathoth/execution/README.md) | Strategy execution evidence |
 | [`azathoth.costs`](../src/azathoth/costs/README.md) | How a model call's cost is known: billed or estimated |
 | [`azathoth.budgets`](../src/azathoth/budgets/README.md) | The spend ledger of every model call, the meter every call is asked through, and the budgets that cap it |
-| [`azathoth.wiki`](../src/azathoth/wiki/README.md) | The wiki's mechanics: submissions, verdicts, what stands, compartments, and the seams judging workflows reach it through |
+| [`azathoth.wiki`](../src/azathoth/wiki/README.md) | The wiki's mechanics: submissions, verdicts, what stands, compartments, pages worked out from claims, and the seams judging workflows reach it through |
 | [`azathoth.evaluation`](../src/azathoth/evaluation/README.md) | Expected outcomes, evaluators, evidence, and benchmarks |
 | [`azathoth.prompting`](../src/azathoth/prompting/README.md) | Prompt specifications, bindings, model selection, and executable prompt strategies |
 | [`azathoth.providers`](../src/azathoth/providers/README.md) | Provider truth, model metadata, authorization, discovery, and executable registries |

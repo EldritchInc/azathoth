@@ -586,6 +586,8 @@ run, through the standard wiki tools.
 | `wiki.subjects()` | Every `Subject` the wiki keeps, by name. |
 | `wiki.read(subject_id, *, scope="", at=None)` | A `WikiPage`: what stands at `at`, now when not given, the claims' history and the submissions. |
 | `wiki.receipt(submission_id)` | A `WikiReceipt`: where one submission stands. |
+| `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
+| `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
@@ -606,6 +608,15 @@ neither kept nor introduced, or text that is not a submission, is an
 `InvalidArgumentError`. A submission waits for the instance's judge. A
 grant is recorded with the author who made it, and a run its principal
 starts reads what is filed in the compartment.
+
+A page is never written; it is worked out from the claims the wiki
+accepted (ADR 0167). A `WikiSubjectPage` holds what stands for the
+subject in each scope, the subjects it links to and those linking to it,
+the topics it is in and, for a topic, its members, with a `summary`
+written from those claims alone. A `WikiTopic` walks topics up and
+members down, each subject once, one to eight levels; a depth outside
+that is an `InvalidArgumentError`. Both name in `sensitivity` the most
+sensitive label of the evidence of the claims they show.
 
 ## Invocations
 
@@ -976,6 +987,8 @@ refused.
 | `wiki.subjects` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.read` | `read_wiki_evidence` | `read_restricted` for a reading of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.page` | `read_wiki_evidence` | `read_restricted` for a page of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.topic` | `read_wiki_evidence` | `read_restricted` for a topic of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.submit` | `submit_wiki` |  | `wiki_submitted` |
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |

@@ -205,6 +205,20 @@ see.
   <SUBMISSION_ID> again; it has been made 3 times, and was accepted.", and
   `wiki submissions`, `show`, `history` and `receipt` say how often each
   was made. A count never makes a weight stale.
+- A subject's page is worked out from the claims the wiki accepted, never
+  written ([ADR 0167](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0167-work-out-pages-links-and-topics-from-claims.md)):
+  what stands in each scope, the subjects it links to and that link to it,
+  the topics it is in and, for a topic, its members, each from evidence the
+  reader may see. A linked subject is named only when something of it is
+  visible. A summary of the page is written from its claims alone.
+- A claim may link its subject to another in `links_to`, and a subject is
+  in a topic when its claim in the scope `topic:<id>` links to it. Topics
+  nest, and are walked 1 to 8 levels.
+- The standard tool `wiki_page` reads a page and its summary from a step,
+  as its run. `azathoth wiki page` and `wiki topic`, and the service API's
+  `wiki.page` and `wiki.topic`, read them in every compartment; on a
+  remote they are `read_wiki_evidence`, with `read_restricted` too for
+  restricted evidence.
 
 ### Runs Stored Once
 
@@ -2089,6 +2103,7 @@ Installed tool segment_pdf@1.0.0 revision 1.
 Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
+Installed tool wiki_page@1.0.0 revision 1.
 ```
 
 Two changes can stop a workflow that ran on 1.0:

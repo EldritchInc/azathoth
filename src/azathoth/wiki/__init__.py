@@ -21,6 +21,16 @@ from azathoth.wiki.compartments import (
     run_reader,
 )
 from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
+from azathoth.wiki.pages import (
+    MAX_TOPIC_DEPTH,
+    PageLink,
+    ReachedSubject,
+    SubjectPage,
+    page_of,
+    reached_members,
+    reached_topics,
+    render_summary,
+)
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
     MAX_COMPARTMENT_LENGTH,
@@ -31,6 +41,7 @@ from azathoth.wiki.shapes import (
     MAX_REASON_LENGTH,
     MAX_SCOPE_LENGTH,
     MAX_SOURCE_LENGTH,
+    TOPIC_SCOPE_PREFIX,
     Claim,
     Evidence,
     EvidenceSighting,
@@ -50,6 +61,8 @@ from azathoth.wiki.shapes import (
     evidence_identity,
     shape_digest,
     submission_identity,
+    topic_of,
+    topic_scope,
 )
 from azathoth.wiki.storage import (
     MAX_SUBMISSION_KEY_LENGTH,
@@ -75,6 +88,14 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "MAX_TOPIC_DEPTH",
+    "PageLink",
+    "ReachedSubject",
+    "SubjectPage",
+    "page_of",
+    "reached_members",
+    "reached_topics",
+    "render_summary",
     "MAX_ALIASES",
     "MAX_COMPARTMENTS",
     "MAX_COMPARTMENT_LENGTH",
@@ -84,6 +105,7 @@ __all__ = [
     "MAX_REASON_LENGTH",
     "MAX_SCOPE_LENGTH",
     "MAX_SOURCE_LENGTH",
+    "TOPIC_SCOPE_PREFIX",
     "Claim",
     "Evidence",
     "EvidenceSighting",
@@ -103,6 +125,8 @@ __all__ = [
     "evidence_identity",
     "shape_digest",
     "submission_identity",
+    "topic_of",
+    "topic_scope",
     "MAX_SUBMISSION_KEY_LENGTH",
     "WIKI_TABLES",
     "ClaimEnd",

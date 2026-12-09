@@ -26,6 +26,7 @@ STANDARD_TOOL_FILES = (
     "wiki-submit.json",
     "wiki-receipt.json",
     "wiki-read.json",
+    "wiki-page.json",
 )
 """The packaged tool documents, in the order they are installed."""
 

@@ -104,6 +104,8 @@ ELSEWHERE: dict[str, str] = {
             "wiki grants",
             "wiki grant",
             "wiki revoke",
+            "wiki page",
+            "wiki topic",
         ),
         "test_wiki_on_a_remote",
     ),

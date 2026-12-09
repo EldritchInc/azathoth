@@ -182,6 +182,7 @@ STANDARD_SIDE_EFFECTS = {
     "wiki_submit": ("write",),
     "wiki_receipt": ("read",),
     "wiki_read": ("read",),
+    "wiki_page": ("read",),
 }
 """What each standard tool does beyond returning its output.
 

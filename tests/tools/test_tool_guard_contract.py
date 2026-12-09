@@ -252,6 +252,9 @@ STANDARD = {
     ("wiki_read", "wiki", "1.0.0"): (
         "d61cc79013e0ff902d33a8493e5e9db3371db737d4f21accdfde4fd681ce39f8"
     ),
+    ("wiki_page", "wiki", "1.0.0"): (
+        "8b3e9296cc00ba18e48fb591caabbbde9393dce704d517ea6de6fef2ab7f5c2c"
+    ),
 }
 """Every standard implementation, by its tool, runtime and version: its digest."""
 

@@ -1,7 +1,7 @@
 """Wiki tools: a step submits to, asks after and reads the wiki, in process (ADR 0165).
 
 A wiki implementation names one of the engine's operations: `submit`,
-`receipt` or `read`. It runs only in a step of a run, as that step, so what
+`receipt`, `read` or `page` (ADR 0167). It runs only in a step of a run, as that step, so what
 it writes goes where the step's tree writes, keyed by the step's attempt,
 and as the tree's caller. The wiki used is the one made current inside
 `providing_wiki`; otherwise, the one Azathoth's own environment configures.
@@ -20,6 +20,7 @@ from pydantic import JsonValue, ValidationError
 from azathoth.context import active_step_lineage
 from azathoth.tools.exceptions import ToolExecutionError, UnsupportedToolRuntimeError
 from azathoth.tools.implementation import (
+    WIKI_PAGE_OPERATION,
     WIKI_READ_OPERATION,
     WIKI_RECEIPT_OPERATION,
     WIKI_SUBMIT_OPERATION,
@@ -31,6 +32,7 @@ from azathoth.wiki import (
     WikiAccess,
     WikiConflictError,
     WikiSubmissionError,
+    render_summary,
 )
 
 ENVIRONMENT_WIKI_MODULE: Final = "azathoth.cli.wiki"
@@ -177,6 +179,15 @@ class WikiToolExecutor:
             reading = await asyncio.to_thread(access.read, subject_id, scope=scope, step=step)
 
             return {"reading": reading.model_dump(mode="json", exclude_none=True)}
+
+        if implementation.entrypoint == WIKI_PAGE_OPERATION:
+            subject_id = _uuid(implementation, inputs.get("subject_id"), "subject_id")
+            page = await asyncio.to_thread(access.page, subject_id, step=step)
+
+            return {
+                "page": page.model_dump(mode="json", exclude_none=True),
+                "summary": render_summary(page),
+            }
 
         raise ToolExecutionError(
             f"Tool implementation {implementation.id} names operation "

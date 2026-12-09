@@ -15,13 +15,16 @@ from azathoth import api
 from azathoth.persistence.repositories import open_repositories
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import (
+    Claim,
     CompartmentGrant,
     ReceiptState,
+    Subject,
     Submission,
     WikiJudging,
+    topic_scope,
 )
 from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, verdict
-from tests.wiki.test_wiki_storage import ROUTE
+from tests.wiki.test_wiki_storage import PARK, ROUTE
 
 
 def submission(
@@ -194,3 +197,103 @@ def test_a_submission_made_again_says_how_often(
     assert instance.wiki.receipt(first.receipt.submission_id).times_submitted == 2
     assert page.submissions[0].times_submitted == 2
     assert page.submissions[0].evidence[0].seen.times == 2
+
+
+# Pages and topics
+
+
+def linked(
+    location: str,
+    instance: api.Azathoth,
+) -> None:
+    """Keep the route, which passes the park and is in Commutes."""
+
+    commutes = Subject(id=UUID("c1670000-0000-4000-8000-000000000301"), name="Commutes")
+    made = instance.wiki.submit(
+        Submission(
+            subjects=(ROUTE, PARK, commutes),
+            claims=(
+                claim(),
+                Claim(
+                    subject_id=SUBJECT,
+                    scope="passes",
+                    value=True,
+                    lifetime=claim().lifetime,
+                    links_to=PARK.id,
+                ),
+                Claim(
+                    subject_id=SUBJECT,
+                    scope=topic_scope(commutes.id),
+                    value=True,
+                    lifetime=claim().lifetime,
+                    links_to=commutes.id,
+                ),
+            ),
+            evidence=(evidence(),),
+        )
+    )
+    accept(location, made.receipt.submission_id)
+
+
+def test_a_page_holds_its_claims_links_and_topics_with_a_summary(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+
+    shown = instance.wiki.page(SUBJECT)
+    park = instance.wiki.page(PARK.id)
+
+    assert shown.page.subject == ROUTE
+    assert [link.subject for link in shown.page.links] == [PARK]
+    assert [topic.subject_id for topic in shown.page.topics] == [
+        UUID("c1670000-0000-4000-8000-000000000301")
+    ]
+    assert shown.summary.splitlines()[0] == "The way home from NetCost"
+    assert shown.sensitivity is None
+    assert [link.subject for link in park.page.backlinks] == [ROUTE]
+
+
+def test_a_topic_says_what_it_is_in_and_what_is_in_it(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+    commutes = UUID("c1670000-0000-4000-8000-000000000301")
+
+    topic = instance.wiki.topic(commutes, depth=2)
+
+    assert topic.subject is not None and topic.subject.name == "Commutes"
+    assert [member.subject for member in topic.members] == [ROUTE]
+    assert topic.topics == ()
+    assert topic.sensitivity is None
+
+
+def test_a_page_or_topic_of_restricted_evidence_says_so(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+    commutes = UUID("c1670000-0000-4000-8000-000000000301")
+    told = instance.wiki.submit(
+        Submission(
+            claims=(claim(PARK.id),),
+            evidence=(evidence(content={"said": "Open dawn to dusk."}),),
+        ),
+        sensitivity=Sensitivity.RESTRICTED,
+    )
+    accept(location, told.receipt.submission_id)
+
+    assert instance.wiki.page(SUBJECT).sensitivity is None
+    assert instance.wiki.page(PARK.id).sensitivity == Sensitivity.RESTRICTED
+    assert instance.wiki.topic(commutes).sensitivity is None
+
+
+def test_a_page_of_nothing_kept_is_not_found_and_a_topic_is_walked_one_to_eight_deep(
+    instance: api.Azathoth,
+) -> None:
+    with pytest.raises(api.NotFoundError, match="keeps nothing of subject"):
+        instance.wiki.page(SUBJECT)
+
+    with pytest.raises(api.InvalidArgumentError, match="depth"):
+        instance.wiki.topic(SUBJECT, depth=9)

@@ -106,6 +106,16 @@ RESTRICTED_RECEIPT: Final = Condition(
     when="for a receipt of restricted evidence",
 )
 
+RESTRICTED_PAGE: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a page of restricted evidence",
+)
+
+RESTRICTED_TOPIC: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a topic of restricted evidence",
+)
+
 RESTRICTED_RUN: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for a run of restricted input",
@@ -427,6 +437,18 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         "wiki.receipt",
         (Action.READ_WIKI_EVIDENCE,),
         also=(RESTRICTED_RECEIPT,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.page",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_PAGE,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.topic",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_TOPIC,),
         audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
     ),
     ServiceCall("wiki.submit", (Action.SUBMIT_WIKI,), audit=(AuditEventKind.WIKI_SUBMITTED,)),

@@ -14,7 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
-from azathoth.wiki import ClaimHistory, Receipt, Standing, Subject, SubmissionRecord
+from azathoth.wiki import (
+    ClaimHistory,
+    ReachedSubject,
+    Receipt,
+    Standing,
+    Subject,
+    SubjectPage,
+    SubmissionRecord,
+)
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -2955,6 +2963,40 @@ class WikiReceipt(ApiModel):
     )
 
 
+class WikiSubjectPage(ApiModel):
+    """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
+
+    page: SubjectPage
+
+    summary: str = Field(description="The page in a few lines, written from its claims alone.")
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence of the claims shown, or None.",
+    )
+
+
+class WikiTopic(ApiModel):
+    """The topics a subject is in, and the subjects in it, walked as deep as asked (ADR 0167)."""
+
+    subject_id: UUID
+
+    subject: Subject | None = Field(description="The subject, or None when it is not kept.")
+
+    at: datetime = Field(description="When what stands was worked out.")
+
+    topics: tuple[ReachedSubject, ...] = Field(
+        description="The topics it is in, and theirs, nearest first, each once.",
+    )
+
+    members: tuple[ReachedSubject, ...] = Field(
+        description="The subjects in it, and in theirs, nearest first, each once.",
+    )
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence of the claims walked, or None.",
+    )
+
+
 RunEvent = Annotated[
     RunStarted | StepStarted | StepFinished | ContextChanged | RunFinished | InvocationFinished,
     Field(discriminator="type"),
@@ -3202,6 +3244,8 @@ __all__ = [
     "WorkflowSummary",
     "WikiPage",
     "WikiReceipt",
+    "WikiSubjectPage",
+    "WikiTopic",
     "parse_run_event",
     "SpendGroup",
     "SpendGroupTotals",

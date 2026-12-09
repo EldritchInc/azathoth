@@ -150,6 +150,7 @@ WIKI_TABLES: Final = (
                     scope TEXT NOT NULL,
                     accepted_at TEXT NOT NULL,
                     ends_at TEXT,
+                    links_to TEXT,
                     document TEXT NOT NULL
                 )
             """,
@@ -158,6 +159,12 @@ WIKI_TABLES: Final = (
                 wiki_claims_by_subject
             ON
                 wiki_claims (subject_id)
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                wiki_claims_by_link
+            ON
+                wiki_claims (links_to)
             """,
         ),
     ),
@@ -352,9 +359,16 @@ class SubmissionRecord(BaseModel):
     def subject_ids(
         self,
     ) -> tuple[UUID, ...]:
-        """Return each subject the submission proposes a claim of, once, in order."""
+        """Return each subject the submission names, once: those it claims of, then introduces."""
 
-        return tuple(dict.fromkeys(claim.subject_id for claim in self.submission.claims))
+        return tuple(
+            dict.fromkeys(
+                [
+                    *(claim.subject_id for claim in self.submission.claims),
+                    *(subject.id for subject in self.submission.subjects),
+                ]
+            )
+        )
 
     @property
     def times_submitted(
@@ -752,6 +766,14 @@ class WikiRepository(Protocol):
 
         ...
 
+    def linking(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted that links to a subject, with its end, oldest first."""
+
+        ...
+
     def record_expiries(
         self,
         now: datetime,
@@ -1073,6 +1095,23 @@ class InMemoryWikiRepository(_Reads):
             )
         )
 
+    def linking(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted that links to a subject, with its end, oldest first."""
+
+        return tuple(
+            sorted(
+                (
+                    ClaimHistory(record=record, end=self._ends.get(record.id))
+                    for record in self._claims.values()
+                    if record.claim.links_to == subject_id
+                ),
+                key=_by_accepted,
+            )
+        )
+
     def record_expiries(
         self,
         now: datetime,
@@ -1348,9 +1387,10 @@ class SqlWikiRepository(_Reads):
                         scope,
                         accepted_at,
                         ends_at,
+                        links_to,
                         document
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         str(record.id),
@@ -1359,6 +1399,7 @@ class SqlWikiRepository(_Reads):
                         record.claim.scope,
                         record.accepted_at.isoformat(),
                         None if until is None else until.isoformat(),
+                        None if record.claim.links_to is None else str(record.claim.links_to),
                         record.model_dump_json(),
                     ),
                 )
@@ -1392,6 +1433,25 @@ class SqlWikiRepository(_Reads):
                 FROM wiki_claims
                 LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
                 WHERE wiki_claims.subject_id = ?
+                """,
+                (str(subject_id),),
+            )
+
+        return tuple(sorted((_history(row) for row in rows), key=_by_accepted))
+
+    def linking(
+        self,
+        subject_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return every claim accepted that links to a subject, with its end, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT wiki_claims.document, wiki_claim_ends.document
+                FROM wiki_claims
+                LEFT JOIN wiki_claim_ends ON wiki_claim_ends.claim_id = wiki_claims.id
+                WHERE wiki_claims.links_to = ?
                 """,
                 (str(subject_id),),
             )
