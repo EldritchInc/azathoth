@@ -12,11 +12,13 @@ from azathoth.cli.parsing.wiki import (
     WIKI_ACTION_ATTRIBUTE,
     WIKI_AT_ATTRIBUTE,
     WIKI_COMPARTMENT_ATTRIBUTE,
+    WIKI_DEPTH_ATTRIBUTE,
     WIKI_DOCUMENT_ATTRIBUTE,
     WIKI_GRANT_ACTION,
     WIKI_GRANTS_ACTION,
     WIKI_HISTORY_ACTION,
     WIKI_OUTPUT_ATTRIBUTE,
+    WIKI_PAGE_ACTION,
     WIKI_PRINCIPAL_ATTRIBUTE,
     WIKI_RECEIPT_ACTION,
     WIKI_REVOKE_ACTION,
@@ -28,6 +30,7 @@ from azathoth.cli.parsing.wiki import (
     WIKI_SUBMISSION_ATTRIBUTE,
     WIKI_SUBMISSIONS_ACTION,
     WIKI_SUBMIT_ACTION,
+    WIKI_TOPIC_ACTION,
 )
 from azathoth.sensitivity import Sensitivity
 
@@ -45,6 +48,8 @@ class WikiHandlers:
     grants: Callable[[str | None, str], int]
     grant: Callable[[str, str], int]
     revoke: Callable[[str, str], int]
+    page: Callable[[UUID, datetime | None, str], int]
+    topic: Callable[[UUID, int, datetime | None, str], int]
 
 
 def dispatch_wiki_command(
@@ -64,6 +69,21 @@ def dispatch_wiki_command(
         return handlers.show(
             cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)),
             cast(str, getattr(arguments, WIKI_SCOPE_ATTRIBUTE)),
+            cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
+            output,
+        )
+
+    if action == WIKI_PAGE_ACTION:
+        return handlers.page(
+            cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)),
+            cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
+            output,
+        )
+
+    if action == WIKI_TOPIC_ACTION:
+        return handlers.topic(
+            cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)),
+            cast(int, getattr(arguments, WIKI_DEPTH_ATTRIBUTE)),
             cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
             output,
         )

@@ -23,6 +23,8 @@ WIKI_SUBMIT_ACTION: Final = "submit"
 WIKI_GRANTS_ACTION: Final = "grants"
 WIKI_GRANT_ACTION: Final = "grant"
 WIKI_REVOKE_ACTION: Final = "revoke"
+WIKI_PAGE_ACTION: Final = "page"
+WIKI_TOPIC_ACTION: Final = "topic"
 
 WIKI_SUBJECT_ATTRIBUTE: Final = "wiki_subject"
 WIKI_SCOPE_ATTRIBUTE: Final = "wiki_scope"
@@ -33,6 +35,7 @@ WIKI_SENSITIVITY_ATTRIBUTE: Final = "wiki_sensitivity"
 WIKI_PRINCIPAL_ATTRIBUTE: Final = "wiki_principal"
 WIKI_COMPARTMENT_ATTRIBUTE: Final = "wiki_compartment"
 WIKI_OUTPUT_ATTRIBUTE: Final = "wiki_output"
+WIKI_DEPTH_ATTRIBUTE: Final = "wiki_depth"
 
 WIKI_OUTPUT_FORMATS: Final = ("text", "json")
 """How a reading prints: as lines, or as the service API's value in JSON."""
@@ -81,6 +84,18 @@ def _subject(
     )
 
 
+def _at(
+    parser: ArgumentParser,
+) -> None:
+    parser.add_argument(
+        "--at",
+        dest=WIKI_AT_ATTRIBUTE,
+        type=moment,
+        metavar="TIME",
+        help="Show what stood at this time, with its zone; now by default.",
+    )
+
+
 def _granted(
     parser: ArgumentParser,
 ) -> None:
@@ -115,14 +130,32 @@ def add_wiki_parser(
         metavar="SCOPE",
         help="The scope to read; the whole subject by default.",
     )
-    show.add_argument(
-        "--at",
-        dest=WIKI_AT_ATTRIBUTE,
-        type=moment,
-        metavar="TIME",
-        help="Show what stood at this time, with its zone; now by default.",
-    )
+    _at(show)
     _output(show)
+
+    page = actions.add_parser(
+        WIKI_PAGE_ACTION,
+        help="Show a subject's page: its claims, links and topics, and a summary (ADR 0167).",
+    )
+    _subject(page)
+    _at(page)
+    _output(page)
+
+    topic = actions.add_parser(
+        WIKI_TOPIC_ACTION,
+        help="Show the topics a subject is in and the subjects in it (ADR 0167).",
+    )
+    _subject(topic)
+    topic.add_argument(
+        "--depth",
+        dest=WIKI_DEPTH_ATTRIBUTE,
+        type=int,
+        default=1,
+        metavar="LEVELS",
+        help="How many levels of topics to walk, 1 to 8; 1 by default.",
+    )
+    _at(topic)
+    _output(topic)
 
     _subject(
         actions.add_parser(
@@ -187,12 +220,14 @@ __all__ = [
     "WIKI_AT_ATTRIBUTE",
     "WIKI_COMMAND",
     "WIKI_COMPARTMENT_ATTRIBUTE",
+    "WIKI_DEPTH_ATTRIBUTE",
     "WIKI_DOCUMENT_ATTRIBUTE",
     "WIKI_GRANTS_ACTION",
     "WIKI_GRANT_ACTION",
     "WIKI_HISTORY_ACTION",
     "WIKI_OUTPUT_ATTRIBUTE",
     "WIKI_OUTPUT_FORMATS",
+    "WIKI_PAGE_ACTION",
     "WIKI_PRINCIPAL_ATTRIBUTE",
     "WIKI_RECEIPT_ACTION",
     "WIKI_REVOKE_ACTION",
@@ -204,6 +239,7 @@ __all__ = [
     "WIKI_SUBMISSIONS_ACTION",
     "WIKI_SUBMISSION_ATTRIBUTE",
     "WIKI_SUBMIT_ACTION",
+    "WIKI_TOPIC_ACTION",
     "add_wiki_parser",
     "moment",
 ]

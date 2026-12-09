@@ -5,7 +5,8 @@ compartment, of any label. Each reading and receipt names the most
 sensitive label of the evidence it shows, so a remote asks
 `read_restricted` too when that is restricted. A submission made here is
 made outside any run, as the instance's caller, and waits for the
-instance's judge; `submit_wiki` makes one. Granting a principal a
+instance's judge; `submit_wiki` makes one. A subject's page and a
+topic are read the same way (ADR 0167). Granting a principal a
 compartment, or revoking it, is `grant_wiki`. `azathoth wiki` asks these,
 here or on a remote.
 """
@@ -24,12 +25,14 @@ from azathoth.api.errors import (
     InvalidAuthorError,
     NotFoundError,
 )
-from azathoth.api.models import WikiPage, WikiReceipt
+from azathoth.api.models import WikiPage, WikiReceipt, WikiSubjectPage, WikiTopic
 from azathoth.api.running import CallerAccess
 from azathoth.context import Caller
 from azathoth.persistence.repositories import Repositories
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import (
+    MAX_TOPIC_DEPTH,
+    ClaimRecord,
     CompartmentGrant,
     Reader,
     Receipt,
@@ -39,6 +42,10 @@ from azathoth.wiki import (
     WikiAccess,
     WikiConflictError,
     WikiSubmissionError,
+    page_of,
+    reached_members,
+    reached_topics,
+    render_summary,
 )
 
 
@@ -128,6 +135,93 @@ class Wiki:
             submissions=reading.submissions,
             receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
             sensitivity=_label(item for record in reading.submissions for item in record.evidence),
+        )
+
+    def page(
+        self,
+        subject_id: UUID,
+        *,
+        at: datetime | None = None,
+    ) -> WikiSubjectPage:
+        """Return a subject's page at `at`, now by default, as `azathoth wiki page` prints it.
+
+        The page holds what stands for the subject in each scope, the
+        subjects it links to and that link to it, its topics and, for a
+        topic, its members, with a summary written from those claims alone.
+        Every compartment is read, of any label.
+
+        It is the `read_wiki_evidence` action, and for a page of restricted
+        evidence the `read_restricted` action too (ADR 0167).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `at` names no time zone.
+            NotFoundError: The wiki keeps nothing of the subject.
+        """
+
+        when = _moment(at)
+        repositories = self._repositories()
+        page = page_of(repositories.wiki, subject_id, reader=Reader.anyone(), at=when)
+        shown = (*page.links, *page.backlinks, *page.topics, *page.members)
+
+        if page.subject is None and not (page.claims or shown):
+            raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+
+        claims = [standing.claim for standing in page.claims if standing.claim is not None]
+
+        return WikiSubjectPage(
+            page=page,
+            summary=render_summary(page),
+            sensitivity=_shown(repositories, (*claims, *(link.claim for link in shown))),
+        )
+
+    def topic(
+        self,
+        topic_id: UUID,
+        *,
+        depth: int = 1,
+        at: datetime | None = None,
+    ) -> WikiTopic:
+        """Return the topics a subject is in and the subjects in it, as `azathoth wiki topic` does.
+
+        Both are walked `depth` levels, each subject once, as what stands at
+        `at`, now when it is not given. Every compartment is read, of any
+        label.
+
+        It is the `read_wiki_evidence` action, and for a topic of restricted
+        evidence the `read_restricted` action too (ADR 0167).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `at` names no time zone, or `depth` is
+                below 1 or above `MAX_TOPIC_DEPTH`.
+            NotFoundError: The wiki keeps nothing of the subject.
+        """
+
+        if not 1 <= depth <= MAX_TOPIC_DEPTH:
+            raise InvalidArgumentError(
+                f"Topics are walked to a depth of 1 to {MAX_TOPIC_DEPTH}, not {depth}."
+            )
+
+        when = _moment(at)
+        repositories = self._repositories()
+        wiki = repositories.wiki
+        reader = Reader.anyone()
+        page = page_of(wiki, topic_id, reader=reader, at=when)
+
+        if page.subject is None and not (page.claims or page.backlinks or page.members):
+            raise NotFoundError(f"The wiki keeps nothing of subject {topic_id}.")
+
+        topics = reached_topics(wiki, topic_id, reader=reader, at=when, depth=depth)
+        members = reached_members(wiki, topic_id, reader=reader, at=when, depth=depth)
+
+        return WikiTopic(
+            subject_id=topic_id,
+            subject=page.subject,
+            at=when,
+            topics=topics,
+            members=members,
+            sensitivity=_shown(repositories, (reached.via for reached in (*topics, *members))),
         )
 
     def receipt(
@@ -346,6 +440,36 @@ def _first_error(
     said = str(first["msg"]).splitlines()[0]
 
     return f"{where}: {said}" if where else said
+
+
+def _moment(
+    at: datetime | None,
+) -> datetime:
+    """Return the moment to work a page out at: `at`, or now.
+
+    Raises:
+        InvalidArgumentError: `at` names no time zone.
+    """
+
+    if at is None:
+        return datetime.now(UTC)
+
+    if at.utcoffset() is None:
+        raise InvalidArgumentError("A time to read the wiki at names its time zone.")
+
+    return at
+
+
+def _shown(
+    repositories: Repositories,
+    claims: Iterable[ClaimRecord],
+) -> Sensitivity | None:
+    """Return the most sensitive label of the evidence of the submissions that made some claims."""
+
+    made = {claim.submission_id for claim in claims}
+    records = (repositories.wiki.submission(submission_id) for submission_id in made)
+
+    return _label(item for record in records if record is not None for item in record.evidence)
 
 
 def _label(

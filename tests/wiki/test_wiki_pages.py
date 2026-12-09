@@ -38,6 +38,7 @@ from azathoth.wiki import (
     page_of,
     reached_members,
     reached_topics,
+    render_summary,
     run_reader,
     topic_scope,
 )
@@ -268,3 +269,46 @@ def test_a_backlink_whose_evidence_a_reader_may_not_see_is_not_shown(
 
     assert hidden.backlinks == ()
     assert [link.subject for link in shown.backlinks] == [ROUTE]
+
+
+# Summaries
+
+
+def test_a_summary_is_written_from_the_claims_on_the_page_alone(
+    routes: tuple[WikiRepository, RunMemory],
+) -> None:
+    route = page_of(routes[0], SUBJECT, reader=EVERYTHING, at=NOW)
+    commutes = page_of(routes[0], COMMUTES.id, reader=EVERYTHING, at=NOW)
+    park = page_of(routes[0], PARK.id, reader=EVERYTHING, at=NOW)
+
+    assert render_summary(route) == (
+        "The way home from NetCost\n"
+        '  {"route": "Neptune Ave"}\n'
+        '  passes: {"side": "north"} -> Asser Levy Park\n'
+        "Topics: Commutes"
+    )
+    assert render_summary(commutes) == (
+        "Commutes\nTopics: Travel\nMembers: The way home from NetCost"
+    )
+    assert (
+        render_summary(park) == "Asser Levy Park\nLinked from: The way home from NetCost (passes)"
+    )
+
+
+def test_a_summary_names_by_id_what_its_reader_may_not_see(
+    stores: tuple[WikiRepository, RunMemory],
+) -> None:
+    accepted(
+        stores,
+        claim(PARK.id, value={"open": "dawn to dusk"}),
+        subjects=(PARK,),
+        compartment=caller_compartment(ALICE),
+    )
+    accepted(stores, claim(SUBJECT, "passes", True, PARK.id), subjects=(ROUTE,), at=LATER)
+
+    assert render_summary(page_of(stores[0], SUBJECT, reader=Reader(), at=NOW)) == (
+        f"The way home from NetCost\n  passes: true -> {PARK.id}"
+    )
+    assert render_summary(page_of(stores[0], PARK.id, reader=Reader(), at=NOW)) == (
+        f"Subject {PARK.id}\nLinked from: The way home from NetCost (passes)"
+    )

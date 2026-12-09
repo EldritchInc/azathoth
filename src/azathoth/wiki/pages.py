@@ -13,6 +13,7 @@ Topics nest: a topic is a subject, and may be in topics of its own.
 subject once, as deep as asked and never deeper than `MAX_TOPIC_DEPTH`.
 """
 
+import json
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -74,12 +75,17 @@ class SubjectPage(BaseModel):
 
 
 class ReachedSubject(BaseModel):
-    """A subject reached walking nested topics, how many levels away, and its name if visible."""
+    """A subject reached walking nested topics, how many levels away, and its name if visible.
+
+    `via` is the standing claim that reached it: the first, by subject, of
+    the claims putting it in a topic, or a member in it, one level nearer.
+    """
 
     model_config = _FROZEN
 
     subject_id: UUID
     depth: int = Field(ge=1, le=MAX_TOPIC_DEPTH)
+    via: ClaimRecord
     subject: Subject | None = None
 
 
@@ -234,17 +240,24 @@ def _walk(
     reached: list[ReachedSubject] = []
 
     for distance in range(1, depth + 1):
-        found: set[UUID] = set()
+        found: dict[UUID, ClaimRecord] = {}
 
         for current in level:
             page = page_of(wiki, current, reader=reader, at=at)
-            links = page.topics if upward else page.members
-            found.update(link.subject_id for link in links if link.subject_id not in seen)
+
+            for link in page.topics if upward else page.members:
+                if link.subject_id not in seen:
+                    found.setdefault(link.subject_id, link.claim)
 
         level = sorted(found, key=str)
         seen.update(level)
         reached.extend(
-            ReachedSubject(subject_id=other, depth=distance, subject=_named(wiki, reader, other))
+            ReachedSubject(
+                subject_id=other,
+                depth=distance,
+                via=found[other],
+                subject=_named(wiki, reader, other),
+            )
             for other in level
         )
 
@@ -288,6 +301,66 @@ def reached_members(
     return _walk(wiki, topic_id, reader=reader, at=at, depth=depth, upward=False)
 
 
+def _called(
+    subject_id: UUID,
+    subject: Subject | None,
+) -> str:
+    """Return a subject's name, or its id when it is not named."""
+
+    return subject.name if subject is not None else str(subject_id)
+
+
+def _scoped(
+    scope: str,
+    value: str,
+) -> str:
+    return f"  {scope}: {value}" if scope else f"  {value}"
+
+
+def render_summary(
+    page: SubjectPage,
+) -> str:
+    """Return a page in a few lines, written from the claims on it alone.
+
+    The first line names the subject. What stands in each scope follows,
+    one line a scope, with the subject a link reaches after an arrow; then
+    the topics it is in, the subjects linking to it and, for a topic, its
+    members. A subject the reader may not see is given by id.
+    """
+
+    lines = [page.subject.name if page.subject is not None else f"Subject {page.subject_id}"]
+    linked = {link.scope: link for link in page.links}
+    topics = {link.scope for link in page.topics}
+
+    for standing in page.claims:
+        if standing.claim is None or standing.scope in topics:
+            continue
+
+        value = json.dumps(standing.claim.claim.value, ensure_ascii=False)
+        link = linked.get(standing.scope)
+
+        if link is not None:
+            value = f"{value} -> {_called(link.subject_id, link.subject)}"
+
+        lines.append(_scoped(standing.scope, value))
+
+    if page.topics:
+        named = (_called(link.subject_id, link.subject) for link in page.topics)
+        lines.append("Topics: " + ", ".join(named))
+
+    if page.backlinks:
+        named = (
+            f"{_called(link.subject_id, link.subject)} ({link.scope})" for link in page.backlinks
+        )
+        lines.append("Linked from: " + ", ".join(named))
+
+    if page.members:
+        named = (_called(link.subject_id, link.subject) for link in page.members)
+        lines.append("Members: " + ", ".join(named))
+
+    return "\n".join(lines)
+
+
 __all__ = [
     "MAX_TOPIC_DEPTH",
     "PageLink",
@@ -296,4 +369,5 @@ __all__ = [
     "page_of",
     "reached_members",
     "reached_topics",
+    "render_summary",
 ]

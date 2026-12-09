@@ -17,11 +17,14 @@ from azathoth.cli import main
 from azathoth.persistence.repositories import open_repositories
 from azathoth.revisions import AUTHOR_VARIABLE
 from azathoth.wiki import (
+    Claim,
+    Subject,
     Submission,
     SubmissionKind,
     Verdict,
     VerdictDecision,
     WikiJudging,
+    topic_scope,
 )
 from tests.cli.test_workflow_run import configure_database
 from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, short_lived
@@ -372,3 +375,54 @@ def test_a_compartment_is_granted_listed_and_revoked(
         "",
         "'Alice' holds no grant of 'family'.\n",
     )
+
+
+# Pages and topics
+
+
+@pytest.mark.usefixtures("database")
+def test_a_page_and_a_topic_are_printed_from_their_claims(
+    capsys: pytest.CaptureFixture[str],
+    database: Path,
+) -> None:
+    commutes = Subject(id=UUID("c1670000-0000-4000-8000-000000000401"), name="Commutes")
+    first = submitted(
+        capsys,
+        Submission(
+            subjects=(ROUTE, commutes),
+            claims=(
+                claim(),
+                Claim(
+                    subject_id=SUBJECT,
+                    scope=topic_scope(commutes.id),
+                    value=True,
+                    lifetime=claim().lifetime,
+                    links_to=commutes.id,
+                ),
+            ),
+            evidence=(evidence(),),
+        ),
+    )
+    decide(database, first, accepting())
+
+    assert said(capsys, "wiki", "page", str(SUBJECT)) == (
+        0,
+        'The way home from NetCost\n  {"route": "Neptune Ave"}\nTopics: Commutes\n',
+        "",
+    )
+    assert said(capsys, "wiki", "topic", str(commutes.id), "--depth", "2") == (
+        0,
+        "Topic: Commutes\nTopics it is in: none\nMembers:\n  1 The way home from NetCost\n",
+        "",
+    )
+    assert said(capsys, "wiki", "page", MISSING) == (
+        1,
+        "",
+        f"The wiki keeps nothing of subject {MISSING}.\n",
+    )
+
+    status = main(("wiki", "page", str(SUBJECT), "--output", "json"))
+    shown = api.WikiSubjectPage.model_validate_json(capsys.readouterr().out)
+
+    assert status == 0
+    assert shown.page.subject == ROUTE

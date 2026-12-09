@@ -330,6 +330,8 @@ def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it()
         "wiki.subjects": (Action.READ_WIKI_EVIDENCE,),
         "wiki.read": (Action.READ_WIKI_EVIDENCE,),
         "wiki.receipt": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.page": (Action.READ_WIKI_EVIDENCE,),
+        "wiki.topic": (Action.READ_WIKI_EVIDENCE,),
         "wiki.submit": (Action.SUBMIT_WIKI,),
         "wiki.grants": (Action.READ_WIKI_EVIDENCE,),
         "wiki.grant": (Action.GRANT_WIKI,),
@@ -340,4 +342,9 @@ def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it()
         if Action.READ_WIKI_EVIDENCE in call.actions:
             assert AuditEventKind.WIKI_READ in call.audit, call.name
 
-    assert {name for name, call in wiki.items() if call.also} == {"wiki.read", "wiki.receipt"}
+    assert {name for name, call in wiki.items() if call.also} == {
+        "wiki.read",
+        "wiki.receipt",
+        "wiki.page",
+        "wiki.topic",
+    }

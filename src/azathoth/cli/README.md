@@ -200,6 +200,13 @@ azathoth
 │   │   ├── --scope <SCOPE>
 │   │   ├── --at <TIME>
 │   │   └── --output text|json
+│   ├── page <SUBJECT_ID>
+│   │   ├── --at <TIME>
+│   │   └── --output text|json
+│   ├── topic <SUBJECT_ID>
+│   │   ├── --depth <LEVELS>
+│   │   ├── --at <TIME>
+│   │   └── --output text|json
 │   ├── history <SUBJECT_ID>
 │   ├── submissions <SUBJECT_ID>
 │   ├── receipt <SUBMISSION_ID>
@@ -4073,6 +4080,34 @@ zone, what stood then. A reading that shows restricted evidence ends with
 `Sensitivity: restricted`. `--output json` prints the service API's
 `WikiPage`.
 
+`wiki page <SUBJECT_ID>` prints the subject's page, worked out from the
+claims the wiki accepted (ADR 0167): what stands in each scope, the
+subject a link reaches after an arrow, the topics it is in, the subjects
+linking to it and, for a topic, its members.
+
+```text
+The way home from NetCost
+  {"route": "Neptune Ave"}
+  passes: {"side": "north"} -> Asser Levy Park
+Topics: Commutes
+```
+
+`wiki topic <SUBJECT_ID>` walks the topics a subject is in, and the
+subjects in it, `--depth` levels, 1 to 8, each subject once, with how many
+levels away it is:
+
+```text
+Topic: Commutes
+Topics it is in:
+  1 Travel
+Members:
+  1 The way home from NetCost
+```
+
+Both take `--at <TIME>`, end with `Sensitivity: restricted` when they show
+restricted evidence, and print the service API's `WikiSubjectPage` or
+`WikiTopic` given `--output json`.
+
 `wiki history <SUBJECT_ID>` lists every claim accepted of the subject, in
 any scope, with how it ended, if it has; `wiki submissions <SUBJECT_ID>`
 every submission naming it, and where each stands; and `wiki receipt
@@ -4110,8 +4145,8 @@ Grants:
 ```
 
 Given `--remote`, every wiki command but `submit`, `grant` and `revoke` is
-the remote's `read_wiki_evidence` action, and a reading or a receipt of
-restricted evidence its `read_restricted` action too; `submit` is its
+the remote's `read_wiki_evidence` action, and a reading, a page, a topic
+or a receipt of restricted evidence its `read_restricted` action too; `submit` is its
 `submit_wiki` action, and `grant` and `revoke` its `grant_wiki` action. A
 remote submits as the principal it authenticated, so evidence that says it
 comes from the caller is attested.

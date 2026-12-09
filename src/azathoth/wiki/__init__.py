@@ -29,6 +29,7 @@ from azathoth.wiki.pages import (
     page_of,
     reached_members,
     reached_topics,
+    render_summary,
 )
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
@@ -94,6 +95,7 @@ __all__ = [
     "page_of",
     "reached_members",
     "reached_topics",
+    "render_summary",
     "MAX_ALIASES",
     "MAX_COMPARTMENTS",
     "MAX_COMPARTMENT_LENGTH",

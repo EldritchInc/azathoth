@@ -80,6 +80,11 @@ def script(
         ("wiki", "show", MISSING),
         ("wiki", "history", subject),
         ("wiki", "submissions", subject),
+        ("wiki", "page", subject),
+        ("wiki", "page", subject, "--output", "json"),
+        ("wiki", "page", MISSING),
+        ("wiki", "topic", subject, "--depth", "2"),
+        ("wiki", "topic", subject, "--depth", "9"),
         ("wiki", "receipt", str(accepted)),
         ("wiki", "receipt", str(accepted), "--output", "json"),
         ("wiki", "receipt", MISSING),
@@ -112,6 +117,8 @@ def test_every_wiki_command_says_the_same_here_and_on_a_remote(
 
     assert failed == [
         ("wiki", "show", MISSING),
+        ("wiki", "page", MISSING),
+        ("wiki", "topic", str(SUBJECT), "--depth", "9"),
         ("wiki", "receipt", MISSING),
         ("wiki", "submit", "bad.json"),
         ("wiki", "grant", "Alice", ""),
