@@ -404,7 +404,7 @@ def wiki_submit(
     if shown is None:
         return 1
 
-    print(_submitted(shown))
+    print(render_submitted(shown))
 
     return 0
 
@@ -417,7 +417,7 @@ _DECIDED: Final = {
 """How a submission made again says what its judge already decided."""
 
 
-def _submitted(
+def render_submitted(
     shown: api.WikiReceipt,
 ) -> str:
     """Return what `azathoth wiki submit` says it did."""
@@ -506,6 +506,7 @@ __all__ = [
     "render_page",
     "render_receipt",
     "render_submissions",
+    "render_submitted",
     "wiki_grant",
     "wiki_grants",
     "wiki_history",

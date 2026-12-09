@@ -44,10 +44,11 @@ a submission stands: `waiting`, or `accepted`, `rejected` or
 A `WikiRepository` (in memory, SQLite, or the SQL database
 `Repositories.wiki` opens) keeps subjects, submissions, verdicts, claims,
 their ends and weights, in tables of schema version 11. Nothing is changed
-or removed:
+or removed but how often evidence was seen and each submission made:
 
 - `record_submission` keeps a submission with its evidence as recorded,
-  once under its key.
+  once under its key, or folds the same submission made again into the
+  one kept (see Seen Again).
 - `record_decision` keeps a verdict, the claims it accepts, the subjects
   they introduce, and the ends they make, in one transaction. A
   submission is decided once.
@@ -57,6 +58,27 @@ or removed:
 - `history(subject_id)` returns every claim accepted of a subject, with its
   end. `standing(subject_id, scope, at)` works out what stood then: the
   latest base claim standing, and a live overlay in its place.
+
+# Seen Again
+
+Evidence is named by its identity, `evidence_identity`: the digest of what
+it says, from whom, in which compartments, of what kind, whether its
+source says it is the caller, whether that is attested, and its label. It
+is kept once where it was submitted, the wiki or one tree, in
+`wiki_evidence`, with an `EvidenceSighting`: how many times it was seen,
+and when it was first and last given and recorded, and by which runs
+([ADR 0166](../../../docs/adrs/0166-keep-evidence-seen-again-once-and-count-it.md)).
+A submission keeps which items it gave, and when each was given to it.
+
+A submission is named by `submission_identity`: where it is written, and
+the subjects, claims, kind and evidence it holds. The same submission made
+again folds into the latest one kept while that one waits, was rejected or
+found insufficient, or was accepted and every claim it made still stands;
+otherwise it is a new submission. Its `resubmitted` says how often it was
+made, and when and by which run last. `wiki_submission_keys` answers each
+step attempt's key with the submission kept. How often each was seen or
+made is the one thing updated in place, and `evidence_digest`, which a
+weight answers for, leaves it out.
 
 # Who Writes Where
 
