@@ -6,6 +6,26 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## Unreleased
+
+Azathoth 1.7.3 lets a workflow cite what it fetched. A cited step could
+check citations only against a document someone handed the run, so a
+briefing drafted from a data service's answers could ask its model for
+citations, but nothing checked them against what the service said, and
+nothing kept what it said.
+
+### Citing What a Tool Fetched
+
+- A process tool may name one of its inputs its extraction source, with
+  `"extraction_source"` beside its `"extraction_output"`. Its extraction is
+  then of the value it was given in that input: a step's output, such as
+  an MCP tool's answer. The engine works the source's digest out from the
+  value itself, a string from its UTF-8 bytes and any other value from its
+  canonical JSON, refuses an extraction of anything else, and keeps both the
+  source and the extraction, so a cited step checks every citation against
+  exactly what was fetched
+  ([ADR 0168](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)).
+
 ## 1.7.2
 
 Azathoth 1.7.2 says why a provider refused to list its models. A refused

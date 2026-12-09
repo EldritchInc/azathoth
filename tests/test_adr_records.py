@@ -44,11 +44,25 @@ def record_title(
     return matched.group(2)
 
 
+NUMBERS_ON_MAIN = range(159, 168)
+"""Records 1.8 made on `main` after 1.7.2, which this 1.7 maintenance branch leaves out.
+
+A patch release made from `release-1.7` numbers its records after every
+record on `main`, so the two branches never give one number to two
+decisions. Its records' numbers skip these, which `main` holds.
+"""
+
+
 def test_records_are_numbered_without_gaps() -> None:
     numbers = tuple(int(path.name[:4]) for path in record_paths())
+    expected = tuple(
+        number
+        for number in range(1, len(numbers) + len(NUMBERS_ON_MAIN) + 1)
+        if number not in NUMBERS_ON_MAIN
+    )
 
     assert len(numbers) > 0
-    assert numbers == tuple(range(1, len(numbers) + 1))
+    assert numbers == expected
 
 
 def test_every_heading_carries_its_own_record_number() -> None:
