@@ -8,6 +8,7 @@ from pydantic import JsonValue
 from azathoth.citations import SegmentedText
 from azathoth.context import Context, active_step_lineage
 from azathoth.inputs import PDF_MEDIA_TYPE
+from azathoth.prompting.allowance import require_allowed_model
 from azathoth.prompting.citations import (
     CitationPolicy,
     CitedSource,
@@ -135,6 +136,8 @@ class ContextPromptStrategy:
         Raises:
             RestrictedInputRefusedError: The step's run is restricted, and the
                 bound model may not receive restricted input; nothing is sent.
+            ModelNotAllowedError: The step's run may not use the bound model
+                (ADR 0168); nothing is sent.
             PromptContentError: The prompt shows content of a modality the
                 bound model does not take; the model is not called. Or a cited
                 step's run has no content store to keep its checks in.
@@ -143,6 +146,7 @@ class ContextPromptStrategy:
         """
 
         self._require_receivable_run()
+        require_allowed_model(self._model_name(), decides=False)
 
         prompt, shown = self._rendered(context)
         self._require_readable_content(prompt)
@@ -246,6 +250,17 @@ class ContextPromptStrategy:
             prompt = prompt.model_copy(update={"native_citations": True})
 
         return prompt, shown
+
+    def _model_name(
+        self,
+    ) -> str:
+        """Return the model this step asks, or the strategy's name when it is bound to none."""
+
+        return (
+            self._model_binding.identifier
+            if self._model_binding is not None
+            else self._metadata.name
+        )
 
     def _require_receivable_run(
         self,

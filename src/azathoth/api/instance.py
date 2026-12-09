@@ -144,7 +144,9 @@ class Azathoth:
         self._optimization = Optimization(self._open_repositories, self._configured_runtime)
         self._spend = Spend(self._open_repositories, self._providers)
         self._budgets = Budgeting(self._open_repositories, self._author)
-        self._wiki = Wiki(self._open_repositories, self._caller, self._author, self._models)
+        self._wiki = Wiki(
+            self._open_repositories, self._caller, self._author, self._models, self._runs
+        )
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(

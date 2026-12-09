@@ -111,6 +111,15 @@ input schema takes each input `contract_examples` builds, and its output
 schema allows each kind of answer there. `contract_violations` says why
 one does not; a workflow that does not fit is never named.
 
+The service API's `wiki.judge` runs the judge on each submission
+`WikiRepository.waiting` returns, oldest first, as a production run that
+may use only its role's models: they are recorded in the run's initial
+context and carried down its tree, and a step asking any other model sends
+nothing. A run that comes to no verdict is kept in `wiki_judging_attempts`
+as a `JudgingAttempt`: failed, unfit, or refused by a budget. A failed or
+unfit attempt keeps that judge revision from trying the submission again
+unless asked to retry.
+
 # Who Writes Where
 
 A root run records who started it, its caller, as a `workflow.run.caller`

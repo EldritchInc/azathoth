@@ -125,7 +125,7 @@ def test_a_child_of_a_workflow_run_is_itself_a_production_invocation(
     assert lineage.production is False
 
 
-def test_lineage_carries_a_trees_root_depth_label_budget_production_and_caller() -> None:
+def test_lineage_carries_a_trees_root_depth_label_budget_production_caller_and_models() -> None:
     assert set(StepLineage.model_fields) == {
         "step",
         "depth",
@@ -134,6 +134,7 @@ def test_lineage_carries_a_trees_root_depth_label_budget_production_and_caller()
         "budget_usd",
         "production",
         "caller",
+        "models",
     }
     assert set(WorkflowLineage.model_fields) == {
         "parent",
@@ -143,6 +144,7 @@ def test_lineage_carries_a_trees_root_depth_label_budget_production_and_caller()
         "budget_usd",
         "production",
         "caller",
+        "models",
     }
     assert set(LineageRun.model_fields) == {"workflow_id", "run_id"}
 

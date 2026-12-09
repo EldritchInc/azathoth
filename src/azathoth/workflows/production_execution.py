@@ -6,7 +6,7 @@ from pydantic import JsonValue
 
 from azathoth.budgets import BudgetExceededError
 from azathoth.context import context_sensitivity
-from azathoth.prompting import RestrictedInputRefusedError
+from azathoth.prompting import ModelNotAllowedError, RestrictedInputRefusedError
 from azathoth.providers import (
     LanguageModelRegistry,
     ModelCatalog,
@@ -350,10 +350,11 @@ def _failure_message(
 
     A caller is told only that production failed, except when a step
     refused to send its run's data to a model or a tool that may not receive
-    it, to run a tool that may do what the instance refuses, or to ask a
-    model past a budget: that says which step, which model or tool, and how
-    to fix it, and holds none of the input, so a caller can tell an operator
-    what to declare or raise (ADRs 0123, 0163 and 0164).
+    it, to ask a model its run may not use, to run a tool that may do what
+    the instance refuses, or to ask a model past a budget: that says which
+    step, which model or tool, and how to fix it, and holds none of the
+    input, so a caller can tell an operator what to declare or raise (ADRs
+    0123, 0163, 0164 and 0168).
     """
 
     refusals = (
@@ -364,6 +365,7 @@ def _failure_message(
         and attempt.failure.exception_type
         in (
             RestrictedInputRefusedError.__name__,
+            ModelNotAllowedError.__name__,
             ToolDataRefusedError.__name__,
             ToolSideEffectRefusedError.__name__,
             BudgetExceededError.__name__,

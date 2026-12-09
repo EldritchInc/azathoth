@@ -1,6 +1,7 @@
 """Decision strategies: typed questions about a rendered input (ADR 0150)."""
 
 from azathoth.context import Context, active_step_lineage
+from azathoth.prompting.allowance import require_allowed_model
 from azathoth.prompting.exceptions import RestrictedInputRefusedError
 from azathoth.prompting.models import ModelBinding, PromptTemplate
 from azathoth.prompting.replay import decision_replay_key
@@ -104,6 +105,8 @@ class ContextDecisionStrategy:
         Raises:
             RestrictedInputRefusedError: The step's run is restricted, and the
                 bound model may not receive restricted input; nothing is sent.
+            ModelNotAllowedError: The step's run may not use the bound model
+                (ADR 0168); nothing is sent.
             PromptContentError: The input shows content, which a decision
                 step does not send; nothing is sent.
             ModelBindingMismatchError: The answers came from another model.
@@ -111,6 +114,12 @@ class ContextDecisionStrategy:
         """
 
         self._require_receivable_run()
+        require_allowed_model(
+            self._model_binding.identifier
+            if self._model_binding is not None
+            else self._metadata.name,
+            decides=True,
+        )
 
         request = self._request(context)
         response = await self._decision_model.decide(request)

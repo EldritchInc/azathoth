@@ -81,6 +81,7 @@ from azathoth.context import (
     Caller,
     Context,
     RunBudgetError,
+    RunModels,
     context_sensitivity,
     create_input_sensitivity_event,
     create_run_budget_event,
@@ -519,6 +520,34 @@ class Runs:
             ProviderUnavailableError: A provider could not be asked.
         """
 
+        return self._invoke(
+            workflow_id,
+            input=input,
+            sensitivity=sensitivity,
+            idempotency_key=idempotency_key,
+            caller_metadata=caller_metadata,
+            on_event=on_event,
+            cancel=cancel,
+        )
+
+    def _invoke(
+        self,
+        workflow_id: UUID,
+        *,
+        input: JsonValue | RunFile,
+        sensitivity: Sensitivity | None = None,
+        idempotency_key: str | None = None,
+        caller_metadata: Mapping[str, JsonValue] | None = None,
+        on_event: EventCallback | None = None,
+        cancel: CancellationToken | None = None,
+        models: RunModels | None = None,
+    ) -> InvocationOutcome:
+        """Invoke a workflow as `invoke` does; a run given `models` may use only them (ADR 0168).
+
+        The models are bound to the invocation, not to its request: the same
+        request under the same key replays its outcome whatever they are.
+        """
+
         if cancel is not None and cancel.cancelled:
             raise RunCancelledError()
 
@@ -556,6 +585,7 @@ class Runs:
             invocation_run_repository=repositories.invocation_runs,
             runner=runner,
             caller=self._caller(),
+            models=models,
         )
 
         async def invoke(

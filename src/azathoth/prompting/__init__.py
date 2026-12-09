@@ -1,5 +1,6 @@
 """Prompt-based Azathoth strategies."""
 
+from azathoth.prompting.allowance import require_allowed_model
 from azathoth.prompting.candidates import (
     generate_prompt_candidates,
 )
@@ -29,6 +30,7 @@ from azathoth.prompting.decision_candidates import generate_context_decision_can
 from azathoth.prompting.decision_strategy import ContextDecisionStrategy
 from azathoth.prompting.exceptions import (
     ModelBindingMismatchError,
+    ModelNotAllowedError,
     PromptBindingError,
     PromptBindingEventNotFoundError,
     PromptBindingFieldNotFoundError,
@@ -119,6 +121,8 @@ __all__ = [
     "PromptOutputFormat",
     "PromptOutputFormatError",
     "RestrictedInputRefusedError",
+    "ModelNotAllowedError",
+    "require_allowed_model",
     "PromptSpecification",
     "PromptStrategy",
     "PromptStrategySpec",

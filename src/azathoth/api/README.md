@@ -595,6 +595,7 @@ run, through the standard wiki tools.
 | `wiki.workflow(role)` | A `WikiWorkflowRole`: what is named to judge or weigh, and every naming. |
 | `wiki.set_workflow(role, workflow_id, *, judge_models, decision_models)` | Names a workflow and its models to a role. |
 | `wiki.clear_workflow(role)` | Names no workflow to a role; every naming is kept. |
+| `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -632,6 +633,20 @@ answer it may give; one that does not is an `InvalidArgumentError` saying
 why. `wiki.workflow` says what
 is named now, which revision of the workflow is in production, the one a
 run of it would be, and every naming and clearing before.
+
+`wiki.judge` runs the judge's production revision on what waits, oldest
+first: one production run a submission, given its `JudgeInput`, labelled
+as the most sensitive of its evidence, and allowed only the models the
+judge's role names, as are the runs it starts. Each run is invoked under a
+key naming the submission, the judge revision and the attempt, so a pass
+stopped part way through resumes it. An answer that is a verdict is kept
+with its run. A run that fails or answers with no verdict is kept as a
+`JudgingAttempt`, and that judge revision does not try the submission
+again unless `retry=True`; a budget's refusal is kept too and ends the
+pass. The `WikiJudgingPass` says what was judged, what failed, what was
+skipped, why it stopped, and how much still waits. A judge not in
+production, whose production revision does not fit, or that asks a model
+its role does not name, is a `ConflictError`, and nothing runs.
 
 ## Invocations
 
@@ -1011,6 +1026,7 @@ refused.
 | `wiki.workflow` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.set_workflow` | `judge_wiki` |  | `wiki_workflow_set` |
 | `wiki.clear_workflow` | `judge_wiki` |  | `wiki_workflow_cleared` |
+| `wiki.judge` | `judge_wiki` |  | `wiki_verdict` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

@@ -92,11 +92,14 @@ from azathoth.wiki import (
     SqlCompartmentGrants,
     SQLiteCompartmentGrants,
     SQLiteRunMemory,
+    SQLiteWikiJudgingAttempts,
     SQLiteWikiRepository,
     SQLiteWikiWorkflows,
     SqlRunMemory,
+    SqlWikiJudgingAttempts,
     SqlWikiRepository,
     SqlWikiWorkflows,
+    WikiJudgingAttempts,
     WikiRepository,
     WikiWorkflows,
 )
@@ -395,6 +398,20 @@ class Repositories:
         path = self._sqlite_path
 
         return SQLiteWikiWorkflows(path) if path is not None else SqlWikiWorkflows(self._database)
+
+    @cached_property
+    def wiki_judging_attempts(
+        self,
+    ) -> WikiJudgingAttempts:
+        """Return the wiki judge's attempts that came to no verdict (ADR 0168)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteWikiJudgingAttempts(path)
+            if path is not None
+            else SqlWikiJudgingAttempts(self._database)
+        )
 
     @cached_property
     def run_memory(
