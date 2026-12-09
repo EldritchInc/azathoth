@@ -9,7 +9,8 @@ instance's judge; `submit_wiki` makes one. A subject's page and a
 topic are read the same way (ADR 0167). Granting a principal a
 compartment, or revoking it, is `grant_wiki`. Naming the workflow that
 judges the wiki, or weighs it, and the models its runs may use, is
-`judge_wiki` (ADR 0168). `azathoth wiki` asks these, here or on a remote.
+`judge_wiki` (ADR 0168), and so is running the judge on what waits.
+`azathoth wiki` asks these, here or on a remote.
 """
 
 from collections.abc import Iterable
@@ -29,37 +30,55 @@ from azathoth.api.errors import (
     NotFoundError,
 )
 from azathoth.api.models import (
+    WikiJudged,
+    WikiJudgingPass,
     WikiPage,
     WikiReceipt,
     WikiSubjectPage,
     WikiTopic,
     WikiWorkflowRole,
 )
-from azathoth.api.running import CallerAccess
-from azathoth.context import Caller
+from azathoth.api.running import CallerAccess, Runs
+from azathoth.budgets import BudgetExceededError
+from azathoth.context import Caller, RunModels
 from azathoth.persistence.repositories import Repositories
+from azathoth.prompting import (
+    PROMPT_SPECIFICATIONS,
+    ContextDecisionStrategySpec,
+    FixedModelSelection,
+)
 from azathoth.providers import ModelModality
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import (
     MAX_TOPIC_DEPTH,
     ClaimRecord,
     CompartmentGrant,
+    JudgeOutput,
+    JudgeRevision,
+    JudgingAttempt,
+    JudgingAttemptOutcome,
     Reader,
     Receipt,
     RecordedEvidence,
+    RoleModels,
     Subject,
     Submission,
+    SubmissionRecord,
     WikiAccess,
     WikiConflictError,
+    WikiJudging,
+    WikiJudgingError,
     WikiRole,
     WikiSubmissionError,
     WikiWorkflowSetting,
     contract_violations,
+    judge_input,
     page_of,
     reached_members,
     reached_topics,
     render_summary,
 )
+from azathoth.workflows import PRODUCTION_RESULT_EMISSION
 
 
 class Wiki:
@@ -71,6 +90,7 @@ class Wiki:
         caller: CallerAccess,
         author: AuthorAccess,
         models: Models,
+        runs: Runs,
     ) -> None:
         """Keep the wiki in the database `repositories` opens; submit as `caller`.
 
@@ -82,6 +102,7 @@ class Wiki:
         self._caller = caller
         self._author = author
         self._models = models
+        self._runs = runs
 
     def subjects(
         self,
@@ -444,6 +465,155 @@ class Wiki:
 
         return _role(repositories, named)
 
+    def judge(
+        self,
+        *,
+        limit: int | None = None,
+        retry: bool = False,
+    ) -> WikiJudgingPass:
+        """Run the judge the wiki names on what waits, as `azathoth wiki judge run` does.
+
+        Each waiting submission, oldest first, is given to one production run
+        of the judge's production revision as a `JudgeInput`, labelled as
+        the most sensitive of its evidence, and that run, and any it starts,
+        may use only the models the judge's role names. An answer that is a
+        verdict is kept with its run. A run that fails, or answers with no
+        verdict, is kept as an attempt, and this judge revision does not try
+        that submission again unless `retry` is given. A budget's refusal is
+        kept too, ends the pass, and keeps nothing from being tried again.
+        At most `limit` submissions are run, when it is given.
+
+        Each run is invoked under a key naming the submission, the judge
+        revision and the attempt, so a pass stopped part way through resumes
+        that run when it is run again.
+
+        It is the `judge_wiki` action (ADR 0168).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `limit` is below 1.
+            NotFoundError: The wiki names no judge.
+            ConflictError: The judge's workflow is not in production, its
+                production revision does not fit a judge, or one of its steps
+                asks a model the judge's role does not name.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used.
+            ProviderUnavailableError: A provider could not be asked.
+        """
+
+        if limit is not None and limit < 1:
+            raise InvalidArgumentError(f"A pass judges at least 1 submission, not {limit}.")
+
+        repositories = self._repositories()
+        setting = repositories.wiki_workflows.current(WikiRole.JUDGE)
+
+        if setting is None or setting.workflow_id is None:
+            raise NotFoundError("The wiki names no judge.")
+
+        judge = _production_judge(repositories, setting)
+        models = RoleModels.of(setting)
+        attempts = repositories.wiki_judging_attempts
+        judged: list[WikiJudged] = []
+        failed: list[JudgingAttempt] = []
+        skipped: list[UUID] = []
+        stopped: str | None = None
+
+        for record in repositories.wiki.waiting():
+            if limit is not None and len(judged) + len(failed) >= limit:
+                break
+
+            earlier = [kept for kept in attempts.attempts(record.id) if kept.judge == judge]
+
+            if not retry and any(kept.blocks(judge) for kept in earlier):
+                skipped.append(record.id)
+
+                continue
+
+            outcome = self._run_judge(repositories, record, judge, models, len(earlier) + 1)
+
+            if isinstance(outcome, WikiJudged):
+                judged.append(outcome)
+
+                continue
+
+            failed.append(attempts.record(outcome))
+
+            if outcome.outcome == JudgingAttemptOutcome.REFUSED:
+                stopped = outcome.message
+
+                break
+
+        return WikiJudgingPass(
+            judged=tuple(judged),
+            failed=tuple(failed),
+            skipped=tuple(skipped),
+            stopped=stopped,
+            waiting=len(repositories.wiki.waiting()),
+        )
+
+    def _run_judge(
+        self,
+        repositories: Repositories,
+        record: SubmissionRecord,
+        judge: JudgeRevision,
+        models: RoleModels,
+        attempt: int,
+    ) -> WikiJudged | JudgingAttempt:
+        """Run the judge on one submission; return its verdict, or the attempt that came to none."""
+
+        now = datetime.now(UTC)
+        labels = [item.sensitivity for item in record.evidence if item.sensitivity is not None]
+        outcome = self._runs._invoke(
+            judge.workflow_id,
+            input=judge_input(repositories.wiki, record.id, models, at=now).model_dump(mode="json"),
+            sensitivity=most_sensitive(labels) if labels else None,
+            idempotency_key=(
+                f"wiki-judge:{judge.workflow_id}:{judge.revision}:{record.id}:{attempt}"
+            ),
+            models=RunModels(language=models.judge_models, decision=models.decision_models),
+        )
+        run_id = _run_of(repositories, outcome.invocation_id)
+
+        def kept(kind: JudgingAttemptOutcome, message: str) -> JudgingAttempt:
+            return JudgingAttempt(
+                submission_id=record.id,
+                judge=judge,
+                attempt=attempt,
+                outcome=kind,
+                message=message,
+                invocation_id=outcome.invocation_id,
+                run_id=run_id,
+                at=now,
+            )
+
+        if outcome.status != "succeeded":
+            message = (
+                outcome.error.message
+                if outcome.error is not None
+                else f"The judge's invocation was {outcome.status}."
+            )
+            refused = run_id is not None and _refused_by_budget(repositories, run_id)
+
+            return kept(
+                JudgingAttemptOutcome.REFUSED if refused else JudgingAttemptOutcome.FAILED,
+                message,
+            )
+
+        emitted = outcome.result if isinstance(outcome.result, dict) else {}
+
+        try:
+            answer = emitted.get(PRODUCTION_RESULT_EMISSION)
+            verdict = JudgeOutput.model_validate(answer).verdict(judge)
+            WikiJudging(repositories.wiki).record_verdict(
+                record.id, verdict, judge=judge, run_id=run_id, now=now
+            )
+        except ValidationError as exc:
+            return kept(JudgingAttemptOutcome.UNFIT, _first_error(exc))
+        except WikiJudgingError as exc:
+            return kept(JudgingAttemptOutcome.UNFIT, str(exc))
+
+        return WikiJudged(submission_id=record.id, decision=verdict.decision, run_id=run_id)
+
     def grants(
         self,
         principal: str | None = None,
@@ -585,6 +755,89 @@ def _role(
         setting=setting,
         production_revision=state.specification_revision if state is not None else None,
         history=workflows.history(role),
+    )
+
+
+def _production_judge(
+    repositories: Repositories,
+    setting: WikiWorkflowSetting,
+) -> JudgeRevision:
+    """Return the judge revision in production, once it fits and asks only its role's models.
+
+    Raises:
+        ConflictError: It is not in production, does not fit a judge, or one
+            of its steps asks a model the role does not name.
+    """
+
+    workflow_id = setting.workflow_id
+
+    assert workflow_id is not None
+
+    state = repositories.production_states.get(workflow_id)
+
+    if state is None or state.specification_revision is None:
+        raise ConflictError(f"Judge workflow {workflow_id} is not in production.")
+
+    revision = state.specification_revision
+    unfit = contract_violations(WikiRole.JUDGE, state.specification)
+
+    if unfit:
+        raise ConflictError(
+            f"Judge revision {revision} of workflow {workflow_id} does not fit a judge: "
+            f"{'; '.join(unfit)}."
+        )
+
+    substitutes = {
+        substitution.step_id: substitution.substitutes for substitution in state.model_substitutions
+    }
+
+    for step in state.specification.steps:
+        specification = step.specification
+
+        if not isinstance(specification, PROMPT_SPECIFICATIONS):
+            continue
+
+        decides = isinstance(specification, ContextDecisionStrategySpec)
+        named = setting.decision_models if decides else setting.judge_models
+        asked = (specification.model_selection, *substitutes.get(step.id, ()))
+
+        for selection in asked:
+            if isinstance(selection, FixedModelSelection) and selection.identifier not in named:
+                raise ConflictError(
+                    f"Judge revision {revision} of workflow {workflow_id} asks "
+                    f"{selection.identifier}, which the judge's models do not name."
+                )
+
+    return JudgeRevision(workflow_id=workflow_id, revision=revision)
+
+
+def _run_of(
+    repositories: Repositories,
+    invocation_id: UUID | None,
+) -> UUID | None:
+    """Return the run an invocation started, or None when it started none."""
+
+    if invocation_id is None:
+        return None
+
+    association = repositories.invocation_runs.get(invocation_id)
+
+    return association.run_id if association is not None else None
+
+
+def _refused_by_budget(
+    repositories: Repositories,
+    run_id: UUID,
+) -> bool:
+    """Return whether a budget refused one of a run's steps."""
+
+    run = repositories.runs.get(run_id)
+
+    return run is not None and any(
+        attempt.failure is not None
+        and attempt.failure.exception_type == BudgetExceededError.__name__
+        for step in run.steps
+        for attempt in step.attempts
     )
 
 

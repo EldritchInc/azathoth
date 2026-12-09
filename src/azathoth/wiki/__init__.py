@@ -7,6 +7,14 @@ from azathoth.wiki.access import (
     record_evidence,
     submission_key,
 )
+from azathoth.wiki.attempts import (
+    InMemoryWikiJudgingAttempts,
+    JudgingAttempt,
+    JudgingAttemptOutcome,
+    SQLiteWikiJudgingAttempts,
+    SqlWikiJudgingAttempts,
+    WikiJudgingAttempts,
+)
 from azathoth.wiki.compartments import (
     CALLER_COMPARTMENT_PREFIX,
     EVERYONE_COMPARTMENT,
@@ -111,6 +119,12 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "InMemoryWikiJudgingAttempts",
+    "JudgingAttempt",
+    "JudgingAttemptOutcome",
+    "SQLiteWikiJudgingAttempts",
+    "SqlWikiJudgingAttempts",
+    "WikiJudgingAttempts",
     "CONTRACT_SCHEMAS",
     "EarlierSubmission",
     "JudgeInput",

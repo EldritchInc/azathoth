@@ -16,12 +16,14 @@ from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
     ClaimHistory,
+    JudgingAttempt,
     ReachedSubject,
     Receipt,
     Standing,
     Subject,
     SubjectPage,
     SubmissionRecord,
+    VerdictDecision,
     WikiRole,
     WikiWorkflowSetting,
 )
@@ -2995,6 +2997,36 @@ class WikiWorkflowRole(ApiModel):
     )
 
 
+class WikiJudged(ApiModel):
+    """A submission a judging pass decided, and the run that decided it (ADR 0168)."""
+
+    submission_id: UUID
+
+    decision: VerdictDecision
+
+    run_id: UUID | None = Field(description="The judge's run, or None when it is not known.")
+
+
+class WikiJudgingPass(ApiModel):
+    """What one pass of the wiki's judge did, as `azathoth wiki judge run` prints it (ADR 0168)."""
+
+    judged: tuple[WikiJudged, ...] = Field(description="What was decided, oldest first.")
+
+    failed: tuple[JudgingAttempt, ...] = Field(
+        description="The runs that came to no verdict, each kept as an attempt.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="Submissions this judge revision could not judge before, not tried again.",
+    )
+
+    stopped: str | None = Field(
+        description="Why the pass stopped before it was through, or None.",
+    )
+
+    waiting: int = Field(ge=0, description="How many submissions still wait once it is done.")
+
+
 class WikiTopic(ApiModel):
     """The topics a subject is in, and the subjects in it, walked as deep as asked (ADR 0167)."""
 
@@ -3265,6 +3297,8 @@ __all__ = [
     "WikiPage",
     "WikiReceipt",
     "WikiSubjectPage",
+    "WikiJudged",
+    "WikiJudgingPass",
     "WikiTopic",
     "WikiWorkflowRole",
     "parse_run_event",

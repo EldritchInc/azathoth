@@ -462,6 +462,7 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall(
         "wiki.clear_workflow", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_WORKFLOW_CLEARED,)
     ),
+    ServiceCall("wiki.judge", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_VERDICT,)),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

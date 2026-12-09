@@ -247,6 +247,7 @@ class AuditEventKind(StrEnum):
     WIKI_REVOKED = "wiki_revoked"
     WIKI_WORKFLOW_SET = "wiki_workflow_set"
     WIKI_WORKFLOW_CLEARED = "wiki_workflow_cleared"
+    WIKI_VERDICT = "wiki_verdict"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -304,6 +305,7 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.WIKI_REVOKED: Action.GRANT_WIKI,
     AuditEventKind.WIKI_WORKFLOW_SET: Action.JUDGE_WIKI,
     AuditEventKind.WIKI_WORKFLOW_CLEARED: Action.JUDGE_WIKI,
+    AuditEventKind.WIKI_VERDICT: Action.JUDGE_WIKI,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

@@ -28,6 +28,7 @@ from pydantic import (
     model_serializer,
 )
 
+from azathoth.context.allowance import RunModels, run_models
 from azathoth.context.budget import run_budget
 from azathoth.context.models import Context, ContextEvent
 from azathoth.context.origin import Caller, run_caller, started_for_production
@@ -84,20 +85,23 @@ class _LabelledLineage(BaseModel):
     carried either. `budget_usd` is the budget the tree's root run was given
     when it was started (ADR 0164). `production` says the tree's root was
     started as a production invocation, and `caller` who started it; a tree
-    that is neither carries neither (ADR 0165).
+    that is neither carries neither (ADR 0165). `models` are the models the
+    tree's root may use, when it was given them, as the wiki's judge and
+    weigher are (ADR 0168).
     """
 
     sensitivity: Sensitivity | None = None
     budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
     production: bool = False
     caller: Caller | None = None
+    models: RunModels | None = None
 
     @model_serializer(mode="wrap")
     def omit_internal_sensitivity(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, JsonValue]:
-        """Leave out a label, a budget, production or a caller the lineage does not carry."""
+        """Leave out a label, budget, production, caller or models the lineage does not carry."""
 
         data: dict[str, JsonValue] = handler(self)
 
@@ -112,6 +116,9 @@ class _LabelledLineage(BaseModel):
 
         if self.caller is None:
             data.pop("caller", None)
+
+        if self.models is None:
+            data.pop("models", None)
 
         return data
 
@@ -179,6 +186,7 @@ def child_lineage(
         budget_usd=step.budget_usd,
         production=step.production,
         caller=step.caller,
+        models=step.models,
     )
 
 
@@ -229,7 +237,8 @@ class RunLineage(BaseModel):
     `sensitivity` is the run's label, or None for an internal run (ADR 0123).
     `budget_usd` is the budget its tree's root run was given, or None (ADR
     0164). `production` says its tree was started for production, and
-    `caller` who started it, if its root recorded them (ADR 0165).
+    `caller` who started it, if its root recorded them (ADR 0165). `models`
+    are the models its tree may use, if its root was given them (ADR 0168).
     """
 
     model_config = ConfigDict(
@@ -244,6 +253,7 @@ class RunLineage(BaseModel):
     budget_usd: float | None = Field(default=None, ge=0.0, allow_inf_nan=False)
     production: bool = False
     caller: Caller | None = None
+    models: RunModels | None = None
 
     def step(
         self,
@@ -266,6 +276,7 @@ class RunLineage(BaseModel):
             budget_usd=self.budget_usd,
             production=self.production,
             caller=self.caller,
+            models=self.models,
         )
 
 
@@ -311,6 +322,7 @@ def run_lineage(
         LineageError: The context's lineage is not valid lineage.
         RunBudgetError: The context's run budget is not one budget.
         RunCallerError: The context's caller is not one caller.
+        RunModelsError: The context's models a run may use are not one set.
         ValueError: A sensitivity event holds no label Azathoth knows.
     """
 
@@ -332,6 +344,7 @@ def run_lineage(
             budget_usd=run_budget(context),
             production=started_for_production(context),
             caller=run_caller(context),
+            models=run_models(context),
         )
 
     return RunLineage(
@@ -342,6 +355,7 @@ def run_lineage(
         budget_usd=lineage.budget_usd,
         production=lineage.production,
         caller=lineage.caller,
+        models=lineage.models,
     )
 
 

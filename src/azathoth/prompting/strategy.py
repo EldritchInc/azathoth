@@ -1,6 +1,7 @@
 """Language-model-backed prompt strategies."""
 
 from azathoth.context import Context
+from azathoth.prompting.allowance import require_allowed_model
 from azathoth.prompting.execution import execute_prompt
 from azathoth.prompting.models import ModelBinding
 from azathoth.prompting.output_format import PromptOutputFormat
@@ -85,7 +86,19 @@ class PromptStrategy:
         )
 
     async def run(self, _context: Context) -> StrategyOutcome:
-        """Execute the prompt and return the model response."""
+        """Execute the prompt and return the model response.
+
+        Raises:
+            ModelNotAllowedError: The step's run may not use the model
+                (ADR 0168). Nothing is sent.
+        """
+
+        require_allowed_model(
+            self._model_binding.identifier
+            if self._model_binding is not None
+            else self._metadata.name,
+            decides=False,
+        )
 
         return await execute_prompt(
             prompt=self._prompt,

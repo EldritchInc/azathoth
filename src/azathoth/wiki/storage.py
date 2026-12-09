@@ -279,6 +279,21 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_judging_attempts",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_judging_attempts (
+                    submission_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (submission_id, position)
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -289,7 +304,8 @@ tree's under its root run, with how often it was seen, and
 `wiki_submission_keys` the submission each step attempt's key answers with,
 the same submission made again being kept once (ADR 0166). `wiki_workflows`
 keeps every naming of the wiki's judge and weigher, and the models each may
-use, in the order they were made (ADR 0168).
+use, in the order they were made, and `wiki_judging_attempts` every judge
+run that came to no verdict (ADR 0168).
 """
 
 
@@ -721,6 +737,13 @@ class WikiRepository(Protocol):
 
         ...
 
+    def waiting(
+        self,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission with no verdict yet, oldest first (ADR 0168)."""
+
+        ...
+
     def record_decision(
         self,
         verdict: VerdictRecord,
@@ -1009,6 +1032,22 @@ class InMemoryWikiRepository(_Reads):
                     _refreshed(record, self._seen)
                     for record in self._submissions.values()
                     if subject_id in record.subject_ids
+                ),
+                key=_by_submitted,
+            )
+        )
+
+    def waiting(
+        self,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission with no verdict yet, oldest first."""
+
+        return tuple(
+            sorted(
+                (
+                    _refreshed(record, self._seen)
+                    for record in self._submissions.values()
+                    if record.id not in self._verdicts
                 ),
                 key=_by_submitted,
             )
@@ -1320,6 +1359,25 @@ class SqlWikiRepository(_Reads):
                 WHERE wiki_submission_subjects.subject_id = ?
                 """,
                 (str(subject_id),),
+            )
+            records = _loaded(session, WIKI_ROOT, [_document(row) for row in rows])
+
+        return tuple(sorted(records, key=_by_submitted))
+
+    def waiting(
+        self,
+    ) -> tuple[SubmissionRecord, ...]:
+        """Return every submission with no verdict yet, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                """
+                SELECT wiki_submissions.document
+                FROM wiki_submissions
+                LEFT JOIN wiki_verdicts
+                    ON wiki_verdicts.submission_id = wiki_submissions.id
+                WHERE wiki_verdicts.submission_id IS NULL
+                """
             )
             records = _loaded(session, WIKI_ROOT, [_document(row) for row in rows])
 

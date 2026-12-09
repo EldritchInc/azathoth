@@ -1,5 +1,12 @@
 """Event-backed working context, and the lineage a child run records in it."""
 
+from azathoth.context.allowance import (
+    RUN_MODELS_EVENT_TYPE,
+    RunModels,
+    RunModelsError,
+    create_run_models_event,
+    run_models,
+)
 from azathoth.context.budget import (
     RUN_BUDGET_EVENT_TYPE,
     RunBudgetError,
@@ -51,6 +58,11 @@ __all__ = [
     "LINEAGE_PRODUCER",
     "MAX_WORKFLOW_DEPTH",
     "RUN_BUDGET_EVENT_TYPE",
+    "RUN_MODELS_EVENT_TYPE",
+    "RunModels",
+    "RunModelsError",
+    "create_run_models_event",
+    "run_models",
     "SENSITIVITY_PAYLOAD_KEY",
     "RunBudgetError",
     "create_run_budget_event",

@@ -335,6 +335,7 @@ def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it()
         "wiki.workflow": (Action.READ_WIKI_EVIDENCE,),
         "wiki.set_workflow": (Action.JUDGE_WIKI,),
         "wiki.clear_workflow": (Action.JUDGE_WIKI,),
+        "wiki.judge": (Action.JUDGE_WIKI,),
         "wiki.submit": (Action.SUBMIT_WIKI,),
         "wiki.grants": (Action.READ_WIKI_EVIDENCE,),
         "wiki.grant": (Action.GRANT_WIKI,),
