@@ -188,3 +188,4 @@ requests that made it:
 - [ADR 0163: Declare What a Tool Does and What It May Be Given](0163-declare-what-a-tool-does-and-what-it-may-be-given.md)
 - [ADR 0164: Cap What an Instance Spends on Models](0164-cap-what-an-instance-spends-on-models.md)
 - [ADR 0165: Give Workflows the Mechanics of a Wiki](0165-give-workflows-the-mechanics-of-a-wiki.md)
+- [ADR 0166: Keep Evidence Seen Again Once, and Count It](0166-keep-evidence-seen-again-once-and-count-it.md)

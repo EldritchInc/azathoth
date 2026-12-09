@@ -181,8 +181,10 @@ def test_what_stands_its_history_and_the_submissions_are_shown_once_accepted(
     assert said(capsys, "wiki", "submissions", str(SUBJECT)) == (
         0,
         "Submissions of The way home from NetCost:\n"
-        f"  {first}: accepted, submitted <TIME>, 1 claim, 1 item of evidence\n"
-        f"  {overlay}: accepted, submitted <TIME>, 1 claim, 1 item of evidence, as overlay\n",
+        f"  {first}: accepted, submitted <TIME>, 1 claim, 1 item of evidence, "
+        "its evidence seen up to 2 times\n"
+        f"  {overlay}: accepted, submitted <TIME>, 1 claim, 1 item of evidence, as overlay, "
+        "its evidence seen up to 2 times\n",
         "",
     )
     assert said(capsys, "wiki", "receipt", str(first)) == (
@@ -208,7 +210,10 @@ def test_a_rejection_and_missing_evidence_say_why(
         rejected,
         Verdict(decision=VerdictDecision.REJECT, reason="No one named the road.", judge=JUDGE),
     )
-    short = submitted(capsys, introducing())
+    short = submitted(
+        capsys,
+        Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(source="source-18"),)),
+    )
     decide(
         database,
         short,
@@ -279,6 +284,61 @@ def test_what_the_wiki_keeps_nothing_of_or_cannot_keep_is_refused(
     assert said(capsys, "wiki", "submit", "bad.json")[0] == 1
     assert said(capsys, "wiki", "submit", "nowhere.json")[2].startswith(
         "Unable to read nowhere.json:"
+    )
+
+
+def test_a_submission_made_again_says_how_often(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = submitted(capsys, introducing())
+
+    assert said(capsys, "wiki", "submit", "submission.json") == (
+        0,
+        f"Submitted {first} again; it has been made 2 times, and waits for the instance's judge.\n",
+        "",
+    )
+
+    decide(database, first, accepting())
+
+    assert said(capsys, "wiki", "submit", "submission.json") == (
+        0,
+        f"Submitted {first} again; it has been made 3 times, and was accepted.\n",
+        "",
+    )
+
+    (base,) = (entry.record.id for entry in open_repositories(database).wiki.history(SUBJECT))
+
+    assert said(capsys, "wiki", "submissions", str(SUBJECT))[1] == (
+        "Submissions of The way home from NetCost:\n"
+        f"  {first}: accepted, submitted <TIME>, 1 claim, 1 item of evidence, "
+        "made 3 times, last <TIME>\n"
+    )
+    assert said(capsys, "wiki", "show", str(SUBJECT))[1].endswith(
+        f"  Claim {base}: new_fact, accepted <TIME>, timeless (stated), made 3 times\n"
+        "Submissions: 1 accepted\n"
+    )
+    assert (
+        "    new_fact, accepted <TIME>, timeless (stated), made 3 times\n"
+        in said(capsys, "wiki", "history", str(SUBJECT))[1]
+    )
+    assert "\nMade: 3 times\n" in said(capsys, "wiki", "receipt", str(first))[1]
+
+
+@pytest.mark.usefixtures("database")
+def test_evidence_seen_more_often_than_its_submission_was_made_says_so(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = submitted(capsys, introducing())
+    submitted(
+        capsys,
+        Submission(subjects=(ROUTE,), claims=(claim(scope="winter"),), evidence=(evidence(),)),
+    )
+
+    assert said(capsys, "wiki", "submissions", str(SUBJECT))[1].startswith(
+        "Submissions of The way home from NetCost:\n"
+        f"  {first}: waiting, submitted <TIME>, 1 claim, 1 item of evidence, "
+        "its evidence seen up to 2 times\n"
     )
 
 

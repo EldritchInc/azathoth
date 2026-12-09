@@ -174,7 +174,12 @@ def test_a_production_step_submits_to_the_wiki_once_per_attempt_and_position(
 
     first = access.submit(submission(), step=production, now=GIVEN)
     again = access.submit(submission(), step=production, now=GIVEN + timedelta(minutes=5))
-    second = access.submit(submission(), step=production, position=1, now=GIVEN)
+    second = access.submit(
+        Submission(claims=(claim(scope="by car"),), evidence=(evidence(),)),
+        step=production,
+        position=1,
+        now=GIVEN,
+    )
     kept = {record.key: record.run_id for record in wiki.submissions(SUBJECT)}
 
     assert first == again
@@ -194,7 +199,11 @@ def test_another_attempt_writes_a_submission_of_its_own(
     access = WikiAccess(wiki, memory)
 
     access.submit(submission(), step=step(production=True, attempt=1), now=GIVEN)
-    access.submit(submission(), step=step(production=True, attempt=2), now=GIVEN)
+    access.submit(
+        Submission(claims=(claim(scope="on foot"),), evidence=(evidence(),)),
+        step=step(production=True, attempt=2),
+        now=GIVEN,
+    )
 
     assert len(wiki.submissions(SUBJECT)) == 2
 
@@ -280,10 +289,21 @@ def test_a_claim_names_a_kept_subject_or_one_its_submission_introduces(
 
     assert receipt.state == ReceiptState.WAITING
 
-    with pytest.raises(WikiSubmissionError, match="already kept"):
+    with pytest.raises(WikiSubmissionError, match="already kept as"):
         access.submit(
-            Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),)), step=None
+            Submission(
+                subjects=(ROUTE.model_copy(update={"name": "Another way home"}),),
+                claims=(claim(),),
+                evidence=(evidence(),),
+            ),
+            step=None,
         )
+
+    named_again = access.submit(
+        Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),)), step=None
+    )
+
+    assert named_again.state == ReceiptState.WAITING
 
 
 def test_a_submission_introduces_each_subject_once() -> None:

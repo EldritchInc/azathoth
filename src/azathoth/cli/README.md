@@ -4087,6 +4087,18 @@ when given. It waits for the instance's judge:
 Submitted <SUBMISSION_ID>; it waits for the instance's judge.
 ```
 
+The same submission made again is kept once and counted (ADR 0166), and
+`submit` says so, with what the judge already decided, if it has:
+
+```text
+Submitted <SUBMISSION_ID> again; it has been made 3 times, and was accepted.
+```
+
+`wiki submissions` then adds `made 3 times, last <TIME>` to its line, and
+`its evidence seen up to <N> times` when its evidence was given more often
+than it was made; `wiki show` and `wiki history` add `made 3 times` to the
+claim it made, and `wiki receipt` a `Made: 3 times` line.
+
 `wiki grant <PRINCIPAL> <COMPARTMENT>` lets the runs a principal starts read
 what is filed in a compartment, and `wiki revoke` takes it back; `wiki
 grants` lists them, with who granted each and when:

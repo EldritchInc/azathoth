@@ -154,6 +154,32 @@ def test_a_step_submits_then_asks_after_and_reads_what_it_submitted(
     assert ids(reading["submissions"]) == [receipt["submission_id"]]
 
 
+def test_a_step_reads_how_often_a_submission_was_made_and_its_evidence_seen(
+    access: WikiAccess,
+) -> None:
+    first = execute(access, "submit", {"submission": submission()})
+    again = execute(access, "submit", {"submission": submission(), "position": 1})
+    reading = execute(access, "read", {"subject_id": str(SUBJECT)})["reading"]
+
+    assert first == again
+    assert isinstance(reading, dict)
+
+    made = reading["submissions"]
+
+    assert isinstance(made, list) and len(made) == 1 and isinstance(made[0], dict)
+
+    resubmitted = made[0]["resubmitted"]
+    items = made[0]["evidence"]
+
+    assert isinstance(resubmitted, dict)
+    assert (resubmitted["times"], resubmitted["last_run_id"]) == (2, str(ROOT_RUN))
+    assert isinstance(items, list) and isinstance(items[0], dict)
+
+    seen = items[0]["seen"]
+
+    assert isinstance(seen, dict) and seen["times"] == 2
+
+
 def test_a_step_of_a_trial_tree_keeps_its_submission_to_its_tree(
     access: WikiAccess,
 ) -> None:

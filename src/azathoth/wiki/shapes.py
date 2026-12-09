@@ -8,12 +8,17 @@ workflow chooses, and nothing here reads meaning into them. A submission
 proposes claims on evidence, and its verdict comes from a judge workflow:
 accept, reject with a reason, or insufficient evidence with what is
 missing, naming the judge revision that made it.
+
+Evidence seen again is the same evidence: what makes it the same is what
+it says, from whom, where it is filed, of what kind, whether it is attested
+and its label, never when it was given or recorded or which run sent it,
+which its sighting counts instead (ADR 0166).
 """
 
 import unicodedata
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Final, Self
+from typing import Any, Final, Self
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -27,7 +32,7 @@ from pydantic import (
 )
 
 from azathoth.revisions import json_digest
-from azathoth.sensitivity import Sensitivity
+from azathoth.sensitivity import Sensitivity, effective_sensitivity, stored_sensitivity
 
 MAX_NAME_LENGTH: Final = 200
 """The most characters a subject's name or alias holds."""
@@ -337,34 +342,210 @@ class Evidence(BaseModel):
         return _utc(given_at)
 
 
-class RecordedEvidence(BaseModel):
-    """Evidence as the engine recorded it: when, by which run, and whether its source is attested.
+def evidence_identity(
+    evidence: Evidence,
+    *,
+    attested: bool = False,
+    sensitivity: Sensitivity | None = None,
+) -> str:
+    """Return what names an item of evidence however often it is seen (ADR 0166).
 
-    The engine attests a source only when the evidence says its source is
-    the caller and the run's caller is the one it recorded. `sensitivity`
-    is the label of the run that recorded it, kept as data keeps labels:
-    none for internal.
+    It is the digest of what the evidence says, from whom, in which
+    compartments, of what kind, whether its source says it is the caller,
+    whether that is attested, and its label as data keeps it, none for
+    internal. When it was given is not part of it.
+    """
+
+    label = stored_sensitivity(effective_sensitivity(sensitivity))
+
+    return json_digest(
+        {
+            "source": evidence.source,
+            "compartments": list(evidence.compartments),
+            "kind": evidence.kind,
+            "content": evidence.content,
+            "source_is_caller": evidence.source_is_caller,
+            "attested": attested,
+            "sensitivity": None if label is None else label.value,
+        }
+    )
+
+
+class EvidenceSighting(BaseModel):
+    """How often an item of evidence was seen, and when and by which run, first and last.
+
+    A run of None is evidence recorded outside any run.
     """
 
     model_config = _FROZEN
 
-    id: UUID = Field(default_factory=uuid4)
+    times: int = Field(ge=1)
+    first_given_at: AwareDatetime
+    last_given_at: AwareDatetime
+    first_recorded_at: AwareDatetime
+    last_recorded_at: AwareDatetime
+    first_run_id: UUID | None = None
+    last_run_id: UUID | None = None
+
+    @field_validator("first_given_at", "last_given_at", "first_recorded_at", "last_recorded_at")
+    @classmethod
+    def in_utc(
+        cls,
+        moment: datetime,
+    ) -> datetime:
+        """Keep each time as the same moment in UTC."""
+
+        return _utc(moment)
+
+    @model_validator(mode="after")
+    def check_order(
+        self,
+    ) -> Self:
+        """Require the first of each before or at the last."""
+
+        if self.first_given_at > self.last_given_at:
+            raise ValueError("Evidence is first given before it is last given.")
+
+        if self.first_recorded_at > self.last_recorded_at:
+            raise ValueError("Evidence is first recorded before it is last recorded.")
+
+        return self
+
+    @classmethod
+    def first(
+        cls,
+        *,
+        given_at: datetime,
+        recorded_at: datetime,
+        run_id: UUID | None,
+    ) -> "EvidenceSighting":
+        """Return the sighting of evidence seen once."""
+
+        return cls(
+            times=1,
+            first_given_at=given_at,
+            last_given_at=given_at,
+            first_recorded_at=recorded_at,
+            last_recorded_at=recorded_at,
+            first_run_id=run_id,
+            last_run_id=run_id,
+        )
+
+    def seen_again(
+        self,
+        *,
+        given_at: datetime,
+        recorded_at: datetime,
+        run_id: UUID | None,
+    ) -> "EvidenceSighting":
+        """Return this sighting counting one more: the earliest and latest given and recorded.
+
+        The last run is the one that recorded it latest.
+        """
+
+        given = _utc(given_at)
+        recorded = _utc(recorded_at)
+        latest = recorded >= self.last_recorded_at
+
+        return EvidenceSighting(
+            times=self.times + 1,
+            first_given_at=min(self.first_given_at, given),
+            last_given_at=max(self.last_given_at, given),
+            first_recorded_at=min(self.first_recorded_at, recorded),
+            last_recorded_at=max(self.last_recorded_at, recorded),
+            first_run_id=run_id if recorded < self.first_recorded_at else self.first_run_id,
+            last_run_id=run_id if latest else self.last_run_id,
+        )
+
+
+class RecordedEvidence(BaseModel):
+    """Evidence as the engine records it: named by its identity, with how often it was seen.
+
+    The engine attests a source only when the evidence says its source is
+    the caller and the run's caller is the one it recorded. `sensitivity`
+    is the label of the run that recorded it, kept as data keeps labels:
+    none for internal. Its `id` is its identity, so the same evidence seen
+    again is recorded under the same name (ADR 0166).
+    """
+
+    model_config = _FROZEN
+
+    id: str = Field(pattern=r"^[0-9a-f]{64}$")
     evidence: Evidence
-    recorded_at: AwareDatetime
-    run_id: UUID | None = None
+    seen: EvidenceSighting
     attested: bool = False
     sensitivity: Sensitivity | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def named(
+        cls,
+        data: Any,
+    ) -> Any:
+        """Name evidence given no name by its identity."""
+
+        if isinstance(data, dict) and "id" not in data and "evidence" in data:
+            given = data["evidence"]
+            item = given if isinstance(given, Evidence) else Evidence.model_validate(given)
+            label = data.get("sensitivity")
+
+            return {
+                **data,
+                "id": evidence_identity(
+                    item,
+                    attested=bool(data.get("attested", False)),
+                    sensitivity=None if label is None else Sensitivity(label),
+                ),
+            }
+
+        return data
 
     @model_validator(mode="after")
     def check_attested(
         self,
     ) -> Self:
-        """Attest only evidence whose source says it is the caller."""
+        """Attest only evidence whose source says it is the caller, and require its own name."""
 
         if self.attested and not self.evidence.source_is_caller:
             raise ValueError("Only evidence whose source is the caller can be attested.")
 
+        if self.id != self.identity:
+            raise ValueError("Recorded evidence is named by its identity.")
+
         return self
+
+    @property
+    def identity(
+        self,
+    ) -> str:
+        """Return what names this evidence however often it is seen."""
+
+        return evidence_identity(
+            self.evidence, attested=self.attested, sensitivity=self.sensitivity
+        )
+
+    @classmethod
+    def first(
+        cls,
+        evidence: Evidence,
+        *,
+        recorded_at: datetime,
+        run_id: UUID | None = None,
+        attested: bool = False,
+        sensitivity: Sensitivity | None = None,
+    ) -> "RecordedEvidence":
+        """Return evidence recorded for the first time."""
+
+        return cls.model_validate(
+            {
+                "evidence": evidence,
+                "seen": EvidenceSighting.first(
+                    given_at=evidence.given_at, recorded_at=recorded_at, run_id=run_id
+                ),
+                "attested": attested,
+                "sensitivity": sensitivity,
+            }
+        )
 
 
 # Submissions
@@ -411,6 +592,11 @@ class Submission(BaseModel):
 
         if len(set(places)) != len(places):
             raise ValueError("A submission proposes one claim per subject and scope.")
+
+        identities = {evidence_identity(item) for item in self.evidence}
+
+        if len(identities) != len(self.evidence):
+            raise ValueError("A submission gives each item of evidence once.")
 
         if self.kind == SubmissionKind.OVERLAY and any(
             claim.lifetime.kind != LifetimeKind.SHORT_LIVED for claim in self.claims
@@ -598,6 +784,43 @@ class Receipt(BaseModel):
         )
 
 
+def submission_identity(
+    submission: Submission,
+    evidence: tuple[RecordedEvidence, ...],
+    *,
+    root_run_id: UUID | None,
+) -> str:
+    """Return what names a submission however often it is made (ADR 0166).
+
+    It is the digest of where it is written, the wiki, or the tree whose
+    root run is `root_run_id`, the subjects it introduces, the claims it
+    proposes, its kind, and its evidence by identity, each in an order of
+    its own, so the same submission given in another order is the same.
+    """
+
+    subjects: list[JsonValue] = [
+        subject.model_dump(mode="json")
+        for subject in sorted(submission.subjects, key=lambda subject: str(subject.id))
+    ]
+    claims: list[JsonValue] = [
+        claim.model_dump(mode="json", exclude_none=True)
+        for claim in sorted(
+            submission.claims, key=lambda claim: (str(claim.subject_id), claim.scope)
+        )
+    ]
+    identities: list[JsonValue] = [identity for identity in sorted(item.id for item in evidence)]
+
+    return json_digest(
+        {
+            "written_to": None if root_run_id is None else str(root_run_id),
+            "subjects": subjects,
+            "claims": claims,
+            "kind": None if submission.kind is None else submission.kind.value,
+            "evidence": identities,
+        }
+    )
+
+
 def shape_digest(
     shape: BaseModel,
 ) -> str:
@@ -618,6 +841,7 @@ __all__ = [
     "MAX_SOURCE_LENGTH",
     "Claim",
     "Evidence",
+    "EvidenceSighting",
     "JudgeRevision",
     "Lifetime",
     "LifetimeBasis",
@@ -631,5 +855,7 @@ __all__ = [
     "Verdict",
     "VerdictDecision",
     "WorkflowRevision",
+    "evidence_identity",
     "shape_digest",
+    "submission_identity",
 ]

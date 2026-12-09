@@ -194,6 +194,17 @@ see.
   `wiki_read`, `wiki_submitted`, `wiki_granted` and `wiki_revoked`.
 - A submission waits until the instance's judge decides it; running the
   judge comes later in 1.8.
+- Evidence seen again is kept once and counted ([ADR 0166](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0166-keep-evidence-seen-again-once-and-count-it.md)):
+  each item is named by what it says, from whom, where it is filed, of what
+  kind, whether attested and its label, and keeps how often it was seen and
+  when and by which run first and last. The same submission made again is
+  kept once and counted while it waits, was refused, or was accepted and
+  its claims still stand. 1,000 runs making the same submission took
+  2,452 KiB, and now take 356 KiB.
+- `azathoth wiki submit` says when it made a submission again, "Submitted
+  <SUBMISSION_ID> again; it has been made 3 times, and was accepted.", and
+  `wiki submissions`, `show`, `history` and `receipt` say how often each
+  was made. A count never makes a weight stale.
 
 ### Runs Stored Once
 
