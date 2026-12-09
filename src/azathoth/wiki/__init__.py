@@ -21,6 +21,15 @@ from azathoth.wiki.compartments import (
     run_reader,
 )
 from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
+from azathoth.wiki.pages import (
+    MAX_TOPIC_DEPTH,
+    PageLink,
+    ReachedSubject,
+    SubjectPage,
+    page_of,
+    reached_members,
+    reached_topics,
+)
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
     MAX_COMPARTMENT_LENGTH,
@@ -78,6 +87,13 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "MAX_TOPIC_DEPTH",
+    "PageLink",
+    "ReachedSubject",
+    "SubjectPage",
+    "page_of",
+    "reached_members",
+    "reached_topics",
     "MAX_ALIASES",
     "MAX_COMPARTMENTS",
     "MAX_COMPARTMENT_LENGTH",
