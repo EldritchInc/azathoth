@@ -1264,6 +1264,47 @@ Tool segment_pdf returned an extraction of content <SHA-256>, which it was not g
 
 An implementation without an extraction output serializes as it always has.
 
+### Extraction Sources
+
+A process implementation may instead, or as well, name one of its inputs its
+extraction source (ADR 0168), so a tool can divide into segments a value a
+step gave it, such as what an MCP tool answered, and a cited step can cite
+it:
+
+```json
+"extraction_source": "source",
+"extraction_output": "extraction"
+```
+
+The engine works out what the source is from the value it handed the tool:
+a string is its UTF-8 bytes, extracted as `application/json` or any `text/*`
+type, and any other value is its canonical JSON, keys sorted, with no
+insignificant whitespace and nothing escaped, extracted as
+`application/json`. The extraction's `source_digest` must be the digest of
+those bytes. The engine keeps the bytes and the extraction, records the
+extraction with the input it was of, `"source_input": "source"`, and
+replaces it with its handle:
+
+```json
+{"extraction": {"tool": "segment_json", "version": "1.1.0", "digest": "<SHA-256 of the extraction>", "source_digest": "<SHA-256 of the value>", "media_type": "application/json"}}
+```
+
+A tool given no value under its extraction source, or run where there is no
+content store to keep it in, is refused:
+
+```text
+Tool segment_json extracts from its 'source' input, but was given no such input.
+```
+
+```text
+Tool segment_json extracts from its 'source' input, which this run cannot keep: it has no content store.
+```
+
+A source kept from a value was received by no run, so a citation of it
+names its digest but no origin, and `invocation show --links` has no
+document to link it to. An implementation without an extraction source
+serializes as it always has.
+
 # Entrypoint Validation
 
 If implementation source cannot provide the configured callable entrypoint,

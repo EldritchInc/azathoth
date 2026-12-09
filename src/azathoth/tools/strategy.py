@@ -14,7 +14,7 @@ from azathoth.strategies import (
 )
 from azathoth.tools.content import active_tool_content, content_input_files
 from azathoth.tools.exceptions import ToolExecutionError
-from azathoth.tools.extraction import keep_extraction
+from azathoth.tools.extraction import ExtractionOutputError, keep_extraction
 from azathoth.tools.implementation import ToolImplementation
 from azathoth.tools.protocols import ToolExecutor
 
@@ -57,11 +57,21 @@ class ToolStrategy:
         Content inputs are given as files of the content their handles name,
         from the running step's content access, and an extraction output is
         kept in its content store, recorded as a resource of the step, and
-        replaced by its handle (ADR 0114).
+        replaced by its handle (ADR 0114). A tool that extracts from a value
+        it is given is refused before it runs when the run has no content
+        store to keep the value and its extraction in (ADR 0168).
         """
 
         step = active_step_lineage()
         access = active_tool_content()
+        source = self._implementation.extraction_source
+
+        if source is not None and access is None:
+            raise ExtractionOutputError(
+                f"Tool {self._metadata.name} extracts from its {source!r} input, which this "
+                "run cannot keep: it has no content store."
+            )
+
         resources: tuple[StrategyResourceBinding, ...] = (
             StrategyResourceBinding(
                 kind="tool",
@@ -89,7 +99,8 @@ class ToolStrategy:
 
             #
             # An extraction output implies content inputs, which were given
-            # only from content access, so the access is there to keep it in.
+            # only from content access, or an extraction source, refused
+            # above without it, so the access is there to keep it in.
             #
             if self._implementation.extraction_output is not None and access is not None:
                 output, kept = await asyncio.to_thread(

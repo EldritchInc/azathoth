@@ -181,3 +181,4 @@ requests that made it:
 - [ADR 0156: Signing Off Every Commit](0156-signing-off-every-commit.md)
 - [ADR 0157: Pricing xAI's Models From Its Listing](0157-pricing-xais-models-from-its-listing.md)
 - [ADR 0158: Stable Sets, Child Grants and Refusal Messages](0158-stable-sets-child-grants-and-refusal-messages.md)
+- [ADR 0168: Extract a Citable Source From a Value a Tool Was Given](0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)

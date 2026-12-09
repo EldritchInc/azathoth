@@ -71,6 +71,13 @@ A release version must therefore be updated in every one of these, in a commit
 merged to `main`, before it is tagged. Its changelog entry is the
 `## Unreleased` entry, renamed to the version.
 
+A patch release of an earlier minor release, made once `main` has moved on
+to the next, is made the same way from a maintenance branch,
+`release-<major>.<minor>`, branched from that minor release's last tag: its
+version commit is merged there, and the tag is made there. Its decision
+records are numbered after every record on `main`, so no number names two
+decisions, and its changes are then carried forward to `main`.
+
 PyPI never accepts the same version twice, even after a release is deleted.
 A version that was published wrongly is fixed by publishing the next version.
 
@@ -550,8 +557,8 @@ git push origin v<version>
 For example:
 
 ```bash
-git tag -a v1.7.2 -m "Azathoth 1.7.2"
-git push origin v1.7.2
+git tag -a v1.7.3 -m "Azathoth 1.7.3"
+git push origin v1.7.3
 ```
 
 The workflow then builds, validates and publishes to PyPI, and then

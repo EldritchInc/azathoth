@@ -89,7 +89,7 @@ def current_documents() -> list[Path]:
 
 
 def test_package_exposes_version() -> None:
-    assert __version__ == "1.7.2"
+    assert __version__ == "1.7.3"
 
 
 @pytest.mark.parametrize(
