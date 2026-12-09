@@ -1,0 +1,769 @@
+{
+  "$defs": {
+    "Claim": {
+      "additionalProperties": false,
+      "description": "A value of a subject, in a scope, for a lifetime, and the subject it links to, if any.\n\nThe scope is a name a workflow chooses (\"by car\", \"at rush hour\"), or\nempty for none; claims of one subject in different scopes are different\nclaims. A claim may link its subject to another, `links_to`: its scope\nsays how, and its value what is said of the link. A topic is a subject\nlike any other: a claim in the scope `topic:<topic id>` puts its subject\nin that topic, and links to it (ADR 0167).",
+      "properties": {
+        "subject_id": {
+          "format": "uuid",
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "scope": {
+          "default": "",
+          "title": "Scope",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/Lifetime"
+        },
+        "links_to": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Links To"
+        }
+      },
+      "required": [
+        "subject_id",
+        "value",
+        "lifetime"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "ClaimRecord": {
+      "additionalProperties": false,
+      "description": "An accepted claim: the submission it came from, its kind, when, and what it covers.\n\nA correction covers the claim it replaced; an overlay covers the claim\nit stands in place of while it lasts.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "claim": {
+          "$ref": "#/$defs/Claim"
+        },
+        "submission_id": {
+          "format": "uuid",
+          "title": "Submission Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/SubmissionKind"
+        },
+        "accepted_at": {
+          "format": "date-time",
+          "title": "Accepted At",
+          "type": "string"
+        },
+        "covers": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Covers"
+        }
+      },
+      "required": [
+        "claim",
+        "submission_id",
+        "kind",
+        "accepted_at"
+      ],
+      "title": "ClaimRecord",
+      "type": "object"
+    },
+    "EarlierSubmission": {
+      "additionalProperties": false,
+      "description": "A submission of the same subjects that was rejected or found insufficient, and why.",
+      "properties": {
+        "submission": {
+          "$ref": "#/$defs/SubmissionRecord"
+        },
+        "verdict": {
+          "$ref": "#/$defs/VerdictRecord"
+        }
+      },
+      "required": [
+        "submission",
+        "verdict"
+      ],
+      "title": "EarlierSubmission",
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "One item of evidence: who gave it, where it is filed, what kind, what it says, and when.\n\nIts source, compartments and kind are names the submitting workflow\nchooses. A reader is shown only evidence filed in a compartment its run\nholds. `source_is_caller` says the source is whoever started the run,\nwhich the engine can attest; any other source is the workflow's word.",
+      "properties": {
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "compartments": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "minItems": 1,
+          "title": "Compartments",
+          "type": "array"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "content": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "given_at": {
+          "format": "date-time",
+          "title": "Given At",
+          "type": "string"
+        },
+        "source_is_caller": {
+          "default": false,
+          "title": "Source Is Caller",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source",
+        "compartments",
+        "kind",
+        "content",
+        "given_at"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceSighting": {
+      "additionalProperties": false,
+      "description": "How often an item of evidence was seen, and when and by which run, first and last.\n\nA run of None is evidence recorded outside any run.",
+      "properties": {
+        "times": {
+          "minimum": 1,
+          "title": "Times",
+          "type": "integer"
+        },
+        "first_given_at": {
+          "format": "date-time",
+          "title": "First Given At",
+          "type": "string"
+        },
+        "last_given_at": {
+          "format": "date-time",
+          "title": "Last Given At",
+          "type": "string"
+        },
+        "first_recorded_at": {
+          "format": "date-time",
+          "title": "First Recorded At",
+          "type": "string"
+        },
+        "last_recorded_at": {
+          "format": "date-time",
+          "title": "Last Recorded At",
+          "type": "string"
+        },
+        "first_run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "First Run Id"
+        },
+        "last_run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Run Id"
+        }
+      },
+      "required": [
+        "times",
+        "first_given_at",
+        "last_given_at",
+        "first_recorded_at",
+        "last_recorded_at"
+      ],
+      "title": "EvidenceSighting",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Lifetime": {
+      "additionalProperties": false,
+      "description": "How long a claim should hold.\n\nA timeless claim holds for good; a durable one holds until something\nreplaces it, and may hint when it is worth checking again; a\nshort-lived one holds until its time, and then falls away.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LifetimeKind"
+        },
+        "basis": {
+          "$ref": "#/$defs/LifetimeBasis"
+        },
+        "recheck_after_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Recheck After Seconds"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Until"
+        }
+      },
+      "required": [
+        "kind",
+        "basis"
+      ],
+      "title": "Lifetime",
+      "type": "object"
+    },
+    "LifetimeBasis": {
+      "description": "Whether a claim's lifetime was stated by its source, or guessed.",
+      "enum": [
+        "stated",
+        "guessed"
+      ],
+      "title": "LifetimeBasis",
+      "type": "string"
+    },
+    "LifetimeKind": {
+      "description": "How long a claim should hold, kept apart from how sure anyone is of it.",
+      "enum": [
+        "timeless",
+        "durable",
+        "short_lived"
+      ],
+      "title": "LifetimeKind",
+      "type": "string"
+    },
+    "RecordedEvidence": {
+      "additionalProperties": false,
+      "description": "Evidence as the engine records it: named by its identity, with how often it was seen.\n\nThe engine attests a source only when the evidence says its source is\nthe caller and the run's caller is the one it recorded. `sensitivity`\nis the label of the run that recorded it, kept as data keeps labels:\nnone for internal. Its `id` is its identity, so the same evidence seen\nagain is recorded under the same name (ADR 0166).",
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Evidence"
+        },
+        "seen": {
+          "$ref": "#/$defs/EvidenceSighting"
+        },
+        "attested": {
+          "default": false,
+          "title": "Attested",
+          "type": "boolean"
+        },
+        "sensitivity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sensitivity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "evidence",
+        "seen"
+      ],
+      "title": "RecordedEvidence",
+      "type": "object"
+    },
+    "Resubmission": {
+      "additionalProperties": false,
+      "description": "How often a submission was made, when more than once, and when and by which run last.",
+      "properties": {
+        "times": {
+          "minimum": 2,
+          "title": "Times",
+          "type": "integer"
+        },
+        "last_submitted_at": {
+          "format": "date-time",
+          "title": "Last Submitted At",
+          "type": "string"
+        },
+        "last_run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Run Id"
+        }
+      },
+      "required": [
+        "times",
+        "last_submitted_at"
+      ],
+      "title": "Resubmission",
+      "type": "object"
+    },
+    "RoleModels": {
+      "additionalProperties": false,
+      "description": "The models a role's runs may use: at least one judge model and one decision model.",
+      "properties": {
+        "judge_models": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Judge Models",
+          "type": "array"
+        },
+        "decision_models": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "title": "Decision Models",
+          "type": "array"
+        }
+      },
+      "required": [
+        "judge_models",
+        "decision_models"
+      ],
+      "title": "RoleModels",
+      "type": "object"
+    },
+    "Sensitivity": {
+      "description": "How sensitive data is, from public to restricted.\n\nLabels are ordered by `rank`, never by their names: as text, `internal`\nsorts before `public`.",
+      "enum": [
+        "public",
+        "internal",
+        "restricted"
+      ],
+      "title": "Sensitivity",
+      "type": "string"
+    },
+    "Standing": {
+      "additionalProperties": false,
+      "description": "What stands for a subject and scope at a moment: its base claim, and a live overlay.",
+      "properties": {
+        "subject_id": {
+          "format": "uuid",
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "scope": {
+          "title": "Scope",
+          "type": "string"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClaimRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "overlay": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClaimRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "subject_id",
+        "scope",
+        "at"
+      ],
+      "title": "Standing",
+      "type": "object"
+    },
+    "Subject": {
+      "additionalProperties": false,
+      "description": "What claims are about: a name, and the other names it goes by.",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "aliases": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Aliases",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "Subject",
+      "type": "object"
+    },
+    "Submission": {
+      "additionalProperties": false,
+      "description": "Claims proposed on evidence, of a kind, or with the kind left to the judge.\n\nA claim names a subject the wiki keeps, or one the submission introduces\nin `subjects`; an introduced subject is kept once its submission is\naccepted.",
+      "properties": {
+        "subjects": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Subject"
+          },
+          "maxItems": 100,
+          "title": "Subjects",
+          "type": "array"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Claims",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubmissionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "claims",
+        "evidence"
+      ],
+      "title": "Submission",
+      "type": "object"
+    },
+    "SubmissionKind": {
+      "description": "What a submission does to the claims standing on its subjects and scopes.\n\nA new fact stands where no claim does; a correction replaces the claim\nstanding, which is kept; an overlay covers it while it lives, and falls\naway when it ends, leaving it as it was.",
+      "enum": [
+        "new_fact",
+        "correction",
+        "overlay"
+      ],
+      "title": "SubmissionKind",
+      "type": "string"
+    },
+    "SubmissionRecord": {
+      "additionalProperties": false,
+      "description": "A submission as the wiki keeps it: its evidence as recorded, when, by which run.\n\nA submission written under a key is written once: one written again\nunder the same key is the one already kept (ADR 0105). The same\nsubmission made again is kept once, `resubmitted` counting it, and its\n`submitted_at`, `run_id` and `key` are those it was first made with\n(ADR 0166).",
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "submission": {
+          "$ref": "#/$defs/Submission"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/RecordedEvidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "submitted_at": {
+          "format": "date-time",
+          "title": "Submitted At",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "resubmitted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Resubmission"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "submission",
+        "evidence",
+        "submitted_at"
+      ],
+      "title": "SubmissionRecord",
+      "type": "object"
+    },
+    "Verdict": {
+      "additionalProperties": false,
+      "description": "A judge's decision of a submission, and what it rests on.\n\nAn acceptance names the kind it accepts; a rejection says why; a\nsubmission short of evidence is told what is missing. `rests_on` names\nthe claims the judgement depended on.",
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/VerdictDecision"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubmissionKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "missing": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Missing",
+          "type": "array"
+        },
+        "judge": {
+          "$ref": "#/$defs/WorkflowRevision"
+        },
+        "rests_on": {
+          "default": [],
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Rests On",
+          "type": "array"
+        }
+      },
+      "required": [
+        "decision",
+        "judge"
+      ],
+      "title": "Verdict",
+      "type": "object"
+    },
+    "VerdictDecision": {
+      "description": "What a judge decided of a submission.",
+      "enum": [
+        "accept",
+        "reject",
+        "insufficient"
+      ],
+      "title": "VerdictDecision",
+      "type": "string"
+    },
+    "VerdictRecord": {
+      "additionalProperties": false,
+      "description": "A verdict as the wiki keeps it: the submission it decided, when, by which run.",
+      "properties": {
+        "submission_id": {
+          "format": "uuid",
+          "title": "Submission Id",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "decided_at": {
+          "format": "date-time",
+          "title": "Decided At",
+          "type": "string"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        }
+      },
+      "required": [
+        "submission_id",
+        "verdict",
+        "decided_at"
+      ],
+      "title": "VerdictRecord",
+      "type": "object"
+    },
+    "WorkflowRevision": {
+      "additionalProperties": false,
+      "description": "One revision of a workflow: the judge that made a verdict, or the weigher of a claim.",
+      "properties": {
+        "workflow_id": {
+          "format": "uuid",
+          "title": "Workflow Id",
+          "type": "string"
+        },
+        "revision": {
+          "minimum": 1,
+          "title": "Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workflow_id",
+        "revision"
+      ],
+      "title": "WorkflowRevision",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a judge is given: the submission, what stands, and earlier refusals of its subjects.",
+  "properties": {
+    "models": {
+      "$ref": "#/$defs/RoleModels"
+    },
+    "submission": {
+      "$ref": "#/$defs/SubmissionRecord"
+    },
+    "standing": {
+      "description": "What stands in each subject and scope the submission claims, in its order.",
+      "items": {
+        "$ref": "#/$defs/Standing"
+      },
+      "title": "Standing",
+      "type": "array"
+    },
+    "earlier": {
+      "description": "Earlier submissions of its subjects rejected or found insufficient, oldest first.",
+      "items": {
+        "$ref": "#/$defs/EarlierSubmission"
+      },
+      "title": "Earlier",
+      "type": "array"
+    }
+  },
+  "required": [
+    "models",
+    "submission",
+    "standing",
+    "earlier"
+  ],
+  "title": "JudgeInput",
+  "type": "object"
+}

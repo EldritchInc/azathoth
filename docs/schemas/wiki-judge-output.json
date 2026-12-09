@@ -1,0 +1,71 @@
+{
+  "$defs": {
+    "SubmissionKind": {
+      "description": "What a submission does to the claims standing on its subjects and scopes.\n\nA new fact stands where no claim does; a correction replaces the claim\nstanding, which is kept; an overlay covers it while it lives, and falls\naway when it ends, leaving it as it was.",
+      "enum": [
+        "new_fact",
+        "correction",
+        "overlay"
+      ],
+      "title": "SubmissionKind",
+      "type": "string"
+    },
+    "VerdictDecision": {
+      "description": "What a judge decided of a submission.",
+      "enum": [
+        "accept",
+        "reject",
+        "insufficient"
+      ],
+      "title": "VerdictDecision",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a judge returns: its decision, and what the decision needs.",
+  "properties": {
+    "decision": {
+      "$ref": "#/$defs/VerdictDecision"
+    },
+    "kind": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SubmissionKind"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    },
+    "missing": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Missing",
+      "type": "array"
+    },
+    "rests_on": {
+      "default": [],
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Rests On",
+      "type": "array"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "JudgeOutput",
+  "type": "object"
+}

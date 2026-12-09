@@ -20,6 +20,20 @@ from azathoth.wiki.compartments import (
     granted,
     run_reader,
 )
+from azathoth.wiki.contracts import (
+    CONTRACT_SCHEMAS,
+    EarlierSubmission,
+    JudgeInput,
+    JudgeOutput,
+    RoleModels,
+    WeighInput,
+    WeighOutput,
+    contract_examples,
+    contract_violations,
+    judge_input,
+    weigh_input,
+    write_schemas,
+)
 from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
 from azathoth.wiki.pages import (
     MAX_TOPIC_DEPTH,
@@ -97,6 +111,18 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "CONTRACT_SCHEMAS",
+    "EarlierSubmission",
+    "JudgeInput",
+    "JudgeOutput",
+    "RoleModels",
+    "WeighInput",
+    "WeighOutput",
+    "contract_examples",
+    "contract_violations",
+    "judge_input",
+    "weigh_input",
+    "write_schemas",
     "MAX_ROLE_MODELS",
     "MAX_TOPIC_DEPTH",
     "PageLink",

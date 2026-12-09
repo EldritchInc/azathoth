@@ -4169,7 +4169,10 @@ Grants:
 `wiki weigher set` the one that weighs it, each with the models their runs
 may use (ADR 0168): at least one `--judge-model`, a language model, and at
 least one `--decision-model`, each served now and authorized by the
-portfolio. Each prints what is named, as `show` does, with the revision of
+portfolio. The workflow must fit the role, taking what a judge or weigher
+is given and allowing every answer it may give (the schemas are published
+in `docs/schemas`); one that does not is refused, saying why. Each prints
+what is named, as `show` does, with the revision of
 the workflow in production now, the one a run of it would be:
 
 ```text

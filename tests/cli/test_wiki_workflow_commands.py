@@ -19,6 +19,7 @@ from tests.api.test_models import StaticDirectory
 from tests.api.test_runs import COUNT_WORKFLOW_ID, MISSING_ID, stock
 from tests.cli.test_catalog_on_a_remote import ALPHA, BETA
 from tests.cli.test_workflow_run import configure_database
+from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID, WEIGHER_WORKFLOW_ID, fitting_workflow
 
 JEV = ProviderModel(
     provider="openrouter",
@@ -48,7 +49,7 @@ def database(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> Path:
-    """Point the command line at a database holding the word count workflow.
+    """Point the command line at a database holding a judge, a weigher and the word count workflow.
 
     Its portfolio authorizes Alpha and Jev.
     """
@@ -61,6 +62,8 @@ def database(
 
     with api.open(configured) as instance:
         stock(instance)
+        instance.workflows.import_document(fitting_workflow(WikiRole.JUDGE))
+        instance.workflows.import_document(fitting_workflow(WikiRole.WEIGHER))
         instance.portfolio.add(ALPHA.identifier)
         instance.portfolio.add(JEV.identifier)
 
@@ -85,7 +88,9 @@ def setting(
 
     given = models or ("--judge-model", ALPHA.identifier, "--decision-model", JEV.identifier)
 
-    return ("wiki", role, "set", str(COUNT_WORKFLOW_ID), *given)
+    named = JUDGE_WORKFLOW_ID if role == "judge" else WEIGHER_WORKFLOW_ID
+
+    return ("wiki", role, "set", str(named), *given)
 
 
 def test_a_role_is_named_shown_and_cleared(
@@ -99,17 +104,17 @@ def test_a_role_is_named_shown_and_cleared(
 
     assert status == 0
     assert lines[:3] == [
-        f"Judge: workflow {COUNT_WORKFLOW_ID}, not in production",
+        f"Judge: workflow {JUDGE_WORKFLOW_ID}, not in production",
         f"Judge models: {ALPHA.identifier}",
         f"Decision models: {JEV.identifier}",
     ]
     assert lines[3].startswith("Named by Eris at 2")
     assert said(capsys, "wiki", "judge", "show")[1] == printed
 
-    promote(str(database), COUNT_WORKFLOW_ID)
+    promote(str(database), JUDGE_WORKFLOW_ID)
 
     assert said(capsys, "wiki", "judge", "show")[1].splitlines()[0] == (
-        f"Judge: workflow {COUNT_WORKFLOW_ID}, revision 1 in production"
+        f"Judge: workflow {JUDGE_WORKFLOW_ID}, revision 1 in production"
     )
     assert said(capsys, "wiki", "weigher", "show")[1] == "The wiki names no weigher.\n"
     assert said(capsys, "wiki", "judge", "clear") == (0, "The wiki names no judge.\n", "")
@@ -138,7 +143,7 @@ def test_a_weigher_names_several_models_of_each_kind(
 
     assert status == 0
     assert printed.splitlines()[:2] == [
-        f"Weigher: workflow {COUNT_WORKFLOW_ID}, not in production",
+        f"Weigher: workflow {WEIGHER_WORKFLOW_ID}, not in production",
         f"Judge models: {ALPHA.identifier}, {BETA.identifier}",
     ]
 
@@ -154,7 +159,7 @@ def test_what_is_named_is_printed_as_the_service_apis_json(
 
     assert status == 0
     assert shown.role == WikiRole.JUDGE
-    assert shown.setting is not None and shown.setting.workflow_id == COUNT_WORKFLOW_ID
+    assert shown.setting is not None and shown.setting.workflow_id == JUDGE_WORKFLOW_ID
 
 
 @pytest.mark.parametrize(
@@ -184,6 +189,30 @@ def test_a_role_naming_the_wrong_models_is_refused(
     assert said(capsys, "wiki", "judge", "show")[1] == "The wiki names no judge.\n"
 
 
+def test_a_workflow_that_does_not_fit_the_role_is_refused(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    status, printed, refused = said(
+        capsys,
+        "wiki",
+        "judge",
+        "set",
+        str(COUNT_WORKFLOW_ID),
+        "--judge-model",
+        ALPHA.identifier,
+        "--decision-model",
+        JEV.identifier,
+    )
+
+    assert (status, printed) == (1, "")
+    assert refused == (
+        f"Workflow {COUNT_WORKFLOW_ID} does not fit a judge: it declares no input schema; "
+        "a judge is given a JudgeInput; it declares no output schema; a judge returns a "
+        "JudgeOutput.\n"
+    )
+
+
 def test_a_workflow_the_instance_does_not_hold_is_refused(
     database: Path,
     capsys: pytest.CaptureFixture[str],
@@ -206,7 +235,7 @@ def test_both_kinds_of_model_are_required_to_parse(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as exited:
-        main(("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), "--judge-model", ALPHA.identifier))
+        main(("wiki", "judge", "set", str(JUDGE_WORKFLOW_ID), "--judge-model", ALPHA.identifier))
 
     assert exited.value.code == 2
     assert "--decision-model" in capsys.readouterr().err

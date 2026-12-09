@@ -2,11 +2,13 @@
 
 A role names a workflow the instance holds and the models its runs may
 use: at least one judge model, a language model, and at least one decision
-model, each served now and authorized by the portfolio. It is the
-`judge_wiki` action; seeing what is named is `read_wiki_evidence`.
+model, each served now and authorized by the portfolio. The workflow must
+fit the role: take what it is given and say every answer it may give. It
+is the `judge_wiki` action; seeing what is named is `read_wiki_evidence`.
 """
 
 from collections.abc import Iterator
+from uuid import UUID
 
 import pytest
 
@@ -18,6 +20,7 @@ from azathoth.wiki import WikiRole
 from tests.api.test_invoke import promote
 from tests.api.test_models import ALPHA, BETA, StaticDirectory
 from tests.api.test_runs import COUNT_WORKFLOW_ID, MISSING_ID, stock
+from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID, WEIGHER_WORKFLOW_ID, fitting_workflow
 
 JEV = ProviderModel(
     provider="provider-d",
@@ -34,9 +37,10 @@ def served(
     location: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[api.Azathoth]:
-    """Return an instance holding the word count workflow, whose providers serve three models.
+    """Return an instance holding a judge, a weigher and the word count workflow.
 
-    Alpha and Jev are authorized; Beta is served but not authorized.
+    Its providers serve three models: Alpha and Jev are authorized; Beta is
+    served but not authorized.
     """
 
     monkeypatch.setenv(AUTHOR_VARIABLE, "Eris")
@@ -50,6 +54,8 @@ def served(
         ),
     ) as instance:
         stock(instance)
+        instance.workflows.import_document(fitting_workflow(WikiRole.JUDGE))
+        instance.workflows.import_document(fitting_workflow(WikiRole.WEIGHER))
         instance.portfolio.add(ALPHA.identifier)
         instance.portfolio.add(JEV.identifier)
 
@@ -61,7 +67,7 @@ def named(
     role: WikiRole = WikiRole.JUDGE,
     **changes: tuple[str, ...],
 ) -> api.WikiWorkflowRole:
-    """Name the word count workflow to a role, with Alpha and Jev unless told otherwise."""
+    """Name the role's fitting workflow to it, with Alpha and Jev unless told otherwise."""
 
     models: dict[str, tuple[str, ...]] = {
         "judge_models": (ALPHA.identifier,),
@@ -69,7 +75,11 @@ def named(
         **changes,
     }
 
-    return instance.wiki.set_workflow(role, COUNT_WORKFLOW_ID, **models)
+    return instance.wiki.set_workflow(role, WORKFLOWS[role], **models)
+
+
+WORKFLOWS = {WikiRole.JUDGE: JUDGE_WORKFLOW_ID, WikiRole.WEIGHER: WEIGHER_WORKFLOW_ID}
+"""The workflow that fits each role."""
 
 
 def test_nothing_is_named_until_a_role_is_set(
@@ -88,7 +98,7 @@ def test_a_role_names_a_workflow_and_its_models_with_who_named_them(
     shown = named(served)
 
     assert shown.setting is not None
-    assert shown.setting.workflow_id == COUNT_WORKFLOW_ID
+    assert shown.setting.workflow_id == JUDGE_WORKFLOW_ID
     assert shown.setting.judge_models == (ALPHA.identifier,)
     assert shown.setting.decision_models == (JEV.identifier,)
     assert shown.setting.set_by == "Eris"
@@ -103,7 +113,7 @@ def test_a_role_says_which_revision_of_its_workflow_is_in_production(
 ) -> None:
     assert named(served).production_revision is None
 
-    promote(location, COUNT_WORKFLOW_ID)
+    promote(location, JUDGE_WORKFLOW_ID)
 
     assert served.wiki.workflow(WikiRole.JUDGE).production_revision == 1
 
@@ -115,11 +125,47 @@ def test_a_cleared_role_names_nothing_and_keeps_its_history(
     cleared = served.wiki.clear_workflow(WikiRole.WEIGHER)
 
     assert cleared.setting is None
-    assert [kept.workflow_id for kept in cleared.history] == [COUNT_WORKFLOW_ID, None]
+    assert [kept.workflow_id for kept in cleared.history] == [WEIGHER_WORKFLOW_ID, None]
     assert cleared.history[0] == first.setting
 
     with pytest.raises(api.NotFoundError, match="The wiki names no weigher."):
         served.wiki.clear_workflow(WikiRole.WEIGHER)
+
+
+@pytest.mark.parametrize(
+    ("role", "workflow_id", "refusal"),
+    [
+        (
+            WikiRole.JUDGE,
+            COUNT_WORKFLOW_ID,
+            f"Workflow {COUNT_WORKFLOW_ID} does not fit a judge: it declares no input schema; "
+            "a judge is given a JudgeInput; it declares no output schema; a judge returns a "
+            "JudgeOutput.",
+        ),
+        (
+            WikiRole.WEIGHER,
+            JUDGE_WORKFLOW_ID,
+            f"Workflow {JUDGE_WORKFLOW_ID} does not fit a weigher: its input schema refuses "
+            "what a weigher is given",
+        ),
+    ],
+)
+def test_a_workflow_that_does_not_fit_the_role_is_not_named(
+    served: api.Azathoth,
+    role: WikiRole,
+    workflow_id: UUID,
+    refusal: str,
+) -> None:
+    with pytest.raises(api.InvalidArgumentError) as refused:
+        served.wiki.set_workflow(
+            role,
+            workflow_id,
+            judge_models=(ALPHA.identifier,),
+            decision_models=(JEV.identifier,),
+        )
+
+    assert str(refused.value).startswith(refusal)
+    assert served.wiki.workflow(role).history == ()
 
 
 def test_a_workflow_the_instance_does_not_hold_is_not_named(
