@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.3": range(168, 169),
     "1.7.2": range(159, 159),
     "1.7.1": range(158, 159),
     "1.7.0": range(143, 158),
@@ -39,10 +40,15 @@ RELEASE_DECISIONS = {
 
 A release adds its own line here when its `Unreleased` entry is renamed; any
 record after the newest belongs to `Unreleased`. A release that made no
-decision, as a patch may not, has an empty range.
+decision, as a patch may not, has an empty range. A patch made from a
+maintenance branch while `main` makes the next minor release numbers its
+records after `main`'s, so its range starts past the numbers `main` holds.
 """
 
 NEXT_ADR = RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))].stop
+
+RELEASE_1_7_3 = "1.7.3"
+"""The entry that records 1.7.3."""
 
 RELEASE_1_7_2 = "1.7.2"
 """The entry that records 1.7.2."""
@@ -145,6 +151,7 @@ def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
     assert releases == [
+        "1.7.3",
         "1.7.2",
         "1.7.1",
         "1.7.0",
@@ -233,8 +240,17 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.7.1") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.7.2") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
+        )
+
+
+def test_1_7_2s_upgrade_from_1_7_1_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_7_2)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.7.1") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
         )
 
 
@@ -249,8 +265,25 @@ def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
 
 def test_a_release_may_make_no_decision() -> None:
     assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
-    assert NEXT_ADR == 159
     assert cited_numbers(RELEASE_1_7_2) == set()
+
+
+def test_1_7_3_made_one_decision_numbered_after_mains() -> None:
+    assert list(RELEASE_DECISIONS[RELEASE_1_7_3]) == [168]
+    assert NEXT_ADR == 169
+    assert cited_numbers(RELEASE_1_7_3) == {168}
+
+
+def test_1_7_3_says_what_it_adds_and_that_it_changes_nothing_else() -> None:
+    release = " ".join(entry(RELEASE_1_7_3).split())
+
+    assert "Azathoth 1.7.3 lets a workflow cite what it fetched" in release
+    assert '`"extraction_source"` beside its `"extraction_output"`' in release
+    assert "every existing tool definition reads and writes as before" in release
+    assert "The database schema is unchanged, at version 10" in release
+    assert "so it was not deployed to an AWS sandbox" in release
+    assert f"]({REPOSITORY}/docs/release-validation.md#9-the-aws-deployment)" in release
+    assert "refused by Azathoth 1.7.2 and earlier" in release
 
 
 def test_1_7_2_says_what_it_fixes_and_that_it_changes_nothing_else() -> None:

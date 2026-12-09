@@ -6,13 +6,23 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
-## Unreleased
+## 1.7.3
 
 Azathoth 1.7.3 lets a workflow cite what it fetched. A cited step could
 check citations only against a document someone handed the run, so a
 briefing drafted from a data service's answers could ask its model for
 citations, but nothing checked them against what the service said, and
-nothing kept what it said.
+nothing kept what it said. Now a tool can divide what a step fetched into
+segments, and the engine checks every citation against exactly those bytes
+and keeps them. Nothing changes for a tool that does not ask for it: every
+existing tool definition reads and writes as before, under the same digest.
+It changes no template, worker or S3 tool, and the stack runs nothing
+differently unless a workflow's own tool names an extraction source, so it
+was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+1.7.3 is made from `release-1.7`, branched from 1.7.2, while 1.8 is under
+way on `main`; its decision record is numbered after `main`'s.
 
 ### Citing What a Tool Fetched
 
@@ -25,6 +35,33 @@ nothing kept what it said.
   source and the extraction, so a cited step checks every citation against
   exactly what was fetched
   ([ADR 0168](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)).
+- The extraction's `extraction` resource names the input it was of, as
+  `source_input`. A citation of it names the source's digest but no origin,
+  since no run received it, so `invocation show --links` has nothing to
+  link it to.
+- A tool naming an extraction source is refused before it runs where there
+  is no content store to keep what it extracts, rather than leave a cited
+  step to find the extraction missing.
+
+### Upgrading From 1.7.2
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10. A tool definition that
+names an extraction source is refused by Azathoth 1.7.2 and earlier, which
+do not know the key, so install 1.7.3 everywhere a workflow using one runs.
 
 ## 1.7.2
 

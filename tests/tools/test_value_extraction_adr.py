@@ -33,6 +33,10 @@ ROOT = Path(__file__).parents[2]
 
 ADR = ROOT / "docs" / "adrs" / "0168-extract-a-citable-source-from-a-value-a-tool-was-given.md"
 
+TOOLS_README = ROOT / "src" / "azathoth" / "tools" / "README.md"
+
+DOCUMENTS_GUIDE = ROOT / "docs" / "documents.md"
+
 TOOL_ID = UUID("c1680000-0000-4000-8000-000000000101")
 
 
@@ -240,3 +244,29 @@ def test_the_adr_quotes_the_refusal_of_a_run_with_no_content_store() -> None:
         asyncio.run(strategy.run(Context()))
 
     assert quoted(str(raised.value))
+
+
+# The documents that teach it
+
+
+def test_the_tools_readme_shows_an_extraction_source_and_quotes_its_refusals() -> None:
+    readme = TOOLS_README.read_text(encoding="utf-8")
+
+    assert "### Extraction Sources" in readme
+    assert '"extraction_source": "source",\n"extraction_output": "extraction"' in readme
+    assert '"source_digest": "<SHA-256 of the value>"' in readme
+    assert (
+        "```text\nTool segment_json extracts from its 'source' input, but was given no such "
+        "input.\n```"
+    ) in readme
+    assert (
+        "```text\nTool segment_json extracts from its 'source' input, which this run cannot "
+        "keep: it has no content store.\n```"
+    ) in readme
+
+
+def test_the_documents_guide_points_to_citing_what_a_workflow_fetched() -> None:
+    guide = DOCUMENTS_GUIDE.read_text(encoding="utf-8")
+
+    assert "**Citing what a workflow fetched.**" in guide
+    assert "(../src/azathoth/tools/README.md#extraction-sources)" in guide
