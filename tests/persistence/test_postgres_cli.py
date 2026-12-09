@@ -47,6 +47,7 @@ INSTALLED = (
     "Installed tool wiki_submit@1.0.0 revision 1.\n"
     "Installed tool wiki_receipt@1.0.0 revision 1.\n"
     "Installed tool wiki_read@1.0.0 revision 1.\n"
+    "Installed tool wiki_page@1.0.0 revision 1.\n"
 )
 
 ALREADY_INSTALLED = (
@@ -66,6 +67,7 @@ ALREADY_INSTALLED = (
     "Tool wiki_submit@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
 )
 
 

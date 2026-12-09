@@ -458,5 +458,5 @@ def test_wheel_loads_the_standard_tool_library_outside_repository(
         "json_object@1.0.0 json_merge@1.0.0 validate_json@1.0.0 chunk_text@1.0.0 "
         "join_text@1.0.0 render_template@1.0.0 split_s3_object@1.0.0 "
         "read_s3_object@1.0.0 segment_pdf@1.0.0 wiki_submit@1.0.0 wiki_receipt@1.0.0 "
-        "wiki_read@1.0.0\n"
+        "wiki_read@1.0.0 wiki_page@1.0.0\n"
     )

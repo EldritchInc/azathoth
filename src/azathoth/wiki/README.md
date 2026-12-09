@@ -132,7 +132,7 @@ visible, and what stands is worked out from the claims that are.
 
 # Reaching the Wiki
 
-A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`
-and `wiki_read`, on the `wiki` runtime. An operator reads it in every
+A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`,
+`wiki_read` and `wiki_page`, on the `wiki` runtime. An operator reads it in every
 compartment, submits outside any run and grants compartments through the
 service API's `wiki`, or `azathoth wiki`, here or on a remote.

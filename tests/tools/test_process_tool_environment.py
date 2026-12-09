@@ -394,7 +394,7 @@ S3_TOOLS = ("split_s3_object", "read_s3_object")
 
 DOCUMENT_TOOLS = ("segment_pdf",)
 
-WIKI_TOOLS = ("wiki_submit", "wiki_receipt", "wiki_read")
+WIKI_TOOLS = ("wiki_submit", "wiki_receipt", "wiki_read", "wiki_page")
 """The standard tools that run as the engine's own operations, in no process."""
 
 CHILD_GRANTS = (

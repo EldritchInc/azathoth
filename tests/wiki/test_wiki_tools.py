@@ -28,11 +28,11 @@ from azathoth.tools import (
     providing_wiki,
 )
 from azathoth.tools.dispatch import supported_tool_runtimes
-from azathoth.wiki import InMemoryRunMemory, InMemoryWikiRepository, WikiAccess
+from azathoth.wiki import InMemoryRunMemory, InMemoryWikiRepository, WikiAccess, WikiJudging
 from tests.cli.test_children_in_process import tool_step, workflow, write
 from tests.examples.test_word_count_benchmark_examples import configure_walkthrough, run_cli
 from tests.wiki.test_wiki_access import ROOT_RUN, step
-from tests.wiki.test_wiki_shapes import SUBJECT, claim, evidence
+from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, verdict
 from tests.wiki.test_wiki_storage import ROUTE
 
 SUBMITTING = UUID("c1650000-0000-4000-8000-000000000501")
@@ -112,7 +112,12 @@ def test_the_standard_library_has_a_wiki_tool_per_operation_declaring_what_it_do
         for found in (implementation(operation),)
     }
 
-    assert declared == {("submit", ("write",)), ("receipt", ("read",)), ("read", ("read",))}
+    assert declared == {
+        ("submit", ("write",)),
+        ("receipt", ("read",)),
+        ("read", ("read",)),
+        ("page", ("read",)),
+    }
     assert WIKI_TOOL_RUNTIME in supported_tool_runtimes()
 
 
@@ -180,6 +185,53 @@ def test_a_step_reads_how_often_a_submission_was_made_and_its_evidence_seen(
     assert isinstance(seen, dict) and seen["times"] == 2
 
 
+def test_a_step_reads_a_subjects_page_and_its_summary_as_its_run() -> None:
+    wiki = InMemoryWikiRepository()
+    access = WikiAccess(wiki, InMemoryRunMemory())
+    shared: dict[str, JsonValue] = {**submission(), "subjects": [ROUTE.model_dump(mode="json")]}
+    hidden: dict[str, JsonValue] = {
+        "claims": [claim(scope="hours").model_dump(mode="json")],
+        "evidence": [evidence().model_dump(mode="json")],
+    }
+
+    for position, made in enumerate((shared, hidden)):
+        receipt = execute(access, "submit", {"submission": made, "position": position})["receipt"]
+
+        assert isinstance(receipt, dict)
+
+        WikiJudging(wiki).record_verdict(
+            UUID(str(receipt["submission_id"])), verdict(), judge=JUDGE
+        )
+
+    shown = execute(access, "page", {"subject_id": str(SUBJECT)})
+    page = shown["page"]
+
+    assert shown["summary"] == 'The way home from NetCost\n  {"route": "Neptune Ave"}'
+    assert isinstance(page, dict) and isinstance(page["subject"], dict)
+    assert page["subject"]["name"] == "The way home from NetCost"
+    assert isinstance(page["claims"], list) and len(page["claims"]) == 1
+    assert (page["links"], page["backlinks"], page["topics"], page["members"]) == ([], [], [], [])
+
+
+def test_a_step_is_shown_by_id_a_subject_it_may_see_nothing_of() -> None:
+    wiki = InMemoryWikiRepository()
+    access = WikiAccess(wiki, InMemoryRunMemory())
+    kept: dict[str, JsonValue] = {
+        "subjects": [ROUTE.model_dump(mode="json")],
+        "claims": [claim().model_dump(mode="json")],
+        "evidence": [evidence().model_dump(mode="json")],
+    }
+    receipt = execute(access, "submit", {"submission": kept})["receipt"]
+
+    assert isinstance(receipt, dict)
+
+    WikiJudging(wiki).record_verdict(UUID(str(receipt["submission_id"])), verdict(), judge=JUDGE)
+
+    shown = execute(access, "page", {"subject_id": str(SUBJECT)})
+
+    assert shown["summary"] == f"Subject {SUBJECT}"
+
+
 def test_a_step_of_a_trial_tree_keeps_its_submission_to_its_tree(
     access: WikiAccess,
 ) -> None:
@@ -208,6 +260,8 @@ def test_a_step_of_a_trial_tree_keeps_its_submission_to_its_tree(
         ("submit", {"submission": submission(), "position": True}, "position True"),
         ("receipt", {"submission_id": "twelve"}, "not an ID"),
         ("read", {"subject_id": str(SUBJECT), "scope": 3}, "a scope is text"),
+        ("page", {"subject_id": "twelve"}, "not an ID"),
+        ("page", {}, "not an ID"),
     ],
 )
 def test_what_an_operation_cannot_use_fails_the_step(

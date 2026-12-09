@@ -56,7 +56,15 @@ WIKI_RECEIPT_OPERATION = "receipt"
 WIKI_READ_OPERATION = "read"
 """The operation that reads what stands of a subject, its history, and its submissions."""
 
-WIKI_OPERATIONS = (WIKI_SUBMIT_OPERATION, WIKI_RECEIPT_OPERATION, WIKI_READ_OPERATION)
+WIKI_PAGE_OPERATION = "page"
+"""The operation that shows a subject's page and its summary, as the run may see it (ADR 0167)."""
+
+WIKI_OPERATIONS = (
+    WIKI_SUBMIT_OPERATION,
+    WIKI_RECEIPT_OPERATION,
+    WIKI_READ_OPERATION,
+    WIKI_PAGE_OPERATION,
+)
 """The operations a wiki implementation may name as its entrypoint."""
 
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"

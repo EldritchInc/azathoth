@@ -32,6 +32,7 @@ from azathoth.wiki.compartments import (
     granted,
     run_reader,
 )
+from azathoth.wiki.pages import SubjectPage, page_of
 from azathoth.wiki.shapes import Receipt, RecordedEvidence, Subject, Submission
 from azathoth.wiki.storage import (
     ClaimHistory,
@@ -311,6 +312,26 @@ class WikiAccess:
             own=own,
             view=shown_to.view,
         )
+
+    def page(
+        self,
+        subject_id: UUID,
+        *,
+        step: StepLineage | None,
+        reader: Reader | None = None,
+        at: datetime | None = None,
+    ) -> SubjectPage:
+        """Return a subject's page as a reader is shown it (ADR 0167).
+
+        A step reads as its run unless a reader is given. A page is worked
+        out from the claims the wiki accepted only: what a tree not started
+        for production submitted is in its own memory, never on a page.
+        """
+
+        shown_to = reader if reader is not None else self.reader(step)
+        moment = at if at is not None else datetime.now(UTC)
+
+        return page_of(self._wiki, subject_id, reader=shown_to, at=moment)
 
 
 __all__ = [

@@ -489,6 +489,7 @@ Installed tool segment_pdf@1.0.0 revision 1.
 Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
+Installed tool wiki_page@1.0.0 revision 1.
 ```
 
 `init` opens the database that `AZATHOTH_DATABASE` names, or `azathoth.db`
@@ -517,6 +518,7 @@ Tool segment_pdf@1.0.0 is already installed (revision 1).
 Tool wiki_submit@1.0.0 is already installed (revision 1).
 Tool wiki_receipt@1.0.0 is already installed (revision 1).
 Tool wiki_read@1.0.0 is already installed (revision 1).
+Tool wiki_page@1.0.0 is already installed (revision 1).
 ```
 
 A database that cannot be opened, for example because the path is a
@@ -547,6 +549,7 @@ Installed tool segment_pdf@1.0.0 revision 1.
 Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
+Installed tool wiki_page@1.0.0 revision 1.
 ```
 
 It is the only command that creates a PostgreSQL schema. Several processes
@@ -5033,6 +5036,7 @@ Installed tool segment_pdf@1.0.0 revision 1.
 Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
+Installed tool wiki_page@1.0.0 revision 1.
 ```
 
 For each standard document, in that order, the command compares its content
@@ -5090,6 +5094,7 @@ Installed tool segment_pdf@1.0.0 revision 1.
 Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
+Installed tool wiki_page@1.0.0 revision 1.
 ```
 
 # Trace Tool Usage

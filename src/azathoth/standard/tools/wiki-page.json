@@ -1,0 +1,58 @@
+{
+  "definition": {
+    "id": "c5000000-0000-4000-8000-000000000004",
+    "name": "wiki_page",
+    "description": "Show a subject's page as the run may see it: what stands in each scope, its links, backlinks and topics, and a summary written from those claims.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "subject_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "object"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "page",
+          "summary"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c5000000-0000-4000-8000-000000000044",
+      "tool_id": "c5000000-0000-4000-8000-000000000004",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "wiki",
+      "entrypoint": "page",
+      "side_effects": [
+        "read"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

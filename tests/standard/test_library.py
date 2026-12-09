@@ -59,6 +59,7 @@ def test_standard_documents_load_in_their_fixed_order() -> None:
         "wiki_submit@1.0.0",
         "wiki_receipt@1.0.0",
         "wiki_read@1.0.0",
+        "wiki_page@1.0.0",
     ]
 
 
@@ -80,6 +81,7 @@ def test_standard_documents_keep_their_tool_ids() -> None:
         UUID("c5000000-0000-4000-8000-000000000001"),
         UUID("c5000000-0000-4000-8000-000000000002"),
         UUID("c5000000-0000-4000-8000-000000000003"),
+        UUID("c5000000-0000-4000-8000-000000000004"),
     ]
 
 
@@ -173,6 +175,7 @@ def test_standard_implementations_keep_their_ids() -> None:
         UUID("c5000000-0000-4000-8000-000000000011"),
         UUID("c5000000-0000-4000-8000-000000000022"),
         UUID("c5000000-0000-4000-8000-000000000033"),
+        UUID("c5000000-0000-4000-8000-000000000044"),
     ]
 
 
@@ -205,6 +208,7 @@ def test_the_wiki_tools_are_the_engines_own_operations() -> None:
         "wiki_submit": ("submit", ("write",)),
         "wiki_receipt": ("receipt", ("read",)),
         "wiki_read": ("read", ("read",)),
+        "wiki_page": ("page", ("read",)),
     }
 
 

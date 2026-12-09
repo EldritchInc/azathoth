@@ -169,6 +169,7 @@ def deployment(
             "Installed tool wiki_submit@1.0.0 revision 1.",
             "Installed tool wiki_receipt@1.0.0 revision 1.",
             "Installed tool wiki_read@1.0.0 revision 1.",
+            "Installed tool wiki_page@1.0.0 revision 1.",
         ]
 
         for arguments in (
