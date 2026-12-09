@@ -25,6 +25,14 @@ WIKI_GRANT_ACTION: Final = "grant"
 WIKI_REVOKE_ACTION: Final = "revoke"
 WIKI_PAGE_ACTION: Final = "page"
 WIKI_TOPIC_ACTION: Final = "topic"
+WIKI_JUDGE_ACTION: Final = "judge"
+WIKI_WEIGHER_ACTION: Final = "weigher"
+
+WIKI_ROLE_ACTION_ATTRIBUTE: Final = "wiki_role_action"
+
+WIKI_ROLE_SHOW_ACTION: Final = "show"
+WIKI_ROLE_SET_ACTION: Final = "set"
+WIKI_ROLE_CLEAR_ACTION: Final = "clear"
 
 WIKI_SUBJECT_ATTRIBUTE: Final = "wiki_subject"
 WIKI_SCOPE_ATTRIBUTE: Final = "wiki_scope"
@@ -36,6 +44,9 @@ WIKI_PRINCIPAL_ATTRIBUTE: Final = "wiki_principal"
 WIKI_COMPARTMENT_ATTRIBUTE: Final = "wiki_compartment"
 WIKI_OUTPUT_ATTRIBUTE: Final = "wiki_output"
 WIKI_DEPTH_ATTRIBUTE: Final = "wiki_depth"
+WIKI_WORKFLOW_ATTRIBUTE: Final = "wiki_workflow"
+WIKI_JUDGE_MODELS_ATTRIBUTE: Final = "wiki_judge_models"
+WIKI_DECISION_MODELS_ATTRIBUTE: Final = "wiki_decision_models"
 
 WIKI_OUTPUT_FORMATS: Final = ("text", "json")
 """How a reading prints: as lines, or as the service API's value in JSON."""
@@ -102,6 +113,56 @@ def _granted(
     parser.add_argument(WIKI_PRINCIPAL_ATTRIBUTE, metavar="PRINCIPAL", help="Who is granted it.")
     parser.add_argument(
         WIKI_COMPARTMENT_ATTRIBUTE, metavar="COMPARTMENT", help="The compartment granted."
+    )
+
+
+def _role(
+    actions: _SubParsersAction[ArgumentParser],
+    role: str,
+    does: str,
+) -> None:
+    """Add the commands that show, set and clear the workflow named to one role (ADR 0168)."""
+
+    named = actions.add_parser(
+        role, help=f"Show, set or clear the workflow that {does} the wiki, and its models."
+    )
+    role_actions = named.add_subparsers(dest=WIKI_ROLE_ACTION_ATTRIBUTE)
+
+    _output(
+        role_actions.add_parser(
+            WIKI_ROLE_SHOW_ACTION, help=f"Show the workflow that {does} the wiki, and its models."
+        )
+    )
+
+    setting = role_actions.add_parser(
+        WIKI_ROLE_SET_ACTION,
+        help=f"Name the workflow that {does} the wiki, and the models its runs may use.",
+    )
+    setting.add_argument(
+        WIKI_WORKFLOW_ATTRIBUTE, type=UUID, metavar="WORKFLOW_ID", help="The workflow to name."
+    )
+    setting.add_argument(
+        "--judge-model",
+        dest=WIKI_JUDGE_MODELS_ATTRIBUTE,
+        action="append",
+        required=True,
+        metavar="MODEL",
+        help="A language model its runs may judge with, as provider/model; one or more.",
+    )
+    setting.add_argument(
+        "--decision-model",
+        dest=WIKI_DECISION_MODELS_ATTRIBUTE,
+        action="append",
+        required=True,
+        metavar="MODEL",
+        help="A decision model its runs may decide with, as provider/model; one or more.",
+    )
+    _output(setting)
+
+    _output(
+        role_actions.add_parser(
+            WIKI_ROLE_CLEAR_ACTION, help=f"Name no workflow that {does} the wiki."
+        )
     )
 
 
@@ -213,6 +274,8 @@ def add_wiki_parser(
     _granted(
         actions.add_parser(WIKI_REVOKE_ACTION, help="Revoke a compartment granted a principal.")
     )
+    _role(actions, WIKI_JUDGE_ACTION, "judges")
+    _role(actions, WIKI_WEIGHER_ACTION, "weighs")
 
 
 __all__ = [
@@ -220,17 +283,24 @@ __all__ = [
     "WIKI_AT_ATTRIBUTE",
     "WIKI_COMMAND",
     "WIKI_COMPARTMENT_ATTRIBUTE",
+    "WIKI_DECISION_MODELS_ATTRIBUTE",
     "WIKI_DEPTH_ATTRIBUTE",
     "WIKI_DOCUMENT_ATTRIBUTE",
     "WIKI_GRANTS_ACTION",
     "WIKI_GRANT_ACTION",
     "WIKI_HISTORY_ACTION",
+    "WIKI_JUDGE_ACTION",
+    "WIKI_JUDGE_MODELS_ATTRIBUTE",
     "WIKI_OUTPUT_ATTRIBUTE",
     "WIKI_OUTPUT_FORMATS",
     "WIKI_PAGE_ACTION",
     "WIKI_PRINCIPAL_ATTRIBUTE",
     "WIKI_RECEIPT_ACTION",
     "WIKI_REVOKE_ACTION",
+    "WIKI_ROLE_ACTION_ATTRIBUTE",
+    "WIKI_ROLE_CLEAR_ACTION",
+    "WIKI_ROLE_SET_ACTION",
+    "WIKI_ROLE_SHOW_ACTION",
     "WIKI_SCOPE_ATTRIBUTE",
     "WIKI_SENSITIVITY_ATTRIBUTE",
     "WIKI_SHOW_ACTION",
@@ -240,6 +310,8 @@ __all__ = [
     "WIKI_SUBMISSION_ATTRIBUTE",
     "WIKI_SUBMIT_ACTION",
     "WIKI_TOPIC_ACTION",
+    "WIKI_WEIGHER_ACTION",
+    "WIKI_WORKFLOW_ATTRIBUTE",
     "add_wiki_parser",
     "moment",
 ]

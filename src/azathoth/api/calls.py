@@ -455,6 +455,13 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("wiki.grants", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),
     ServiceCall("wiki.grant", (Action.GRANT_WIKI,), audit=(AuditEventKind.WIKI_GRANTED,)),
     ServiceCall("wiki.revoke", (Action.GRANT_WIKI,), audit=(AuditEventKind.WIKI_REVOKED,)),
+    ServiceCall("wiki.workflow", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),
+    ServiceCall(
+        "wiki.set_workflow", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_WORKFLOW_SET,)
+    ),
+    ServiceCall(
+        "wiki.clear_workflow", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_WORKFLOW_CLEARED,)
+    ),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

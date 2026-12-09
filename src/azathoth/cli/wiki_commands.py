@@ -35,6 +35,7 @@ from azathoth.wiki import (
     Receipt,
     ReceiptState,
     VerdictDecision,
+    WikiRole,
 )
 
 T = TypeVar("T")
@@ -312,6 +313,32 @@ def render_topic(
     return _sensitive(lines, shown.sensitivity)
 
 
+def render_workflow_role(
+    shown: api.WikiWorkflowRole,
+) -> str:
+    """Return what the wiki names to a role, as `azathoth wiki judge show` prints it."""
+
+    setting = shown.setting
+
+    if setting is None or setting.workflow_id is None:
+        return f"The wiki names no {shown.role.value}."
+
+    revision = shown.production_revision
+    production = (
+        f"revision {revision} in production" if revision is not None else "not in production"
+    )
+    named = f"by {setting.set_by} at" if setting.set_by is not None else "at"
+
+    return "\n".join(
+        [
+            f"{shown.role.value.capitalize()}: workflow {setting.workflow_id}, {production}",
+            f"Judge models: {', '.join(setting.judge_models)}",
+            f"Decision models: {', '.join(setting.decision_models)}",
+            f"Named {named} {setting.set_at.isoformat()}",
+        ]
+    )
+
+
 def render_grants(
     grants: tuple[CompartmentGrant, ...],
 ) -> str:
@@ -554,6 +581,57 @@ def wiki_grant(
     return 0
 
 
+def _role_printed(
+    shown: api.WikiWorkflowRole | None,
+    output: str,
+) -> int:
+    """Print what the wiki names to a role, or return 1 when it was refused."""
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_workflow_role(shown))
+
+    return 0
+
+
+def wiki_workflow(
+    role: WikiRole,
+    output: str,
+) -> int:
+    """Print the workflow named to judge or weigh the wiki, and its models."""
+
+    return _role_printed(_asked(lambda wiki: wiki.workflow(role)), output)
+
+
+def wiki_set_workflow(
+    role: WikiRole,
+    workflow_id: UUID,
+    judge_models: tuple[str, ...],
+    decision_models: tuple[str, ...],
+    output: str,
+) -> int:
+    """Name the workflow that judges or weighs the wiki, and print what is named."""
+
+    return _role_printed(
+        _asked(
+            lambda wiki: wiki.set_workflow(
+                role, workflow_id, judge_models=judge_models, decision_models=decision_models
+            )
+        ),
+        output,
+    )
+
+
+def wiki_clear_workflow(
+    role: WikiRole,
+    output: str,
+) -> int:
+    """Name no workflow to judge or weigh the wiki, and print what is named."""
+
+    return _role_printed(_asked(lambda wiki: wiki.clear_workflow(role)), output)
+
+
 def wiki_revoke(
     principal: str,
     compartment: str,
@@ -583,6 +661,9 @@ WIKI_HANDLERS = WikiHandlers(
     revoke=wiki_revoke,
     page=wiki_page,
     topic=wiki_topic,
+    workflow=wiki_workflow,
+    set_workflow=wiki_set_workflow,
+    clear_workflow=wiki_clear_workflow,
 )
 """What each `azathoth wiki` command runs."""
 
@@ -597,9 +678,11 @@ __all__ = [
     "render_subject_page",
     "render_submitted",
     "render_topic",
+    "render_workflow_role",
     "wiki_grant",
     "wiki_grants",
     "wiki_history",
+    "wiki_clear_workflow",
     "wiki_page",
     "wiki_receipt",
     "wiki_revoke",
@@ -607,5 +690,7 @@ __all__ = [
     "wiki_subjects",
     "wiki_submissions",
     "wiki_submit",
+    "wiki_set_workflow",
     "wiki_topic",
+    "wiki_workflow",
 ]

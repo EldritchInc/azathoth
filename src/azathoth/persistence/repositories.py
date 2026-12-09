@@ -93,9 +93,12 @@ from azathoth.wiki import (
     SQLiteCompartmentGrants,
     SQLiteRunMemory,
     SQLiteWikiRepository,
+    SQLiteWikiWorkflows,
     SqlRunMemory,
     SqlWikiRepository,
+    SqlWikiWorkflows,
     WikiRepository,
+    WikiWorkflows,
 )
 from azathoth.workflows import (
     PRODUCTION_INVOCATION_RUN_TABLES,
@@ -382,6 +385,16 @@ class Repositories:
             if path is not None
             else SqlCompartmentGrants(self._database)
         )
+
+    @cached_property
+    def wiki_workflows(
+        self,
+    ) -> WikiWorkflows:
+        """Return every naming of the wiki's judge and weigher, and their models (ADR 0168)."""
+
+        path = self._sqlite_path
+
+        return SQLiteWikiWorkflows(path) if path is not None else SqlWikiWorkflows(self._database)
 
     @cached_property
     def run_memory(

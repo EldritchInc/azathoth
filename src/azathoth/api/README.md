@@ -592,6 +592,9 @@ run, through the standard wiki tools.
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
 | `wiki.revoke(principal, compartment)` | Revokes a compartment; returns the principal's grants. |
+| `wiki.workflow(role)` | A `WikiWorkflowRole`: what is named to judge or weigh, and every naming. |
+| `wiki.set_workflow(role, workflow_id, *, judge_models, decision_models)` | Names a workflow and its models to a role. |
+| `wiki.clear_workflow(role)` | Names no workflow to a role; every naming is kept. |
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -617,6 +620,14 @@ written from those claims alone. A `WikiTopic` walks topics up and
 members down, each subject once, one to eight levels; a depth outside
 that is an `InvalidArgumentError`. Both name in `sensitivity` the most
 sensitive label of the evidence of the claims they show.
+
+The wiki names a workflow to judge it and one to weigh it, each a
+`WikiRole`, with the models their runs may use (ADR 0168).
+`wiki.set_workflow` names at least one judge model, a language model, and
+at least one decision model, each served now and authorized by the
+portfolio, and records who named them and when. `wiki.workflow` says what
+is named now, which revision of the workflow is in production, the one a
+run of it would be, and every naming and clearing before.
 
 ## Invocations
 
@@ -993,6 +1004,9 @@ refused.
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |
 | `wiki.revoke` | `grant_wiki` |  | `wiki_revoked` |
+| `wiki.workflow` | `read_wiki_evidence` |  | `wiki_read` |
+| `wiki.set_workflow` | `judge_wiki` |  | `wiki_workflow_set` |
+| `wiki.clear_workflow` | `judge_wiki` |  | `wiki_workflow_cleared` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

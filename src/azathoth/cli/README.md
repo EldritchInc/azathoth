@@ -217,7 +217,25 @@ azathoth
 │   │   ├── --principal <PRINCIPAL>
 │   │   └── --output text|json
 │   ├── grant <PRINCIPAL> <COMPARTMENT>
-│   └── revoke <PRINCIPAL> <COMPARTMENT>
+│   ├── revoke <PRINCIPAL> <COMPARTMENT>
+│   ├── judge
+│   │   ├── show
+│   │   │   └── --output text|json
+│   │   ├── set <WORKFLOW_ID>
+│   │   │   ├── --judge-model <MODEL_IDENTIFIER>
+│   │   │   ├── --decision-model <MODEL_IDENTIFIER>
+│   │   │   └── --output text|json
+│   │   └── clear
+│   │       └── --output text|json
+│   └── weigher
+│       ├── show
+│       │   └── --output text|json
+│       ├── set <WORKFLOW_ID>
+│       │   ├── --judge-model <MODEL_IDENTIFIER>
+│       │   ├── --decision-model <MODEL_IDENTIFIER>
+│       │   └── --output text|json
+│       └── clear
+│           └── --output text|json
 │
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
@@ -4147,12 +4165,30 @@ Grants:
   Alice: family, by Eris Discordia, <TIME>
 ```
 
-Given `--remote`, every wiki command but `submit`, `grant` and `revoke` is
-the remote's `read_wiki_evidence` action, and a reading, a page, a topic
-or a receipt of restricted evidence its `read_restricted` action too; `submit` is its
-`submit_wiki` action, and `grant` and `revoke` its `grant_wiki` action. A
-remote submits as the principal it authenticated, so evidence that says it
-comes from the caller is attested.
+`wiki judge set <WORKFLOW_ID>` names the workflow that judges the wiki, and
+`wiki weigher set` the one that weighs it, each with the models their runs
+may use (ADR 0168): at least one `--judge-model`, a language model, and at
+least one `--decision-model`, each served now and authorized by the
+portfolio. Each prints what is named, as `show` does, with the revision of
+the workflow in production now, the one a run of it would be:
+
+```text
+Judge: workflow <WORKFLOW_ID>, revision 1 in production
+Judge models: openrouter/example/alpha
+Decision models: ai-gateway/typesafe/jev
+Named by Eris Discordia at <TIME>
+```
+
+`wiki judge clear` names none, and every naming before is kept.
+
+Given `--remote`, every wiki command but `submit`, `grant`, `revoke` and
+the `set` and `clear` of `judge` and `weigher` is the remote's
+`read_wiki_evidence` action, and a reading, a page, a topic or a receipt
+of restricted evidence its `read_restricted` action too; `submit` is its
+`submit_wiki` action, `grant` and `revoke` its `grant_wiki` action, and
+naming or clearing a judge or weigher its `judge_wiki` action. A remote
+submits as the principal it authenticated, so evidence that says it comes
+from the caller is attested.
 
 # Trace Model Usage
 

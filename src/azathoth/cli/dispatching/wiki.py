@@ -1,4 +1,4 @@
-"""Wiki command dispatch for the Azathoth CLI (ADR 0165)."""
+"""Wiki command dispatch for the Azathoth CLI (ADRs 0165 and 0168)."""
 
 from argparse import Namespace
 from collections.abc import Callable
@@ -12,16 +12,23 @@ from azathoth.cli.parsing.wiki import (
     WIKI_ACTION_ATTRIBUTE,
     WIKI_AT_ATTRIBUTE,
     WIKI_COMPARTMENT_ATTRIBUTE,
+    WIKI_DECISION_MODELS_ATTRIBUTE,
     WIKI_DEPTH_ATTRIBUTE,
     WIKI_DOCUMENT_ATTRIBUTE,
     WIKI_GRANT_ACTION,
     WIKI_GRANTS_ACTION,
     WIKI_HISTORY_ACTION,
+    WIKI_JUDGE_ACTION,
+    WIKI_JUDGE_MODELS_ATTRIBUTE,
     WIKI_OUTPUT_ATTRIBUTE,
     WIKI_PAGE_ACTION,
     WIKI_PRINCIPAL_ATTRIBUTE,
     WIKI_RECEIPT_ACTION,
     WIKI_REVOKE_ACTION,
+    WIKI_ROLE_ACTION_ATTRIBUTE,
+    WIKI_ROLE_CLEAR_ACTION,
+    WIKI_ROLE_SET_ACTION,
+    WIKI_ROLE_SHOW_ACTION,
     WIKI_SCOPE_ATTRIBUTE,
     WIKI_SENSITIVITY_ATTRIBUTE,
     WIKI_SHOW_ACTION,
@@ -31,8 +38,11 @@ from azathoth.cli.parsing.wiki import (
     WIKI_SUBMISSIONS_ACTION,
     WIKI_SUBMIT_ACTION,
     WIKI_TOPIC_ACTION,
+    WIKI_WEIGHER_ACTION,
+    WIKI_WORKFLOW_ATTRIBUTE,
 )
 from azathoth.sensitivity import Sensitivity
+from azathoth.wiki import WikiRole
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,9 @@ class WikiHandlers:
     revoke: Callable[[str, str], int]
     page: Callable[[UUID, datetime | None, str], int]
     topic: Callable[[UUID, int, datetime | None, str], int]
+    workflow: Callable[[WikiRole, str], int]
+    set_workflow: Callable[[WikiRole, UUID, tuple[str, ...], tuple[str, ...], str], int]
+    clear_workflow: Callable[[WikiRole, str], int]
 
 
 def dispatch_wiki_command(
@@ -117,6 +130,37 @@ def dispatch_wiki_command(
         return (
             handlers.grant(*granted) if action == WIKI_GRANT_ACTION else handlers.revoke(*granted)
         )
+
+    if action in (WIKI_JUDGE_ACTION, WIKI_WEIGHER_ACTION):
+        return _dispatch_role(arguments, WikiRole(action), output, handlers)
+
+    return None
+
+
+def _dispatch_role(
+    arguments: Namespace,
+    role: WikiRole,
+    output: str,
+    handlers: WikiHandlers,
+) -> int | None:
+    """Dispatch one command of `wiki judge` or `wiki weigher`; None when it names no action."""
+
+    action = cast(str | None, getattr(arguments, WIKI_ROLE_ACTION_ATTRIBUTE, None))
+
+    if action == WIKI_ROLE_SHOW_ACTION:
+        return handlers.workflow(role, output)
+
+    if action == WIKI_ROLE_SET_ACTION:
+        return handlers.set_workflow(
+            role,
+            cast(UUID, getattr(arguments, WIKI_WORKFLOW_ATTRIBUTE)),
+            tuple(cast(list[str], getattr(arguments, WIKI_JUDGE_MODELS_ATTRIBUTE))),
+            tuple(cast(list[str], getattr(arguments, WIKI_DECISION_MODELS_ATTRIBUTE))),
+            output,
+        )
+
+    if action == WIKI_ROLE_CLEAR_ACTION:
+        return handlers.clear_workflow(role, output)
 
     return None
 

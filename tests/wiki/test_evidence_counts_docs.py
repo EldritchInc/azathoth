@@ -13,7 +13,6 @@ from uuid import UUID
 from azathoth import api
 from azathoth.cli.wiki_commands import render_submitted
 from azathoth.wiki import Receipt, evidence_digest, evidence_identity, submission_identity
-from tests.wiki.test_wiki_docs import LATER_TABLES
 from tests.wiki.test_wiki_shapes import GIVEN, verdict
 
 ROOT = Path(__file__).parents[2]
@@ -32,6 +31,9 @@ WIKI = ROOT / "src" / "azathoth" / "wiki" / "README.md"
 CLI = ROOT / "src" / "azathoth" / "cli" / "README.md"
 
 CHANGELOG = ROOT / "CHANGELOG.md"
+
+TABLES = ("wiki_evidence", "wiki_submission_keys")
+"""The tables ADR 0166 added."""
 
 SUBMISSION = UUID("c1660000-0000-4000-8000-000000000501")
 
@@ -67,7 +69,7 @@ def test_the_decision_is_accepted_indexed_and_amends_0165() -> None:
 def test_the_decision_names_the_tables_it_adds() -> None:
     decision = flat(ADR)
 
-    for name in sorted(LATER_TABLES):
+    for name in TABLES:
         assert f"`{name}`" in decision, name
 
 
