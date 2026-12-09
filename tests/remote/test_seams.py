@@ -187,6 +187,7 @@ def test_the_catalog_is_every_action_of_adrs_0127_0133_0164_and_0165_in_their_or
         "read_wiki_evidence",
         "submit_wiki",
         "grant_wiki",
+        "judge_wiki",
         "manage_tokens",
     ]
 
@@ -232,6 +233,7 @@ def test_actions_are_named_as_messages_name_them() -> None:
         Action.READ_WIKI_EVIDENCE: "read wiki evidence",
         Action.SUBMIT_WIKI: "submit to the wiki",
         Action.GRANT_WIKI: "grant wiki compartments",
+        Action.JUDGE_WIKI: "name the wiki judge and weigher",
         Action.MANAGE_TOKENS: "manage tokens",
     }
 
@@ -316,6 +318,8 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "wiki_submitted",
         "wiki_granted",
         "wiki_revoked",
+        "wiki_workflow_set",
+        "wiki_workflow_cleared",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -371,6 +375,8 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.WIKI_SUBMITTED: Action.SUBMIT_WIKI,
         AuditEventKind.WIKI_GRANTED: Action.GRANT_WIKI,
         AuditEventKind.WIKI_REVOKED: Action.GRANT_WIKI,
+        AuditEventKind.WIKI_WORKFLOW_SET: Action.JUDGE_WIKI,
+        AuditEventKind.WIKI_WORKFLOW_CLEARED: Action.JUDGE_WIKI,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 

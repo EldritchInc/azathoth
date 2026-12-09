@@ -264,6 +264,21 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_workflows",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_workflows (
+                    role TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    set_at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (role, position)
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -272,7 +287,9 @@ production submitted, read only by that tree (ADR 0165). `wiki_evidence`
 holds each item of evidence once, the wiki's under `WIKI_ROOT` and each
 tree's under its root run, with how often it was seen, and
 `wiki_submission_keys` the submission each step attempt's key answers with,
-the same submission made again being kept once (ADR 0166).
+the same submission made again being kept once (ADR 0166). `wiki_workflows`
+keeps every naming of the wiki's judge and weigher, and the models each may
+use, in the order they were made (ADR 0168).
 """
 
 

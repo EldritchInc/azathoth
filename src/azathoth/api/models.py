@@ -23,6 +23,8 @@ from azathoth.wiki import (
     Subject,
     SubjectPage,
     SubmissionRecord,
+    WikiRole,
+    WikiWorkflowSetting,
 )
 
 ApiStability = Literal["provisional", "stable"]
@@ -2986,6 +2988,24 @@ class WikiSubjectPage(ApiModel):
     )
 
 
+class WikiWorkflowRole(ApiModel):
+    """What the wiki names to judge or weigh it, and every naming before (ADR 0168)."""
+
+    role: WikiRole
+
+    setting: WikiWorkflowSetting | None = Field(
+        description="The workflow and models named now, or None when none is.",
+    )
+
+    production_revision: int | None = Field(
+        description="The revision of the named workflow in production now, or None.",
+    )
+
+    history: tuple[WikiWorkflowSetting, ...] = Field(
+        description="Every naming and clearing of the role, in the order they were made.",
+    )
+
+
 class WikiTopic(ApiModel):
     """The topics a subject is in, and the subjects in it, walked as deep as asked (ADR 0167)."""
 
@@ -3257,6 +3277,7 @@ __all__ = [
     "WikiReceipt",
     "WikiSubjectPage",
     "WikiTopic",
+    "WikiWorkflowRole",
     "parse_run_event",
     "SpendGroup",
     "SpendGroupTotals",

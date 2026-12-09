@@ -7,8 +7,9 @@ sensitive label of the evidence it shows, so a remote asks
 made outside any run, as the instance's caller, and waits for the
 instance's judge; `submit_wiki` makes one. A subject's page and a
 topic are read the same way (ADR 0167). Granting a principal a
-compartment, or revoking it, is `grant_wiki`. `azathoth wiki` asks these,
-here or on a remote.
+compartment, or revoking it, is `grant_wiki`. Naming the workflow that
+judges the wiki, or weighs it, and the models its runs may use, is
+`judge_wiki` (ADR 0168). `azathoth wiki` asks these, here or on a remote.
 """
 
 from collections.abc import Iterable
@@ -19,16 +20,25 @@ from pydantic import ValidationError
 
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
+from azathoth.api.catalog import Models
 from azathoth.api.errors import (
     ConflictError,
     InvalidArgumentError,
     InvalidAuthorError,
+    ModelNotAuthorizedError,
     NotFoundError,
 )
-from azathoth.api.models import WikiPage, WikiReceipt, WikiSubjectPage, WikiTopic
+from azathoth.api.models import (
+    WikiPage,
+    WikiReceipt,
+    WikiSubjectPage,
+    WikiTopic,
+    WikiWorkflowRole,
+)
 from azathoth.api.running import CallerAccess
 from azathoth.context import Caller
 from azathoth.persistence.repositories import Repositories
+from azathoth.providers import ModelModality
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import (
     MAX_TOPIC_DEPTH,
@@ -41,7 +51,9 @@ from azathoth.wiki import (
     Submission,
     WikiAccess,
     WikiConflictError,
+    WikiRole,
     WikiSubmissionError,
+    WikiWorkflowSetting,
     page_of,
     reached_members,
     reached_topics,
@@ -57,15 +69,18 @@ class Wiki:
         repositories: RepositoriesAccess,
         caller: CallerAccess,
         author: AuthorAccess,
+        models: Models,
     ) -> None:
         """Keep the wiki in the database `repositories` opens; submit as `caller`.
 
-        Grants are recorded as made by `author`.
+        Grants, and the workflows named to judge and weigh, are recorded as
+        made by `author`; `models` says which models the providers serve.
         """
 
         self._repositories = repositories
         self._caller = caller
         self._author = author
+        self._models = models
 
     def subjects(
         self,
@@ -302,6 +317,120 @@ class Wiki:
             times_submitted=record.times_submitted,
         )
 
+    def workflow(
+        self,
+        role: WikiRole,
+    ) -> WikiWorkflowRole:
+        """Return what the wiki names as its judge or weigher, as `azathoth wiki judge show` does.
+
+        It says which revision of the named workflow is in production now,
+        the one a run of it would be, and every naming and clearing before.
+
+        It is the `read_wiki_evidence` action (ADR 0168).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return _role(self._repositories(), WikiRole(role))
+
+    def set_workflow(
+        self,
+        role: WikiRole,
+        workflow_id: UUID,
+        *,
+        judge_models: tuple[str, ...],
+        decision_models: tuple[str, ...],
+    ) -> WikiWorkflowRole:
+        """Name the workflow that judges or weighs the wiki, and the models its runs may use.
+
+        It names at least one judge model, a language model, and at least
+        one decision model, each served now and authorized by the
+        portfolio. Who names them, as the author the instance records, and
+        when, are recorded; every earlier naming is kept.
+
+        It is the `judge_wiki` action (ADR 0168).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: A kind of model is not named, a model is
+                named twice or not by provider, a judge model is a decision
+                model, or a decision model is not one.
+            NotFoundError: The instance holds no such workflow, or no
+                configured provider serves a model.
+            ModelNotAuthorizedError: The portfolio does not authorize a model.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used.
+            ProviderUnavailableError: A provider could not be asked.
+        """
+
+        named = WikiRole(role)
+
+        try:
+            asked = WikiWorkflowSetting(
+                role=named,
+                workflow_id=workflow_id,
+                judge_models=tuple(judge_models),
+                decision_models=tuple(decision_models),
+                set_by=_recorded_author(self._author),
+                set_at=datetime.now(UTC),
+            )
+        except ValidationError as exc:
+            raise InvalidArgumentError(_first_error(exc)) from exc
+
+        repositories = self._repositories()
+
+        if repositories.workflows.get(workflow_id) is None:
+            raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+        for identifier in (*asked.judge_models, *asked.decision_models):
+            decides = ModelModality.DECISION.value in self._models.get(identifier).output_modalities
+
+            if repositories.portfolio.get(identifier) is None:
+                raise ModelNotAuthorizedError(f"Model {identifier!r} is not authorized.")
+
+            if identifier in asked.judge_models and decides:
+                raise InvalidArgumentError(
+                    f"{identifier!r} is a decision model; a judge model is a language model."
+                )
+
+            if identifier in asked.decision_models and not decides:
+                raise InvalidArgumentError(f"{identifier!r} is not a decision model.")
+
+        repositories.wiki_workflows.record(asked)
+
+        return _role(repositories, named)
+
+    def clear_workflow(
+        self,
+        role: WikiRole,
+    ) -> WikiWorkflowRole:
+        """Name no workflow to judge or weigh the wiki; every naming before is kept.
+
+        It is the `judge_wiki` action (ADR 0168).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The wiki names none.
+        """
+
+        named = WikiRole(role)
+        repositories = self._repositories()
+
+        if repositories.wiki_workflows.current(named) is None:
+            raise NotFoundError(f"The wiki names no {named.value}.")
+
+        repositories.wiki_workflows.record(
+            WikiWorkflowSetting(
+                role=named,
+                workflow_id=None,
+                set_by=_recorded_author(self._author),
+                set_at=datetime.now(UTC),
+            )
+        )
+
+        return _role(repositories, named)
+
     def grants(
         self,
         principal: str | None = None,
@@ -411,6 +540,39 @@ def _receipt(
     assert receipt is not None, "A submission the wiki keeps has a receipt."
 
     return receipt
+
+
+def _recorded_author(
+    author: AuthorAccess,
+) -> str | None:
+    """Return who the instance records as making a change, or None when it cannot tell."""
+
+    try:
+        return str(author())
+    except InvalidAuthorError:
+        return None
+
+
+def _role(
+    repositories: Repositories,
+    role: WikiRole,
+) -> WikiWorkflowRole:
+    """Return what a role names now, the revision of its workflow in production, and its history."""
+
+    workflows = repositories.wiki_workflows
+    setting = workflows.current(role)
+    state = (
+        repositories.production_states.get(setting.workflow_id)
+        if setting is not None and setting.workflow_id is not None
+        else None
+    )
+
+    return WikiWorkflowRole(
+        role=role,
+        setting=setting,
+        production_revision=state.specification_revision if state is not None else None,
+        history=workflows.history(role),
+    )
 
 
 def _principal(

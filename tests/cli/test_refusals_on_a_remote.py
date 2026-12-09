@@ -130,7 +130,7 @@ COMMANDS = [
 
 
 def test_every_command_is_given_what_its_parser_accepts() -> None:
-    assert len(COMMANDS) == 92
+    assert len(COMMANDS) == 98
 
     for command in COMMANDS:
         build_parser().parse_args(command)

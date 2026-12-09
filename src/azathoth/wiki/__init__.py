@@ -31,6 +31,15 @@ from azathoth.wiki.pages import (
     reached_topics,
     render_summary,
 )
+from azathoth.wiki.roles import (
+    MAX_ROLE_MODELS,
+    InMemoryWikiWorkflows,
+    SQLiteWikiWorkflows,
+    SqlWikiWorkflows,
+    WikiRole,
+    WikiWorkflows,
+    WikiWorkflowSetting,
+)
 from azathoth.wiki.shapes import (
     MAX_ALIASES,
     MAX_COMPARTMENT_LENGTH,
@@ -88,6 +97,7 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "MAX_ROLE_MODELS",
     "MAX_TOPIC_DEPTH",
     "PageLink",
     "ReachedSubject",
@@ -135,13 +145,19 @@ __all__ = [
     "ClaimRecord",
     "ClaimWeight",
     "InMemoryWikiRepository",
+    "InMemoryWikiWorkflows",
     "SQLiteWikiRepository",
+    "SQLiteWikiWorkflows",
     "SqlWikiRepository",
+    "SqlWikiWorkflows",
     "Standing",
     "SubmissionRecord",
     "VerdictRecord",
     "WikiConflictError",
     "WikiRepository",
+    "WikiRole",
+    "WikiWorkflowSetting",
+    "WikiWorkflows",
     "standing_of",
     "InMemoryRunMemory",
     "RunMemory",

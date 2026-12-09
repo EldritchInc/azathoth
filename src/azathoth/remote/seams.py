@@ -107,6 +107,7 @@ class Action(StrEnum):
     READ_WIKI_EVIDENCE = "read_wiki_evidence"
     SUBMIT_WIKI = "submit_wiki"
     GRANT_WIKI = "grant_wiki"
+    JUDGE_WIKI = "judge_wiki"
     MANAGE_TOKENS = "manage_tokens"
 
     @property
@@ -137,6 +138,7 @@ _DESCRIPTIONS: Final[Mapping[Action, str]] = {
     Action.SET_BUDGET: "set budgets",
     Action.SUBMIT_WIKI: "submit to the wiki",
     Action.GRANT_WIKI: "grant wiki compartments",
+    Action.JUDGE_WIKI: "name the wiki judge and weigher",
 }
 """The actions whose description is worded rather than read from their value."""
 
@@ -243,6 +245,8 @@ class AuditEventKind(StrEnum):
     WIKI_SUBMITTED = "wiki_submitted"
     WIKI_GRANTED = "wiki_granted"
     WIKI_REVOKED = "wiki_revoked"
+    WIKI_WORKFLOW_SET = "wiki_workflow_set"
+    WIKI_WORKFLOW_CLEARED = "wiki_workflow_cleared"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -298,6 +302,8 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.WIKI_SUBMITTED: Action.SUBMIT_WIKI,
     AuditEventKind.WIKI_GRANTED: Action.GRANT_WIKI,
     AuditEventKind.WIKI_REVOKED: Action.GRANT_WIKI,
+    AuditEventKind.WIKI_WORKFLOW_SET: Action.JUDGE_WIKI,
+    AuditEventKind.WIKI_WORKFLOW_CLEARED: Action.JUDGE_WIKI,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,
