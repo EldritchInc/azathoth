@@ -20,7 +20,8 @@ The engine checks a submission's shape, never its meaning:
 Submission
 ├── subjects      the subjects it introduces, each a Subject: id, name and aliases
 ├── claims        1 to 100, at most one per subject and scope
-│   └── Claim     subject_id, scope ("" for the whole subject), value, lifetime
+│   └── Claim     subject_id, scope ("" for the whole subject), value, lifetime,
+│                 links_to (the subject it links to, if any)
 ├── evidence      1 to 100
 │   └── Evidence  source, compartments (1 to 50), kind, content, given_at,
 │                 source_is_caller
@@ -130,9 +131,48 @@ visible, and what stands is worked out from the claims that are.
   weighed. `claim_evidence` and `evidence_digest` give a weigher what it
   weighs.
 
+# Pages
+
+A page is worked out, never written
+([ADR 0167](../../../docs/adrs/0167-work-out-pages-links-and-topics-from-claims.md)).
+`page_of` works a subject's `SubjectPage` out at a moment, for a reader,
+from the claims the wiki accepted, and nothing about it is stored:
+
+- `claims`: what stands in each scope, by scope.
+- `links`: the subjects its standing claims link to, through a claim's
+  `links_to`; a claim never links to its own subject, and a submission
+  linking to a subject neither kept nor introduced is refused.
+- `topics`: the topics it is in. A subject is in a topic when its claim in
+  the scope `topic:<id>` stands and links to that topic, which
+  `topic_scope` names and `topic_of` reads back.
+- `backlinks` and `members`: the subjects whose standing claims link to
+  it, other than in its topic scope, and those that do, for a topic.
+
+Only claims whose evidence the reader may see count, and a subject at the
+other end of a link is named only when something of it is visible to the
+reader; otherwise a `PageLink` gives only its id. `reached_topics` and
+`reached_members` walk nested topics level by level, each subject once,
+1 to `MAX_TOPIC_DEPTH` levels, each `ReachedSubject` naming the claim that
+reached it. `WikiRepository.linking` finds the claims linking to a
+subject.
+
+`render_summary` writes a page in a few lines from its claims alone:
+
+```text
+The way home from NetCost
+  {"route": "Neptune Ave"}
+  passes: {"side": "north"} -> Asser Levy Park
+Topics: Commutes
+```
+
+A step reads a page as its run through `wiki_page`; `WikiAccess.page`
+reads accepted claims only, so what a tree not started for production
+submitted is never on a page.
+
 # Reaching the Wiki
 
 A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`,
-`wiki_read` and `wiki_page`, on the `wiki` runtime. An operator reads it in every
-compartment, submits outside any run and grants compartments through the
-service API's `wiki`, or `azathoth wiki`, here or on a remote.
+`wiki_read` and `wiki_page`, on the `wiki` runtime. An operator reads it,
+its pages and its topics in every compartment, submits outside any run and
+grants compartments through the service API's `wiki`, or `azathoth wiki`,
+here or on a remote.

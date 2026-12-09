@@ -1,6 +1,6 @@
 # ADR 0165: Give Workflows the Mechanics of a Wiki
 
-- Status: Accepted; amended by ADR 0166
+- Status: Accepted; amended by ADR 0166, ADR 0167
 - Date: 2026-12-08
 
 ## Context
