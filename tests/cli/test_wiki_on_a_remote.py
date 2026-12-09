@@ -17,7 +17,7 @@ import pytest
 from azathoth import api
 from azathoth.persistence.repositories import open_repositories
 from azathoth.revisions import AUTHOR_VARIABLE
-from azathoth.wiki import Submission, WikiJudging
+from azathoth.wiki import Submission, WikiJudging, WikiRole
 from tests.api.test_runs import COUNT_WORKFLOW_ID, stock
 from tests.api.test_wiki import submission as introducing
 from tests.cli.test_catalog_on_a_remote import ALPHA
@@ -26,6 +26,7 @@ from tests.cli.test_remote_option import Reaching
 from tests.cli.test_wiki_workflow_commands import JEV, serve
 from tests.cli.test_workflow_run import configure_database
 from tests.remote.test_call_routes import ERIS, Served
+from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID, WEIGHER_WORKFLOW_ID, fitting_workflow
 from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, verdict
 
 MISSING = "c1650000-0000-4000-8000-0000000009fe"
@@ -38,7 +39,7 @@ def started(
 ) -> Iterator[UUID]:
     """Hold an accepted submission and a grant here, copy them to a remote, and name it `origin`.
 
-    The instance holds the word count workflow; the providers here and at the
+    The instance holds a judge, a weigher and the word count workflow; the providers here and at the
     remote serve Alpha, Beta and Jev, and the portfolio authorizes Alpha and
     Jev. Return the accepted submission's ID.
     """
@@ -53,6 +54,8 @@ def started(
         accepted = instance.wiki.submit(introducing()).receipt.submission_id
         instance.wiki.grant("Bob", "work")
         stock(instance)
+        instance.workflows.import_document(fitting_workflow(WikiRole.JUDGE))
+        instance.workflows.import_document(fitting_workflow(WikiRole.WEIGHER))
         instance.portfolio.add(ALPHA.identifier)
         instance.portfolio.add(JEV.identifier)
         instance.remotes.add("origin", URL, token_variable=TOKEN_VARIABLE)
@@ -78,7 +81,7 @@ def script(
 ) -> list[tuple[str, ...]]:
     """Return the script both sides run, each step one command."""
 
-    subject, workflow = str(SUBJECT), str(COUNT_WORKFLOW_ID)
+    subject, judge, weigher = str(SUBJECT), str(JUDGE_WORKFLOW_ID), str(WEIGHER_WORKFLOW_ID)
     models = ("--judge-model", ALPHA.identifier, "--decision-model", JEV.identifier)
 
     return [
@@ -108,11 +111,12 @@ def script(
         ("wiki", "revoke", "Alice", "family"),
         ("wiki", "revoke", "Alice", "family"),
         ("wiki", "judge", "show"),
-        ("wiki", "judge", "set", workflow, *models),
-        ("wiki", "judge", "set", workflow, "--judge-model", JEV.identifier, *models[2:]),
+        ("wiki", "judge", "set", judge, *models),
+        ("wiki", "judge", "set", judge, "--judge-model", JEV.identifier, *models[2:]),
         ("wiki", "judge", "set", MISSING, *models),
+        ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), *models),
         ("wiki", "judge", "show", "--output", "json"),
-        ("wiki", "weigher", "set", workflow, *models),
+        ("wiki", "weigher", "set", weigher, *models),
         ("wiki", "weigher", "show"),
         ("wiki", "weigher", "clear"),
         ("wiki", "weigher", "clear"),
@@ -144,9 +148,11 @@ def test_every_wiki_command_says_the_same_here_and_on_a_remote(
         ("wiki", "submit", "bad.json"),
         ("wiki", "grant", "Alice", ""),
         ("wiki", "revoke", "Alice", "family"),
-        ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), "--judge-model", JEV.identifier)
+        ("wiki", "judge", "set", str(JUDGE_WORKFLOW_ID), "--judge-model", JEV.identifier)
         + ("--decision-model", JEV.identifier),
         ("wiki", "judge", "set", MISSING, "--judge-model", ALPHA.identifier)
+        + ("--decision-model", JEV.identifier),
+        ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), "--judge-model", ALPHA.identifier)
         + ("--decision-model", JEV.identifier),
         ("wiki", "weigher", "clear"),
     ]

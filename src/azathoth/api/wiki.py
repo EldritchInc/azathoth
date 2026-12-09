@@ -54,6 +54,7 @@ from azathoth.wiki import (
     WikiRole,
     WikiSubmissionError,
     WikiWorkflowSetting,
+    contract_violations,
     page_of,
     reached_members,
     reached_topics,
@@ -346,8 +347,11 @@ class Wiki:
 
         It names at least one judge model, a language model, and at least
         one decision model, each served now and authorized by the
-        portfolio. Who names them, as the author the instance records, and
-        when, are recorded; every earlier naming is kept.
+        portfolio. The workflow's latest revision must fit the role: declare
+        an input and an output schema that take what the role is given and
+        allow every answer it may give, as `contract_violations` checks.
+        Who names them, as the author the instance records, and when, are
+        recorded; every earlier naming is kept.
 
         It is the `judge_wiki` action (ADR 0168).
 
@@ -356,6 +360,7 @@ class Wiki:
             InvalidArgumentError: A kind of model is not named, a model is
                 named twice or not by provider, a judge model is a decision
                 model, or a decision model is not one.
+            InvalidArgumentError: The workflow does not fit the role.
             NotFoundError: The instance holds no such workflow, or no
                 configured provider serves a model.
             ModelNotAuthorizedError: The portfolio does not authorize a model.
@@ -379,9 +384,17 @@ class Wiki:
             raise InvalidArgumentError(_first_error(exc)) from exc
 
         repositories = self._repositories()
+        specification = repositories.workflows.get(workflow_id)
 
-        if repositories.workflows.get(workflow_id) is None:
+        if specification is None:
             raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+        unfit = contract_violations(named, specification)
+
+        if unfit:
+            raise InvalidArgumentError(
+                f"Workflow {workflow_id} does not fit a {named.value}: {'; '.join(unfit)}."
+            )
 
         for identifier in (*asked.judge_models, *asked.decision_models):
             decides = ModelModality.DECISION.value in self._models.get(identifier).output_modalities

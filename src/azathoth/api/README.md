@@ -625,7 +625,11 @@ The wiki names a workflow to judge it and one to weigh it, each a
 `WikiRole`, with the models their runs may use (ADR 0168).
 `wiki.set_workflow` names at least one judge model, a language model, and
 at least one decision model, each served now and authorized by the
-portfolio, and records who named them and when. `wiki.workflow` says what
+portfolio, and records who named them and when. The workflow's latest
+revision must fit the role: declare the input and output schemas published
+in `docs/schemas`, or ones taking what the role is given and allowing every
+answer it may give; one that does not is an `InvalidArgumentError` saying
+why. `wiki.workflow` says what
 is named now, which revision of the workflow is in production, the one a
 run of it would be, and every naming and clearing before.
 

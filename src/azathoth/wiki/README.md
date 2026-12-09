@@ -81,6 +81,36 @@ step attempt's key with the submission kept. How often each was seen or
 made is the one thing updated in place, and `evidence_digest`, which a
 weight answers for, leaves it out.
 
+# What the Judge and Weigher Are Given
+
+The instance names a workflow to judge the wiki and one to weigh it, each
+a `WikiRole`, with the models its runs may use: at least one judge model,
+a language model, and at least one decision model (ADR 0168).
+Every naming and clearing is kept in `wiki_workflows`.
+
+`judge_input` builds what a judge is given, a `JudgeInput`: its role's
+`RoleModels`, the submission with its evidence as recorded and counted,
+what stands in each subject and scope it claims, and the earlier
+submissions of its subjects rejected or found insufficient, with their
+verdicts. A judge returns a `JudgeOutput`, which `verdict` turns into a
+verdict naming the judge revision that ran. `weigh_input` builds a
+`WeighInput`: the models, a claim and its end, the evidence it stands on
+with its `evidence_digest`, and what stands in its scope. A weigher
+returns a `WeighOutput`, a weight of any shape.
+
+Their schemas are published in `docs/schemas` as `wiki-judge-input.json`,
+`wiki-judge-output.json`, `wiki-weigher-input.json` and
+`wiki-weigher-output.json`, and written again with:
+
+```bash
+python -m azathoth.wiki docs/schemas
+```
+
+A workflow fits a role when it declares an input and an output schema, its
+input schema takes each input `contract_examples` builds, and its output
+schema allows each kind of answer there. `contract_violations` says why
+one does not; a workflow that does not fit is never named.
+
 # Who Writes Where
 
 A root run records who started it, its caller, as a `workflow.run.caller`
