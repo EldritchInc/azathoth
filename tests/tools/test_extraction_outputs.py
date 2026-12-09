@@ -214,8 +214,8 @@ def test_an_implementation_dumps_its_extraction_output() -> None:
         ),
         pytest.param(
             {"content_inputs": ()},
-            "An extraction output holds what a tool extracted from its content inputs, "
-            "so an implementation with one takes at least one content input.",
+            "An extraction output holds what a tool extracted from its content inputs or its "
+            "extraction source, so an implementation with one takes at least one of them.",
             id="no-content-inputs",
         ),
     ],

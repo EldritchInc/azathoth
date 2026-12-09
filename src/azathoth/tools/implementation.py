@@ -92,6 +92,12 @@ class ToolImplementation(BaseModel):
     output holding what the tool extracted from them, which the engine checks,
     keeps and records, and replaces with a handle naming it (ADR 0114). An
     implementation without one serializes without it.
+
+    A process implementation may instead, or as well, name one of its inputs
+    its extraction source: its extraction output is then of the value it was
+    given in that input, such as a step's output, which the engine keeps as
+    the extraction's source (ADR 0168). An implementation without one
+    serializes without it.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -119,6 +125,8 @@ class ToolImplementation(BaseModel):
     content_inputs: tuple[str, ...] = ()
 
     extraction_output: str | None = None
+
+    extraction_source: str | None = None
 
     mcp: McpToolBinding | None = None
 
@@ -160,14 +168,21 @@ class ToolImplementation(BaseModel):
 
     @model_validator(mode="after")
     def validate_extraction_output(self) -> Self:
-        """Require a well-formed extraction output, only beside content inputs.
+        """Require a well-formed extraction output, beside content inputs or an extraction source.
 
         Raises:
-            ValueError: The name is malformed, or the implementation takes no
-                content inputs to extract from.
+            ValueError: The name is malformed, the implementation has nothing
+                to extract from, or it names an extraction source without an
+                extraction output.
         """
 
         if self.extraction_output is None:
+            if self.extraction_source is not None:
+                raise ValueError(
+                    "An extraction source names the input a tool extracts from, so an "
+                    "implementation with one names its extraction output."
+                )
+
             return self
 
         if _CONTENT_INPUT_NAME.fullmatch(self.extraction_output) is None:
@@ -176,10 +191,40 @@ class ToolImplementation(BaseModel):
                 "digits and underscores."
             )
 
-        if not self.content_inputs:
+        if not self.content_inputs and self.extraction_source is None:
             raise ValueError(
-                "An extraction output holds what a tool extracted from its content inputs, "
-                "so an implementation with one takes at least one content input."
+                "An extraction output holds what a tool extracted from its content inputs or "
+                "its extraction source, so an implementation with one takes at least one of "
+                "them."
+            )
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_extraction_source(self) -> Self:
+        """Require a well-formed extraction source, only on process implementations (ADR 0168).
+
+        Raises:
+            ValueError: Another runtime declares one, its name is malformed,
+                or it is also one of the implementation's content inputs.
+        """
+
+        name = self.extraction_source
+
+        if name is None:
+            return self
+
+        if self.runtime != PROCESS_TOOL_RUNTIME:
+            raise ValueError("Only process tool implementations may take an extraction source.")
+
+        if _CONTENT_INPUT_NAME.fullmatch(name) is None:
+            raise ValueError(
+                f"Extraction source {name!r} must be a name of letters, digits and underscores."
+            )
+
+        if name in self.content_inputs:
+            raise ValueError(
+                f"Input {name!r} cannot be both a content input and the extraction source."
             )
 
         return self
@@ -311,7 +356,7 @@ class ToolImplementation(BaseModel):
         if self.runtime == MCP_TOOL_RUNTIME:
             serialized.pop("entrypoint", None)
 
-        for name in ("environment", "content_inputs", "extraction_output"):
+        for name in ("environment", "content_inputs", "extraction_output", "extraction_source"):
             if not serialized.get(name):
                 serialized.pop(name, None)
 
