@@ -31,6 +31,7 @@ from azathoth.wiki.shapes import (
     MAX_REASON_LENGTH,
     MAX_SCOPE_LENGTH,
     MAX_SOURCE_LENGTH,
+    TOPIC_SCOPE_PREFIX,
     Claim,
     Evidence,
     EvidenceSighting,
@@ -50,6 +51,8 @@ from azathoth.wiki.shapes import (
     evidence_identity,
     shape_digest,
     submission_identity,
+    topic_of,
+    topic_scope,
 )
 from azathoth.wiki.storage import (
     MAX_SUBMISSION_KEY_LENGTH,
@@ -84,6 +87,7 @@ __all__ = [
     "MAX_REASON_LENGTH",
     "MAX_SCOPE_LENGTH",
     "MAX_SOURCE_LENGTH",
+    "TOPIC_SCOPE_PREFIX",
     "Claim",
     "Evidence",
     "EvidenceSighting",
@@ -103,6 +107,8 @@ __all__ = [
     "evidence_identity",
     "shape_digest",
     "submission_identity",
+    "topic_of",
+    "topic_scope",
     "MAX_SUBMISSION_KEY_LENGTH",
     "WIKI_TABLES",
     "ClaimEnd",

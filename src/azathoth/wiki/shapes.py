@@ -58,6 +58,9 @@ MAX_KIND_LENGTH: Final = 100
 MAX_REASON_LENGTH: Final = 2_000
 """The most characters a reason, or one missing item, holds."""
 
+TOPIC_SCOPE_PREFIX: Final = "topic:"
+"""What begins a topic's own scope: `topic:` and the topic subject's id (ADR 0167)."""
+
 MAX_ITEMS: Final = 100
 """The most claims, evidence or missing items one submission or verdict holds."""
 
@@ -226,12 +229,41 @@ class Lifetime(BaseModel):
 # Claims and evidence
 
 
+def topic_scope(
+    topic_id: UUID,
+) -> str:
+    """Return the scope a claim putting a subject in a topic is made in."""
+
+    return f"{TOPIC_SCOPE_PREFIX}{topic_id}"
+
+
+def topic_of(
+    scope: str,
+) -> UUID | None:
+    """Return the topic a scope is the scope of, or None for any other scope.
+
+    Raises:
+        ValueError: The scope begins as a topic's does, but names no topic.
+    """
+
+    if not scope.startswith(TOPIC_SCOPE_PREFIX):
+        return None
+
+    try:
+        return UUID(scope.removeprefix(TOPIC_SCOPE_PREFIX))
+    except ValueError as exc:
+        raise ValueError(f"A topic's scope names the topic's id, not {scope!r}.") from exc
+
+
 class Claim(BaseModel):
-    """A value of a subject, in a scope, for a lifetime.
+    """A value of a subject, in a scope, for a lifetime, and the subject it links to, if any.
 
     The scope is a name a workflow chooses ("by car", "at rush hour"), or
     empty for none; claims of one subject in different scopes are different
-    claims.
+    claims. A claim may link its subject to another, `links_to`: its scope
+    says how, and its value what is said of the link. A topic is a subject
+    like any other: a claim in the scope `topic:<topic id>` puts its subject
+    in that topic, and links to it (ADR 0167).
     """
 
     model_config = _FROZEN
@@ -240,6 +272,23 @@ class Claim(BaseModel):
     scope: str = ""
     value: JsonValue
     lifetime: Lifetime
+    links_to: UUID | None = None
+
+    @model_validator(mode="after")
+    def check_link(
+        self,
+    ) -> Self:
+        """Require a link to another subject, and a claim in a topic's scope to link to it."""
+
+        if self.links_to == self.subject_id:
+            raise ValueError("A claim links its subject to another, never its own.")
+
+        topic = topic_of(self.scope)
+
+        if topic is not None and self.links_to != topic:
+            raise ValueError(f"A claim in the scope of topic {topic} links to that topic.")
+
+        return self
 
     @field_validator("scope")
     @classmethod
@@ -839,6 +888,7 @@ __all__ = [
     "MAX_REASON_LENGTH",
     "MAX_SCOPE_LENGTH",
     "MAX_SOURCE_LENGTH",
+    "TOPIC_SCOPE_PREFIX",
     "Claim",
     "Evidence",
     "EvidenceSighting",
@@ -858,4 +908,6 @@ __all__ = [
     "evidence_identity",
     "shape_digest",
     "submission_identity",
+    "topic_of",
+    "topic_scope",
 ]

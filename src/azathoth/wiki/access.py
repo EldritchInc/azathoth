@@ -196,6 +196,17 @@ class WikiAccess:
                     f"Subject {claim.subject_id} is not kept; a submission may introduce it."
                 )
 
+            linked = claim.links_to
+
+            if (
+                linked is not None
+                and linked not in introduced
+                and self._wiki.subject(linked) is None
+            ):
+                raise WikiSubmissionError(
+                    f"Subject {linked} a claim links to is not kept; a submission may introduce it."
+                )
+
         record = SubmissionRecord(
             submission=submission,
             evidence=record_evidence(
