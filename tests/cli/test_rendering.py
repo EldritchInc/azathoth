@@ -3,8 +3,12 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+import pytest
+
 from azathoth.cli import render_workflow_run
+from azathoth.cli.rendering.costs import UNKNOWN_BASIS_NOTE, render_cost_line
 from azathoth.context import Context
+from azathoth.costs import CostBasis
 from azathoth.execution import ExecutionResult
 from azathoth.strategies import StrategyExecutionMetrics
 from azathoth.workflows import (
@@ -185,7 +189,8 @@ def test_workflow_run_rendering_includes_execution_metrics() -> None:
     assert "Completion Tokens: 5\n" in rendered
     assert "Total Tokens: 15\n" in rendered
     assert "Latency: 250 ms\n" in rendered
-    assert "Estimated Cost: $0.001234\n" in rendered
+    assert "Billed Cost: $0.001234\n" in rendered
+    assert "Estimated Cost:" not in rendered
 
 
 def test_workflow_run_rendering_uses_json_for_structured_output() -> None:
@@ -238,7 +243,7 @@ def test_workflow_run_rendering_omits_absent_metrics() -> None:
     assert "Provider:" not in rendered
     assert "Model:" not in rendered
     assert "Total Tokens:" not in rendered
-    assert "Estimated Cost:" not in rendered
+    assert "Cost:" not in rendered
 
     assert 'Output:\n"success"' in rendered
 
@@ -254,3 +259,71 @@ def test_workflow_run_rendering_includes_failed_step_evidence() -> None:
     assert "Attempts: 1\n" in rendered
 
     assert "Error: RuntimeError: The eldritch machine rejected reality." in rendered
+
+
+def with_cost(
+    run: WorkflowRun,
+    provider: str | None,
+    cost_usd: float | None,
+    basis: CostBasis | None,
+) -> WorkflowRun:
+    """Return a run whose one step cost this much, known this way."""
+
+    (step,) = run.steps
+
+    assert step.execution is not None
+    assert step.execution.metrics is not None
+
+    metrics = step.execution.metrics.model_copy(
+        update={"provider": provider, "estimated_cost_usd": cost_usd, "cost_basis": basis}
+    )
+    execution = step.execution.model_copy(update={"metrics": metrics})
+    attempts = tuple(
+        attempt.model_copy(update={"execution": execution}) for attempt in step.attempts
+    )
+
+    return run.model_copy(
+        update={"steps": (step.model_copy(update={"execution": execution, "attempts": attempts}),)}
+    )
+
+
+@pytest.mark.parametrize(
+    ("provider", "basis", "line"),
+    [
+        ("openrouter", "billed", "Billed Cost: $0.163116\n"),
+        ("bedrock", "estimated", "Estimated Cost: $0.163116\n"),
+        ("openrouter", "estimated", "Estimated Cost: $0.163116\n"),
+        ("anthropic", None, "Estimated Cost: $0.163116\n"),
+        ("openrouter", None, "Billed Cost: $0.163116\n"),
+        (None, None, f"Cost: $0.163116 {UNKNOWN_BASIS_NOTE}\n"),
+    ],
+    ids=[
+        "billed",
+        "estimated",
+        "estimated-by-a-provider-that-bills",
+        "recorded-before-1.5-and-priced",
+        "recorded-before-1.5-and-billed",
+        "basis-unknown",
+    ],
+)
+def test_a_steps_cost_is_named_by_how_it_is_known(
+    provider: str | None,
+    basis: CostBasis | None,
+    line: str,
+) -> None:
+    rendered = render_workflow_run(with_cost(successful_run(), provider, 0.163116, basis))
+
+    assert line in rendered
+    assert rendered.count("Cost: $") == 1
+
+
+def test_a_step_with_no_cost_names_none() -> None:
+    rendered = render_workflow_run(with_cost(successful_run(), "openrouter", None, None))
+
+    assert "Cost:" not in rendered
+
+
+def test_a_cost_line_never_calls_one_basis_the_other() -> None:
+    assert render_cost_line(0.5, "billed") == "Billed Cost: $0.500000"
+    assert render_cost_line(0.5, "estimated") == "Estimated Cost: $0.500000"
+    assert render_cost_line(0.5, None) == f"Cost: $0.500000 {UNKNOWN_BASIS_NOTE}"
