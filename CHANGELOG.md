@@ -6,6 +6,50 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## 1.7.4
+
+Azathoth 1.7.4 says how each step's cost is known. `workflow run` and
+`run show` printed every step's cost as "Estimated Cost", even one its
+provider billed, so a run's own report said otherwise than
+`azathoth spend`, which has kept billed and estimated cost apart
+[since 1.5](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0132-spend-and-reports.md). It changes no step's
+behavior and nothing a run records, and the AWS stack runs nothing
+differently, so it was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Costs in Run Reports
+
+- `workflow run` and `run show` print a step's cost as `Billed Cost` when
+  its provider reported what it charged, and `Estimated Cost` when
+  Azathoth priced it. The basis is the one `azathoth spend` totals by: the
+  call's own, or, for a cost recorded before 1.5, its provider's, so
+  OpenRouter's is billed and every other provider's estimated. A cost
+  nothing says the basis of is printed as `Cost`, saying how it is known
+  was not recorded, and never called one or the other.
+- The service API's `StepMetrics` carries the same basis, as `cost_basis`:
+  `billed`, `estimated`, or `null` for a step with no cost.
+
+### Upgrading From 1.7.3
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10. `StepMetrics` gains a
+field, as the service API grows within 1.x, and a client before 1.7.4
+refuses a field it does not know: upgrade a client that reads runs from a
+1.7.4 remote, as `run show --remote` does, along with the remote.
+
 ## 1.7.3
 
 Azathoth 1.7.3 lets a workflow cite what it fetched. A cited step could

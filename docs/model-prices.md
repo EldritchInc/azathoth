@@ -72,7 +72,9 @@ When a provider says what a call cost, the call is billed at that. When it
 does not, Azathoth estimates it from the model's price: prompt tokens at
 the input price, those read from the cache at the cached price, those
 written to it at the write price, and output tokens at the output price.
-`azathoth spend` reports billed and estimated costs apart.
+`azathoth spend` reports billed and estimated costs apart, and `workflow
+run` and `run show` name each step's cost `Billed Cost` or `Estimated Cost`
+by the same rule.
 
 ## Troubleshooting
 
