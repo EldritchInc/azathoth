@@ -201,7 +201,7 @@ azathoth --help
 ```
 
 `azathoth --version` prints the installed version, for example
-`azathoth 1.7.3`.
+`azathoth 1.7.4`.
 
 Then confirm that the `python` on your `PATH` is the venv's, and that it can
 import Azathoth. Azathoth's child-process tools depend on this:

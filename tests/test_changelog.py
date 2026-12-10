@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.4": range(169, 169),
     "1.7.3": range(168, 169),
     "1.7.2": range(159, 159),
     "1.7.1": range(158, 159),
@@ -46,6 +47,9 @@ records after `main`'s, so its range starts past the numbers `main` holds.
 """
 
 NEXT_ADR = RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))].stop
+
+RELEASE_1_7_4 = "1.7.4"
+"""The entry that records 1.7.4."""
 
 RELEASE_1_7_3 = "1.7.3"
 """The entry that records 1.7.3."""
@@ -151,6 +155,7 @@ def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
     assert releases == [
+        "1.7.4",
         "1.7.3",
         "1.7.2",
         "1.7.1",
@@ -240,8 +245,17 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.7.2") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.7.3") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
+        )
+
+
+def test_1_7_3s_upgrade_from_1_7_2_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_7_3)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.7.2") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
         )
 
 
@@ -266,6 +280,33 @@ def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
 def test_a_release_may_make_no_decision() -> None:
     assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
     assert cited_numbers(RELEASE_1_7_2) == set()
+
+
+def test_1_7_4_made_no_decision_and_carries_out_the_one_spend_keeps() -> None:
+    assert list(RELEASE_DECISIONS[RELEASE_1_7_4]) == []
+    assert cited_numbers(RELEASE_1_7_4) == set()
+    assert f"]({REPOSITORY}/docs/adrs/0132-spend-and-reports.md)" in entry(RELEASE_1_7_4)
+
+
+def test_1_7_4_says_what_it_fixes_and_that_it_changes_nothing_else() -> None:
+    release = " ".join(entry(RELEASE_1_7_4).split())
+
+    assert "Azathoth 1.7.4 says how each step's cost is known" in release
+    assert "`Billed Cost`" in release
+    assert "`Estimated Cost`" in release
+    assert "`cost_basis`" in release
+    assert "never called one or the other" in release
+    assert "It changes no step's behavior and nothing a run records" in release
+    assert "The database schema is unchanged, at version 10" in release
+    assert "so it was not deployed to an AWS sandbox" in release
+    assert f"]({REPOSITORY}/docs/release-validation.md#9-the-aws-deployment)" in release
+
+
+def test_1_7_4_says_an_older_client_must_upgrade_to_read_a_1_7_4_remote() -> None:
+    release = " ".join(entry(RELEASE_1_7_4).split())
+
+    assert "a client before 1.7.4 refuses a field it does not know" in release
+    assert "`run show --remote`" in release
 
 
 def test_1_7_3_made_one_decision_numbered_after_mains() -> None:
