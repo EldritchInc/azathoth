@@ -120,7 +120,7 @@ from azathoth.sensitivity import (
     may_receive,
     restricted_refusal,
 )
-from azathoth.strategies import Strategy
+from azathoth.strategies import Strategy, StrategyExecutionMetrics
 from azathoth.telemetry import Telemetry
 from azathoth.telemetry.invocations import traced_job_invoker
 from azathoth.telemetry.runs import tracing_runner
@@ -1533,6 +1533,20 @@ def _run_input(
     return False, None
 
 
+def _step_metrics(
+    metrics: StrategyExecutionMetrics,
+) -> StepMetrics:
+    """Return the API's view of what a step measured, saying how its cost is known.
+
+    The basis is the one `azathoth spend` reads: the call's own, or, for a
+    cost recorded before 1.5, its provider's (ADR 0132).
+    """
+
+    measured = metrics.model_dump(include=set(StepMetrics.model_fields) - {"cost_basis"})
+
+    return StepMetrics(**measured, cost_basis=metrics.known_cost_basis)
+
+
 def _step_detail(
     step: WorkflowStepRun,
 ) -> RunStepDetail:
@@ -1550,11 +1564,7 @@ def _step_detail(
         started_at=step.attempts[0].started_at if step.attempts else None,
         completed_at=step.attempts[-1].completed_at if step.attempts else None,
         strategy=execution.strategy_name if execution is not None else None,
-        metrics=(
-            StepMetrics(**metrics.model_dump(include=set(StepMetrics.model_fields)))
-            if metrics is not None
-            else None
-        ),
+        metrics=_step_metrics(metrics) if metrics is not None else None,
         output=execution.output if execution is not None else None,
         values={value.name: value.value for value in step.values},
         failures=tuple(
