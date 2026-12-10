@@ -74,7 +74,9 @@ the input price, those read from the cache at the cached price, those
 written to it at the write price, and output tokens at the output price.
 `azathoth spend` reports billed and estimated costs apart, and `workflow
 run` and `run show` name each step's cost `Billed Cost` or `Estimated Cost`
-by the same rule.
+by the same rule. A tool calls no model, so neither names a cost for it:
+what a tool's server charges, such as an MCP server's price per call, is
+not known to Azathoth.
 
 ## Troubleshooting
 
