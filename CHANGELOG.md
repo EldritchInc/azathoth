@@ -6,6 +6,49 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## 1.7.5
+
+Azathoth 1.7.5 names a step's cost in a run report only where Azathoth
+knows one. 1.7.4 printed every tool step's recorded $0 as a cost whose
+basis was not recorded. A tool calls no model, so its own work costs
+nothing Azathoth knows of, and `azathoth spend` counts none. It changes no
+step's behavior and nothing a run records, and the AWS stack runs nothing
+differently, so it was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Costs in Run Reports
+
+- `workflow run` and `run show` name no cost for a step that called no
+  model and started nothing that cost anything, such as a tool's. A tool's
+  own charges, such as an MCP server's for each call, are its server's to
+  report: Azathoth does not know them, and `azathoth spend` does not count
+  them.
+- A step that called no model but started child runs, as `run_workflow`
+  does, carries what they cost, summed whatever their basis. Its report
+  names that as `Child Runs Cost`, saying billed and estimated are together
+  there and that `azathoth spend` keeps them apart.
+- A model call's cost is named as 1.7.4 names it: `Billed Cost`,
+  `Estimated Cost`, or `Cost` saying how it is known was not recorded.
+
+### Upgrading From 1.7.4
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10, and so is the service
+API.
+
 ## 1.7.4
 
 Azathoth 1.7.4 says how each step's cost is known. `workflow run` and

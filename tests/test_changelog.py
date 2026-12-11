@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.5": range(169, 169),
     "1.7.4": range(169, 169),
     "1.7.3": range(168, 169),
     "1.7.2": range(159, 159),
@@ -47,6 +48,9 @@ records after `main`'s, so its range starts past the numbers `main` holds.
 """
 
 NEXT_ADR = RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))].stop
+
+RELEASE_1_7_5 = "1.7.5"
+"""The entry that records 1.7.5."""
 
 RELEASE_1_7_4 = "1.7.4"
 """The entry that records 1.7.4."""
@@ -155,6 +159,7 @@ def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
     assert releases == [
+        "1.7.5",
         "1.7.4",
         "1.7.3",
         "1.7.2",
@@ -245,8 +250,17 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.7.3") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.7.4") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
+        )
+
+
+def test_1_7_4s_upgrade_from_1_7_3_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_7_4)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.7.3") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
         )
 
 
@@ -280,6 +294,23 @@ def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
 def test_a_release_may_make_no_decision() -> None:
     assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
     assert cited_numbers(RELEASE_1_7_2) == set()
+
+
+def test_1_7_5_made_no_decision() -> None:
+    assert list(RELEASE_DECISIONS[RELEASE_1_7_5]) == []
+    assert cited_numbers(RELEASE_1_7_5) == set()
+
+
+def test_1_7_5_says_what_it_fixes_and_that_it_changes_nothing_else() -> None:
+    release = " ".join(entry(RELEASE_1_7_5).split())
+
+    assert "Azathoth 1.7.5 names a step's cost in a run report only where Azathoth" in release
+    assert "1.7.4 printed every tool step's recorded $0" in release
+    assert "Azathoth does not know them, and `azathoth spend` does not count them" in release
+    assert "`Child Runs Cost`" in release
+    assert "It changes no step's behavior and nothing a run records" in release
+    assert "The database schema is unchanged, at version 10, and so is the service API" in release
+    assert "so it was not deployed to an AWS sandbox" in release
 
 
 def test_1_7_4_made_no_decision_and_carries_out_the_one_spend_keeps() -> None:
