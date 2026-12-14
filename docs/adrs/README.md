@@ -190,3 +190,4 @@ requests that made it:
 - [ADR 0165: Give Workflows the Mechanics of a Wiki](0165-give-workflows-the-mechanics-of-a-wiki.md)
 - [ADR 0166: Keep Evidence Seen Again Once, and Count It](0166-keep-evidence-seen-again-once-and-count-it.md)
 - [ADR 0167: Work Out Pages, Links and Topics From Claims](0167-work-out-pages-links-and-topics-from-claims.md)
+- [ADR 0168: Extract a Citable Source From a Value a Tool Was Given](0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)
