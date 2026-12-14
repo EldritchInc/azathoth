@@ -6,6 +6,97 @@ release dates are on the
 [GitHub releases](https://github.com/EldritchInc/azathoth/releases) and on
 [PyPI](https://pypi.org/project/azathoth-ai/#history).
 
+## 1.7.6
+
+Azathoth 1.7.6 waits for a model that thinks before it answers. It gave up
+on OpenRouter's and Bedrock's after 30 seconds, and the AI Gateway's after
+60, while the providers reached on their own keys waited 600, so a thinking
+model failed on one provider and answered on another. A child workflow run
+by `run_workflow` had 55 seconds, whatever it called.
+
+This release changes what the image runs on AWS: the stack's workers give
+an OpenRouter or Bedrock call 600 seconds. Release validation requires a
+release that changes what the stack runs to be deployed to an AWS sandbox
+before it ships, and no sandbox was available, so this release was not
+deployed. The template was read, the worker run against botocore's
+`Stubber` and the S3 tools against a stand-in for S3, as for every
+release; what only a real deployment proves, that the stack's workers run
+jobs on real SQS and S3, is unproven for 1.7.6, as what 1.7.1, 1.7.0,
+1.6.0, 1.5.0, 1.4.0 and 1.3.0 left unproven still is
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+1.7.6 is made from `release-1.7` while 1.8 is under way on `main`.
+
+### Model Call Timeouts
+
+- Every hosted provider waits 600 seconds for a model's answer: OpenRouter,
+  Bedrock, the AI Gateway, Anthropic, OpenAI, Google, Mistral, xAI and
+  NanoGPT.
+- `AZATHOTH_MODEL_TIMEOUT_SECONDS` sets another number of seconds for all
+  of them
+  ([Giving a Model Call Longer](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#optional-giving-a-model-call-longer)).
+  A server on your own hardware keeps the timeout its local models document
+  gives it.
+- Listing a provider's models never waits more than 30 seconds, whatever a
+  call may take, so `azathoth model list` stays quick. OpenRouter's and the
+  AI Gateway's listings were given their call timeout before.
+
+### Child Workflows
+
+- `run_workflow`, `loop_workflow` and `map_workflow` grant their child
+  `AZATHOTH_MODEL_TIMEOUT_SECONDS`, so a child waits for a model as long as
+  its parent does.
+- `run_workflow` 1.1.0 takes `child_timeout_seconds`, 55 when a step does
+  not give it, and declares a 24-hour timeout, as `loop_workflow` does, so a
+  step can give a child that calls a thinking model the time it needs
+  ([run_workflow](https://github.com/EldritchInc/azathoth/blob/main/src/azathoth/standard/README.md#run_workflow)).
+  A workflow that names `run_workflow` 1.0.0 runs as it did; to give its
+  child longer, name 1.1.0 in the step.
+
+### Upgrading From 1.7.5
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10, and so is the service
+API.
+
+`azathoth init` installs `run_workflow` 1.1.0, and new revisions of
+`run_workflow` 1.0.0, `loop_workflow` 1.1.0 and `map_workflow` 1.0.0 that
+grant the timeout, under the same versions. Until it runs, a child workflow
+waits 600 seconds for a model whatever its parent's timeout, and a run whose
+step names `run_workflow` 1.1.0 fails with
+`No tool definition satisfies requirement 'run_workflow'.`
+
+What you may notice:
+
+- A call to a provider that has stopped answering fails after 600 seconds
+  where it failed after 30 or 60, so a step's retries take longer to run
+  out. Set `AZATHOTH_MODEL_TIMEOUT_SECONDS` lower to fail sooner.
+- Bedrock tries a call up to three times, so a Bedrock call that never
+  answers can take up to three times its timeout to fail.
+- `loop_workflow` and `map_workflow` give each child 600 seconds unless
+  their settings say otherwise. A child whose model now takes that long
+  needs a larger `child_timeout_seconds`.
+- A value of `AZATHOTH_MODEL_TIMEOUT_SECONDS` that is not a number of
+  seconds above 0 stops every command that reaches a model, with exit
+  status 1:
+
+  ```text
+  AZATHOTH_MODEL_TIMEOUT_SECONDS must be a number of seconds above 0, not 'ten'.
+  ```
+
 ## 1.7.5
 
 Azathoth 1.7.5 names a step's cost in a run report only where Azathoth

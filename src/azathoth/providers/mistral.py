@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
 from azathoth.providers.models import ModelCapability, ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -38,7 +39,7 @@ MISTRAL_API_KEY_VARIABLE: Final = "MISTRAL_API_KEY"
 MISTRAL_BASE_URL: Final = "https://api.mistral.ai/v1"
 """Where Mistral's API is."""
 
-MISTRAL_TIMEOUT_SECONDS: Final = 600.0
+MISTRAL_TIMEOUT_SECONDS: Final = HOSTED_MODEL_TIMEOUT_SECONDS
 """How long a call is given."""
 
 DISCOVERY_TIMEOUT_SECONDS: Final = 30.0
@@ -151,13 +152,14 @@ class MistralModelRegistryLoader:
         self,
         api_key: SecretStr,
         *,
+        timeout_seconds: float = MISTRAL_TIMEOUT_SECONDS,
         base_url: str = MISTRAL_BASE_URL,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._configuration = OpenAICompatibleConfiguration(
             base_url=base_url,
             api_key=api_key,
-            timeout_seconds=MISTRAL_TIMEOUT_SECONDS,
+            timeout_seconds=timeout_seconds,
         )
         self._transport = transport
 

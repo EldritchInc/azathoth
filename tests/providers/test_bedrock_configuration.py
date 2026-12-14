@@ -159,10 +159,10 @@ def test_the_provider_is_named_bedrock() -> None:
 # Configuration
 
 
-def test_configuration_defaults_to_openrouters_timeout_three_attempts_and_no_prices() -> None:
+def test_configuration_defaults_to_600_seconds_three_attempts_and_no_prices() -> None:
     configuration = BedrockConfiguration(region="us-east-1")
 
-    assert configuration.timeout_seconds == 30.0
+    assert configuration.timeout_seconds == 600.0
     assert configuration.max_attempts == 3
     assert configuration.pricing == BedrockPricing()
 

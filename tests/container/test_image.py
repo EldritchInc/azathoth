@@ -154,6 +154,7 @@ def deployment(
         assert initialized.stdout.splitlines() == [
             f"Database: {DATA}/azathoth.db (created)",
             "Installed tool run_workflow@1.0.0 revision 1.",
+            "Installed tool run_workflow@1.1.0 revision 1.",
             "Installed tool loop_workflow@1.1.0 revision 1.",
             "Installed tool map_workflow@1.0.0 revision 1.",
             "Installed tool json_select@1.0.0 revision 1.",

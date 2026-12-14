@@ -314,6 +314,10 @@ Windows PowerShell 5.1, which strips the inner quotes. Use PowerShell 7 (see
 revoked, mistyped, or has reached its credit limit. Check it on the
 [Keys](https://openrouter.ai/keys) page.
 
+**A step that calls a thinking model times out**: Azathoth waits 600
+seconds for an answer. Give it longer with `AZATHOTH_MODEL_TIMEOUT_SECONDS`
+(see [Giving a Model Call Longer](install.md#optional-giving-a-model-call-longer)).
+
 ## Next
 
 - [Examples Tour](examples.md): every example, in order.

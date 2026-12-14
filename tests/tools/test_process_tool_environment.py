@@ -10,7 +10,7 @@ from uuid import UUID
 import pytest
 from pydantic import JsonValue
 
-from azathoth.providers import MODEL_PRICES_VARIABLE
+from azathoth.providers import MODEL_PRICES_VARIABLE, MODEL_TIMEOUT_VARIABLE
 from azathoth.providers.integration import provider_integrations
 from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
@@ -412,7 +412,33 @@ CHILD_GRANTS = (
     "XAI_API_KEY",
     "NANOGPT_API_KEY",
     "AZATHOTH_MODEL_PRICES",
+    "AZATHOTH_MODEL_TIMEOUT_SECONDS",
 )
+
+COMPOSITION_VERSIONS = (
+    ("run_workflow", "1.0.0", "1.0.7"),
+    ("run_workflow", "1.1.0", "1.1.0"),
+    ("loop_workflow", "1.1.0", "1.1.7"),
+    ("map_workflow", "1.0.0", "1.0.2"),
+)
+"""Each composition tool version the library ships, with its implementation's version."""
+
+
+def composition_implementation(
+    name: str,
+    version: str,
+) -> ToolImplementation:
+    """Return the one implementation of one composition tool version."""
+
+    (document,) = (
+        document
+        for document in standard_tool_documents()
+        if (document.definition.name, document.definition.version) == (name, version)
+    )
+    (implementation,) = document.implementations
+
+    return implementation
+
 
 PROVIDER_SECRETS = {
     "AI_GATEWAY_API_KEY": "gateway-secret",
@@ -427,26 +453,22 @@ PROVIDER_SECRETS = {
     "XAI_API_KEY": "xai-secret",
     "NANOGPT_API_KEY": "nanogpt-secret",
     "AZATHOTH_MODEL_PRICES": "/etc/azathoth/prices.json",
+    "AZATHOTH_MODEL_TIMEOUT_SECONDS": "900",
 }
-"""What each provider added in 1.7 reads, as set for a parent."""
+"""What each provider added in 1.7 reads, and how long a model call may take, as set for a
+parent."""
 
 
-@pytest.mark.parametrize(
-    ("name", "version"),
-    [("run_workflow", "1.0.6"), ("loop_workflow", "1.1.6"), ("map_workflow", "1.0.1")],
-)
+@pytest.mark.parametrize(("name", "version", "implementation_version"), COMPOSITION_VERSIONS)
 def test_the_standard_tools_grant_what_their_child_process_needs(
     name: str,
     version: str,
+    implementation_version: str,
 ) -> None:
-    (document,) = (
-        document for document in standard_tool_documents() if document.definition.name == name
-    )
-
-    (implementation,) = document.implementations
+    implementation = composition_implementation(name, version)
 
     assert implementation.environment == CHILD_GRANTS
-    assert implementation.version == version
+    assert implementation.version == implementation_version
 
 
 def test_the_standard_tools_see_the_database_providers_and_tracing_but_no_other_secret() -> None:
@@ -480,19 +502,18 @@ def test_the_standard_tools_see_the_database_providers_and_tracing_but_no_other_
         assert "DATABASE_URL" not in environment
 
 
-@pytest.mark.parametrize("name", COMPOSITION_TOOLS)
+@pytest.mark.parametrize(("name", "version", "implementation_version"), COMPOSITION_VERSIONS)
 def test_a_child_workflow_reaches_every_provider_its_parent_does(
     name: str,
+    version: str,
+    implementation_version: str,
 ) -> None:
-    (document,) = (
-        document for document in standard_tool_documents() if document.definition.name == name
-    )
-    (implementation,) = document.implementations
+    implementation = composition_implementation(name, version)
     needed = [
         variable for integration in provider_integrations() for variable in integration.variables
     ]
 
-    for variable in (*needed, MODEL_PRICES_VARIABLE):
+    for variable in (*needed, MODEL_PRICES_VARIABLE, MODEL_TIMEOUT_VARIABLE):
         assert granted(variable, implementation.environment), (name, variable)
 
     environment = posix(implementation, {**POSIX_ENVIRONMENT, **PROVIDER_SECRETS})

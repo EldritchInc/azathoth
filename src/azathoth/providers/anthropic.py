@@ -34,6 +34,7 @@ from azathoth.providers.exceptions import (
     ModelExecutionError,
     UnsupportedModelRequestError,
 )
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
 from azathoth.providers.models import (
     ModelCapability,
     ModelEffort,
@@ -87,7 +88,7 @@ class AnthropicConfiguration(BaseModel):
 
     api_key: SecretStr
     base_url: str = Field(default=ANTHROPIC_BASE_URL, min_length=1)
-    timeout_seconds: float = Field(default=600.0, gt=0.0)
+    timeout_seconds: float = Field(default=HOSTED_MODEL_TIMEOUT_SECONDS, gt=0.0)
     """How long a call is given: long, since a model may write up to its output limit."""
 
     def headers(

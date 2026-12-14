@@ -307,6 +307,11 @@ The step's retry policy applies, as for any failed model call.
 `guardrail_intervened` or `content_filtered`: Bedrock blocked the reply.
 Azathoth treats a blocked reply as a failed call, never as an answer.
 
+**A step that calls a thinking model times out**: Azathoth waits 600
+seconds for Bedrock's answer, and Bedrock tries a call up to three times.
+Give each try longer with `AZATHOTH_MODEL_TIMEOUT_SECONDS` (see
+[Giving a Model Call Longer](install.md#optional-giving-a-model-call-longer)).
+
 ## Next
 
 - [Getting Started](getting-started.md) takes one workflow from import to

@@ -12,9 +12,10 @@ all, and the document tools read the documents a workflow is given:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
-| `run_workflow`    | 1.0.0   | 1.0.6          | Run a child workflow once (ADR 0084).       |
-| `loop_workflow`   | 1.1.0   | 1.1.6          | Run a child workflow repeatedly (ADR 0090). |
-| `map_workflow`    | 1.0.0   | 1.0.1          | Run a child workflow per item (ADR 0106).   |
+| `run_workflow`    | 1.0.0   | 1.0.7          | Run a child workflow once (ADR 0084).       |
+| `run_workflow`    | 1.1.0   | 1.1.0          | Run a child once, for as long as you say.   |
+| `loop_workflow`   | 1.1.0   | 1.1.7          | Run a child workflow repeatedly (ADR 0090). |
+| `map_workflow`    | 1.0.0   | 1.0.2          | Run a child workflow per item (ADR 0106).   |
 | `json_select`     | 1.0.0   | 1.0.0          | Select one value from JSON by path.         |
 | `json_object`     | 1.0.0   | 1.0.0          | Build one object from a step's inputs.      |
 | `json_merge`      | 1.0.0   | 1.0.0          | Deep-merge one object into another.         |
@@ -42,7 +43,9 @@ for document in standard_tool_documents():
 tracing configuration it needs to continue a trace (ADR 0100), and the
 Bedrock configuration and AWS credentials it needs to run Bedrock models
 (ADR 0103), and every other provider's variables and the prices document's,
-so a child reaches every provider its parent does:
+so a child reaches every provider its parent does, and
+`AZATHOTH_MODEL_TIMEOUT_SECONDS`, so a child gives a model call as long as
+its parent does:
 
 ```json
 "environment": [
@@ -63,7 +66,8 @@ so a child reaches every provider its parent does:
   "MISTRAL_API_KEY",
   "XAI_API_KEY",
   "NANOGPT_API_KEY",
-  "AZATHOTH_MODEL_PRICES"
+  "AZATHOTH_MODEL_PRICES",
+  "AZATHOTH_MODEL_TIMEOUT_SECONDS"
 ]
 ```
 
@@ -83,6 +87,39 @@ Each child is invoked under the idempotency key of the step attempt that
 starts it (ADR 0105), with the iteration or the item's index appended for a
 loop or a map, so a parent that is resumed reuses the children it already
 ran, and waits for one that another process still runs.
+
+### run_workflow
+
+`run_workflow` invokes one deployed child workflow once and returns its
+result (ADR 0084):
+
+```json
+{
+  "call": {"workflow_id": "<WORKFLOW_ID>", "input": {"text": "one two three"}}
+}
+```
+
+The library ships two versions. 1.0.0 gives the child 55 seconds, inside a
+tool timeout of 60, and takes no other input, so every workflow that names
+it runs as it always has. 1.1.0 takes the same `call` and one more input,
+`child_timeout_seconds`, for a child that needs longer, such as one whose
+model thinks before it answers:
+
+```json
+{
+  "call": {"workflow_id": "<WORKFLOW_ID>", "input": {"text": "one two three"}},
+  "child_timeout_seconds": 900
+}
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `call` | required | The deployed child's `workflow_id`, and the `input` it is invoked with. |
+| `child_timeout_seconds` | 55 | How long the child may take, within the tool's timeout less 5 seconds; 1.1.0 only. |
+
+1.1.0 declares a timeout of 24 hours, as `loop_workflow` does, so the child's
+own timeout is the one that matters. A step moves to it by naming version
+1.1.0 in its requirement.
 
 ### map_workflow
 
@@ -770,6 +807,7 @@ new in 1.1:
 
 ```text
 Installed tool run_workflow@1.0.0 revision 2.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 2.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.

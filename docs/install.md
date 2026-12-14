@@ -201,7 +201,7 @@ azathoth --help
 ```
 
 `azathoth --version` prints the installed version, for example
-`azathoth 1.7.5`.
+`azathoth 1.7.6`.
 
 Then confirm that the `python` on your `PATH` is the venv's, and that it can
 import Azathoth. Azathoth's child-process tools depend on this:
@@ -253,6 +253,7 @@ azathoth init
 ```text
 Database: /Users/you/azathoth-work/azathoth.db (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -366,6 +367,7 @@ azathoth init
 ```text
 Database: postgresql://azathoth@db.example.com:5432/azathoth (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -696,6 +698,46 @@ Run <RUN_ID> is restricted; its output contains restricted data.
 
 Unlabelled data is internal, and runs as it always did.
 
+## Optional: Giving a Model Call Longer
+
+Azathoth waits 600 seconds for a hosted provider's model to answer:
+OpenRouter, Bedrock, the AI Gateway and the providers reached on their own
+keys. That is room for most models that think before they answer. For one
+that takes longer, set `AZATHOTH_MODEL_TIMEOUT_SECONDS` to the seconds a
+call may take:
+
+```bash
+export AZATHOTH_MODEL_TIMEOUT_SECONDS="1200"
+```
+
+```powershell
+$env:AZATHOTH_MODEL_TIMEOUT_SECONDS = "1200"
+```
+
+A value that is not a number of seconds above 0 stops every command that
+reaches a model before it runs anything, with exit status 1:
+
+```text
+AZATHOTH_MODEL_TIMEOUT_SECONDS must be a number of seconds above 0, not 'ten'.
+```
+
+Listing a provider's models never waits more than 30 seconds, whatever the
+timeout, so `azathoth model list` stays quick. A server on your own hardware
+keeps the timeout its local models document gives it (see
+[Running Models on Your Own Hardware](local-models.md)).
+
+Bedrock tries a call up to three times, so a Bedrock call that never answers
+can take up to three times the timeout before its step fails.
+
+A child workflow is given the same timeout as its parent. The time the
+child itself may take is separate: `run_workflow` 1.0.0 gives it 55
+seconds, which is too short for a thinking model. Name `run_workflow` 1.1.0
+in the step and give it `child_timeout_seconds` (see
+[run_workflow](../src/azathoth/standard/README.md#run_workflow)).
+`loop_workflow` and `map_workflow` give each child 600 seconds unless their
+settings say otherwise, so raise their `child_timeout_seconds` too when you
+raise the model timeout.
+
 ## Each New Terminal
 
 A venv and an environment variable last only as long as the terminal window.
@@ -723,6 +765,9 @@ If you trace, set `AZATHOTH_OTEL` and the `OTEL_*` variables again too (see
 [Optional: Tracing With OpenTelemetry](#optional-tracing-with-opentelemetry)).
 If you use Bedrock, set `AZATHOTH_BEDROCK`, `AWS_REGION` and
 `AZATHOTH_BEDROCK_PRICING` again (see [Connecting Amazon Bedrock](bedrock.md)).
+If you give model calls longer, set `AZATHOTH_MODEL_TIMEOUT_SECONDS` again
+too (see
+[Optional: Giving a Model Call Longer](#optional-giving-a-model-call-longer)).
 
 ## Upgrading, Leaving and Uninstalling
 

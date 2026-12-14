@@ -420,6 +420,7 @@ azathoth init
 ```text
 Database: /path/to/azathoth.db (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -445,6 +446,7 @@ Running it again is safe:
 ```text
 Database: /path/to/azathoth.db (existing)
 Tool run_workflow@1.0.0 is already installed (revision 1).
+Tool run_workflow@1.1.0 is already installed (revision 1).
 Tool loop_workflow@1.1.0 is already installed (revision 1).
 Tool map_workflow@1.0.0 is already installed (revision 1).
 Tool json_select@1.0.0 is already installed (revision 1).
@@ -472,6 +474,7 @@ before it installs the tools, and names the database without its password:
 ```text
 Database: postgresql://azathoth@db.example.com:5432/azathoth (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -4555,6 +4558,7 @@ azathoth tool install-standard
 
 ```text
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -4609,6 +4613,7 @@ added since; a database from the 1.0 release upgrades as the
 
 ```text
 Installed tool run_workflow@1.0.0 revision 2.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 2.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.

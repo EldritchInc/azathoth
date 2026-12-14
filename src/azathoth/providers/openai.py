@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
 from azathoth.providers.models import ModelModality, model_kind
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -40,7 +41,7 @@ OPENAI_API_KEY_VARIABLE: Final = "OPENAI_API_KEY"
 OPENAI_BASE_URL: Final = "https://api.openai.com/v1"
 """Where OpenAI's API is."""
 
-OPENAI_TIMEOUT_SECONDS: Final = 600.0
+OPENAI_TIMEOUT_SECONDS: Final = HOSTED_MODEL_TIMEOUT_SECONDS
 """How long a call is given: long, since a reasoning model may think for minutes."""
 
 DISCOVERY_TIMEOUT_SECONDS: Final = 30.0
@@ -124,13 +125,15 @@ def openai_embeds(
 
 def openai_configuration(
     api_key: str,
+    *,
+    timeout_seconds: float = OPENAI_TIMEOUT_SECONDS,
 ) -> OpenAICompatibleConfiguration:
     """Return the configuration that reaches OpenAI with a key."""
 
     return OpenAICompatibleConfiguration(
         base_url=OPENAI_BASE_URL,
         api_key=SecretStr(api_key),
-        timeout_seconds=OPENAI_TIMEOUT_SECONDS,
+        timeout_seconds=timeout_seconds,
     )
 
 

@@ -42,6 +42,7 @@ def tool_references(
 def test_standard_documents_load_in_their_fixed_order() -> None:
     assert tool_references(standard_tool_documents()) == [
         "run_workflow@1.0.0",
+        "run_workflow@1.1.0",
         "loop_workflow@1.1.0",
         "map_workflow@1.0.0",
         "json_select@1.0.0",
@@ -59,6 +60,7 @@ def test_standard_documents_load_in_their_fixed_order() -> None:
 
 def test_standard_documents_keep_their_tool_ids() -> None:
     assert [document.definition.id for document in standard_tool_documents()] == [
+        UUID("c1000000-0000-4000-8000-000000000001"),
         UUID("c1000000-0000-4000-8000-000000000001"),
         UUID("c1000000-0000-4000-8000-000000000002"),
         UUID("c1000000-0000-4000-8000-000000000004"),
@@ -147,6 +149,7 @@ def test_standard_implementations_keep_their_ids() -> None:
         for implementation in document.implementations
     ] == [
         UUID("c1000000-0000-4000-8000-000000000011"),
+        UUID("c1000000-0000-4000-8000-000000000021"),
         UUID("c1000000-0000-4000-8000-000000000022"),
         UUID("c1000000-0000-4000-8000-000000000044"),
         UUID("c2000000-0000-4000-8000-000000000011"),
@@ -178,6 +181,7 @@ def test_only_the_composition_and_s3_tools_grant_themselves_environment_variable
     ]
 
     assert granting == [
+        "run_workflow",
         "run_workflow",
         "loop_workflow",
         "map_workflow",

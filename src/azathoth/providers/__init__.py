@@ -184,6 +184,12 @@ from azathoth.providers.model_prices import (
     PricedModelDirectory,
     load_model_prices,
 )
+from azathoth.providers.model_timeouts import (
+    HOSTED_MODEL_TIMEOUT_SECONDS,
+    MODEL_TIMEOUT_VARIABLE,
+    ModelTimeoutError,
+    model_timeout_seconds,
+)
 from azathoth.providers.models import (
     EFFORT_SEPARATOR,
     EVERY_EFFORT,
@@ -401,8 +407,11 @@ __all__ = [
     "DEFAULT_ANTHROPIC_MAX_TOKENS",
     "anthropic_request",
     "MODEL_PRICES_VARIABLE",
+    "MODEL_TIMEOUT_VARIABLE",
+    "HOSTED_MODEL_TIMEOUT_SECONDS",
     "ModelPrices",
     "ModelPricesConfigurationError",
+    "ModelTimeoutError",
     "PricedModelDirectory",
     "load_model_prices",
     "provider_directories",
@@ -498,6 +507,7 @@ __all__ = [
     "KIND_MODALITIES",
     "cosine_similarity",
     "model_kind",
+    "model_timeout_seconds",
     "split_effort",
     "with_effort",
     "EFFORT_SEPARATOR",

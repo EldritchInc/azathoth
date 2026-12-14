@@ -10,7 +10,12 @@ is pinned by its content digest. With resume (ADR 0105) the tools give each
 child an idempotency key; the lineage-era documents they replace are checked
 in beside them. Azathoth 1.7.1 grants each child every provider's variables,
 so a child workflow reaches every provider its parent does; the documents
-Azathoth 1.7.0 shipped are checked in beside them too.
+Azathoth 1.7.0 shipped are checked in beside them too. Azathoth 1.7.6 grants
+each child `AZATHOTH_MODEL_TIMEOUT_SECONDS` as well, so a child gives a model
+call as long as its parent does; the documents 1.7.1 to 1.7.5 shipped are
+checked in beside the rest. It also ships `run_workflow` 1.1.0, which takes
+`child_timeout_seconds`, beside 1.0.0, which every workflow that names it
+keeps running.
 """
 
 import re
@@ -64,10 +69,14 @@ PROVIDER_GRANTS = (
 )
 """The grants Azathoth 1.7.1 adds, for the providers 1.7 reaches and its prices document."""
 
-CHILD_GRANTS = RESUME_ERA_GRANTS + PROVIDER_GRANTS
+TIMEOUT_GRANTS = ("AZATHOTH_MODEL_TIMEOUT_SECONDS",)
+"""The grant Azathoth 1.7.6 adds, so a child gives a model call as long as its parent does."""
+
+CHILD_GRANTS = RESUME_ERA_GRANTS + PROVIDER_GRANTS + TIMEOUT_GRANTS
 """The grants the composition tools have now."""
 
 PRE_GRANT_VERSIONS = {"run_workflow": "1.0.0", "loop_workflow": "1.1.0"}
+"""The tool version of each composition tool 1.0 shipped, which the upgrades below revise."""
 
 #
 # Implementation digests of the standard tools as the development builds of
@@ -136,7 +145,25 @@ RESUME_ERA_DOCUMENTS = (
 
 RESUME_ERA_VERSIONS = {"run_workflow": "1.0.5", "loop_workflow": "1.1.5", "map_workflow": "1.0.0"}
 
+PROVIDER_ERA_DOCUMENTS = (
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.0.6.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.6.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "map-workflow-1.0.1.json",
+)
+
 PROVIDER_ERA_VERSIONS = {"run_workflow": "1.0.6", "loop_workflow": "1.1.6", "map_workflow": "1.0.1"}
+
+TIMEOUT_ERA_VERSIONS = {"run_workflow": "1.0.7", "loop_workflow": "1.1.7", "map_workflow": "1.0.2"}
+
+#
+# Implementation digests of the composition tools as Azathoth 1.7.1 to 1.7.5
+# shipped them, before the timeout grant. The checked-in documents must match.
+#
+PROVIDER_ERA_IMPLEMENTATION_DIGESTS = {
+    "run_workflow": "7ed0852e757fec1bee54d4f02b419b91f38f8a2202a4058ec10a59311cdc6258",
+    "loop_workflow": "ac7a98424940dc47a1bd7dc39380ca2bfca74163effb4fe8de3c29310b0a24ca",
+    "map_workflow": "cbf528231c7e2d467453fc70821d043c01ec5be9a823f2fc23615891a0b3d45f",
+}
 
 #
 # Implementation digests of the composition tools as Azathoth 1.7.0 shipped
@@ -159,6 +186,7 @@ LINEAGE_ERA_IMPLEMENTATION_DIGESTS = {
 
 UPGRADED = (
     "Installed tool run_workflow@1.0.0 revision 2.\n"
+    "Installed tool run_workflow@1.1.0 revision 1.\n"
     "Installed tool loop_workflow@1.1.0 revision 2.\n"
     "Installed tool map_workflow@1.0.0 revision 1.\n"
     "Installed tool json_select@1.0.0 revision 1.\n"
@@ -175,12 +203,12 @@ UPGRADED = (
 
 
 def composition_documents() -> tuple[ToolDocument, ...]:
-    """Return the standard composition tools, the only ones that grant themselves variables."""
+    """Return the composition tool versions 1.0 shipped, as the library ships them now."""
 
     return tuple(
         document
         for document in standard_tool_documents()
-        if document.definition.name in PRE_GRANT_VERSIONS
+        if PRE_GRANT_VERSIONS.get(document.definition.name) == document.definition.version
     )
 
 
@@ -201,12 +229,22 @@ def resume_era_documents() -> tuple[ToolDocument, ...]:
 
 
 def all_composition_documents() -> tuple[ToolDocument, ...]:
-    """Return every standard composition tool, map included, in installation order."""
+    """Return the composition tool versions 1.7.0 shipped, map included, as shipped now."""
+
+    shipped = {**PRE_GRANT_VERSIONS, "map_workflow": "1.0.0"}
 
     return tuple(
         document
         for document in standard_tool_documents()
-        if document.definition.name in RESUME_ERA_VERSIONS
+        if shipped.get(document.definition.name) == document.definition.version
+    )
+
+
+def provider_era_documents() -> tuple[ToolDocument, ...]:
+    """Return the composition tools as Azathoth 1.7.1 to 1.7.5 shipped them, in order."""
+
+    return tuple(
+        decode_tool_document(path.read_text(encoding="utf-8")) for path in PROVIDER_ERA_DOCUMENTS
     )
 
 
@@ -321,6 +359,7 @@ def test_the_current_revisions_keep_their_ids_and_drop_only_the_depth_grant() ->
         assert implementation.environment == (
             tuple(grant for grant in previous.environment if grant != "AZATHOTH_WORKFLOW_DEPTH")
             + PROVIDER_GRANTS
+            + TIMEOUT_GRANTS
         )
         assert implementation.source is not None
         assert "AZATHOTH_WORKFLOW_DEPTH" not in implementation.source
@@ -428,6 +467,7 @@ def test_installing_again_after_the_upgrade_writes_nothing(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == (
         "Tool run_workflow@1.0.0 is already installed (revision 2).\n"
+        "Tool run_workflow@1.1.0 is already installed (revision 1).\n"
         "Tool loop_workflow@1.1.0 is already installed (revision 2).\n"
         "Tool map_workflow@1.0.0 is already installed (revision 1).\n"
         "Tool json_select@1.0.0 is already installed (revision 1).\n"
@@ -498,7 +538,9 @@ def test_the_resume_revisions_keep_their_ids_grants_and_definitions() -> None:
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
-        assert implementation.environment == previous.environment + PROVIDER_GRANTS
+        assert implementation.environment == (
+            previous.environment + PROVIDER_GRANTS + TIMEOUT_GRANTS
+        )
         assert implementation.timeout_seconds == previous.timeout_seconds
         assert implementation.source is not None
         assert previous.source is not None
@@ -550,15 +592,48 @@ def test_the_resume_era_documents_are_the_ones_azathoth_1_7_0_shipped() -> None:
         )
 
 
-def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
-    for current, shipped in zip(all_composition_documents(), resume_era_documents(), strict=True):
+def test_the_provider_revisions_changed_only_their_grants_and_version() -> None:
+    for provided, shipped in zip(provider_era_documents(), resume_era_documents(), strict=True):
+        assert provided.definition == shipped.definition
+        assert provided.test_cases == shipped.test_cases
+
+        (implementation,) = provided.implementations
+        (previous,) = shipped.implementations
+
+        assert implementation.version == PROVIDER_ERA_VERSIONS[provided.definition.name]
+        assert (
+            implementation.model_copy(
+                update={"version": previous.version, "environment": previous.environment}
+            )
+            == previous
+        )
+        assert implementation.environment == RESUME_ERA_GRANTS + PROVIDER_GRANTS
+
+
+def test_the_provider_era_documents_are_the_ones_azathoth_1_7_5_shipped() -> None:
+    documents = provider_era_documents()
+
+    assert [document.definition.name for document in documents] == list(PROVIDER_ERA_VERSIONS)
+
+    for document in documents:
+        (implementation,) = document.implementations
+
+        assert implementation.version == PROVIDER_ERA_VERSIONS[document.definition.name]
+        assert (
+            content_digest(implementation)
+            == PROVIDER_ERA_IMPLEMENTATION_DIGESTS[document.definition.name]
+        )
+
+
+def test_the_timeout_revisions_change_only_their_grants_and_version() -> None:
+    for current, shipped in zip(all_composition_documents(), provider_era_documents(), strict=True):
         assert current.definition == shipped.definition
         assert current.test_cases == shipped.test_cases
 
         (implementation,) = current.implementations
         (previous,) = shipped.implementations
 
-        assert implementation.version == PROVIDER_ERA_VERSIONS[current.definition.name]
+        assert implementation.version == TIMEOUT_ERA_VERSIONS[current.definition.name]
         assert (
             implementation.model_copy(
                 update={"version": previous.version, "environment": previous.environment}
@@ -566,6 +641,36 @@ def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
             == previous
         )
         assert implementation.environment == CHILD_GRANTS
+
+
+def test_installing_over_1_7_5_tools_appends_the_timeout_revisions_and_run_workflow_1_1(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "azathoth.db"
+
+    configure_database(database=path, monkeypatch=monkeypatch)
+
+    for document in provider_era_documents():
+        source = tmp_path / f"{document.definition.name}.json"
+        source.write_text(encode_tool_document(document), encoding="utf-8")
+
+        assert import_tool(source) == 0
+
+    capsys.readouterr()
+
+    assert install_standard_tools() == 0
+    assert capsys.readouterr().out == UPGRADED.replace(
+        "map_workflow@1.0.0 revision 1.", "map_workflow@1.0.0 revision 2."
+    )
+
+    repository = SQLiteToolRepository(path)
+
+    for document in standard_tool_documents():
+        (implementation,) = document.implementations
+
+        assert repository.get_implementation(implementation.id) == implementation
 
 
 def test_installing_over_1_7_0_tools_appends_the_provider_revisions(

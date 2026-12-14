@@ -11,6 +11,7 @@ from azathoth.tools import (
 
 STANDARD_TOOL_FILES = (
     "run-workflow.json",
+    "run-workflow-1.1.json",
     "loop-workflow.json",
     "map-workflow.json",
     "json-select.json",

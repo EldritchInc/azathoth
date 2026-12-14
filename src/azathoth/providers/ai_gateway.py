@@ -23,6 +23,10 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from azathoth.providers.ai_gateway_decisions import AIGatewayDecisionModel
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
+from azathoth.providers.model_timeouts import (
+    HOSTED_MODEL_TIMEOUT_SECONDS,
+    discovery_timeout_seconds,
+)
 from azathoth.providers.models import (
     ModelCapability,
     ModelModality,
@@ -190,7 +194,7 @@ class AIGatewayModelDirectory:
         try:
             async with httpx.AsyncClient(
                 base_url=f"{self._configuration.base_url.rstrip('/')}/",
-                timeout=self._configuration.timeout_seconds,
+                timeout=discovery_timeout_seconds(self._configuration.timeout_seconds),
                 transport=self._transport,
                 headers=headers,
             ) as client:
@@ -274,10 +278,20 @@ class AIGatewayModelRegistryLoader:
 
 def ai_gateway_configuration(
     api_key: str,
+    *,
+    timeout_seconds: float = HOSTED_MODEL_TIMEOUT_SECONDS,
 ) -> OpenAICompatibleConfiguration:
-    """Return the configuration that reaches the Gateway with a key."""
+    """Return the configuration that reaches the Gateway with a key.
 
-    return OpenAICompatibleConfiguration(base_url=AI_GATEWAY_BASE_URL, api_key=SecretStr(api_key))
+    A model or decision call may take `timeout_seconds`; listing the
+    Gateway's models takes 30 seconds at most.
+    """
+
+    return OpenAICompatibleConfiguration(
+        base_url=AI_GATEWAY_BASE_URL,
+        api_key=SecretStr(api_key),
+        timeout_seconds=timeout_seconds,
+    )
 
 
 def _normalize(

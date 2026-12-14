@@ -25,6 +25,7 @@ UNRELEASED = "Unreleased"
 """The entry for what is on `main` but not yet released, renamed when it is."""
 
 RELEASE_DECISIONS = {
+    "1.7.6": range(169, 169),
     "1.7.5": range(169, 169),
     "1.7.4": range(169, 169),
     "1.7.3": range(168, 169),
@@ -48,6 +49,9 @@ records after `main`'s, so its range starts past the numbers `main` holds.
 """
 
 NEXT_ADR = RELEASE_DECISIONS[next(iter(RELEASE_DECISIONS))].stop
+
+RELEASE_1_7_6 = "1.7.6"
+"""The entry that records 1.7.6."""
 
 RELEASE_1_7_5 = "1.7.5"
 """The entry that records 1.7.5."""
@@ -159,6 +163,7 @@ def test_the_releases_are_listed_newest_first_starting_with_this_one() -> None:
     releases = RELEASE_HEADING.findall(text())
 
     assert releases == [
+        "1.7.6",
         "1.7.5",
         "1.7.4",
         "1.7.3",
@@ -250,8 +255,17 @@ def test_this_releases_upgrade_runs_the_install_guides_upgrade_commands() -> Non
     upgrade = entry(latest_release())
 
     for language in ("bash", "powershell"):
-        assert fenced(upgrade, language, "### Upgrading From 1.7.4") == fenced(
+        assert fenced(upgrade, language, "### Upgrading From 1.7.5") == fenced(
             install, language, "## Upgrading, Leaving and Uninstalling"
+        )
+
+
+def test_1_7_5s_upgrade_from_1_7_4_still_shows_its_commands() -> None:
+    upgrade = entry(RELEASE_1_7_5)
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, "### Upgrading From 1.7.4") == (
+            "python -m pip install --upgrade azathoth-ai\nazathoth init\n"
         )
 
 
@@ -294,6 +308,53 @@ def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
 def test_a_release_may_make_no_decision() -> None:
     assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
     assert cited_numbers(RELEASE_1_7_2) == set()
+
+
+def test_1_7_6_made_no_decision() -> None:
+    assert list(RELEASE_DECISIONS[RELEASE_1_7_6]) == []
+    assert cited_numbers(RELEASE_1_7_6) == set()
+
+
+def test_1_7_6_says_what_it_fixes() -> None:
+    release = " ".join(entry(RELEASE_1_7_6).split())
+
+    for phrase in (
+        "Azathoth 1.7.6 waits for a model that thinks before it answers",
+        "OpenRouter's and Bedrock's after 30 seconds, and the AI Gateway's after 60",
+        "`AZATHOTH_MODEL_TIMEOUT_SECONDS`",
+        "600 seconds",
+        "never waits more than 30 seconds",
+        "keeps the timeout its local models document gives it",
+        "`run_workflow` 1.1.0",
+        "`child_timeout_seconds`",
+        "A workflow that names `run_workflow` 1.0.0 runs as it did",
+    ):
+        assert phrase in release, phrase
+
+
+def test_1_7_6_says_what_an_existing_installation_will_notice() -> None:
+    release = " ".join(entry(RELEASE_1_7_6).split())
+
+    for phrase in (
+        "The database schema is unchanged, at version 10, and so is the service API",
+        "`azathoth init` installs `run_workflow` 1.1.0",
+        "new revisions of `run_workflow` 1.0.0, `loop_workflow` 1.1.0 and `map_workflow` 1.0.0",
+        "up to three times its timeout",
+        "No tool definition satisfies requirement 'run_workflow'.",
+        "must be a number of seconds above 0",
+    ):
+        assert phrase in release, phrase
+
+
+def test_1_7_6_says_it_was_not_deployed_to_aws_because_no_sandbox_was_available() -> None:
+    release = " ".join(entry(RELEASE_1_7_6).split())
+
+    assert "no sandbox was available, so this release was not deployed" in release
+    assert (
+        "is unproven for 1.7.6, as what 1.7.1, 1.7.0, 1.6.0, 1.5.0, 1.4.0 and 1.3.0 left "
+        "unproven still is" in release
+    )
+    assert f"]({REPOSITORY}/docs/release-validation.md#9-the-aws-deployment)" in release
 
 
 def test_1_7_5_made_no_decision() -> None:
