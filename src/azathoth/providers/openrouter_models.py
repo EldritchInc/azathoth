@@ -2,6 +2,8 @@
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
+
 
 class OpenRouterConfiguration(BaseModel):
     """Configuration required to access the OpenRouter API."""
@@ -14,6 +16,7 @@ class OpenRouterConfiguration(BaseModel):
         min_length=1,
     )
     timeout_seconds: float = Field(
-        default=30.0,
+        default=HOSTED_MODEL_TIMEOUT_SECONDS,
         gt=0.0,
     )
+    """How long one model call may take; listing models takes 30 seconds at most."""

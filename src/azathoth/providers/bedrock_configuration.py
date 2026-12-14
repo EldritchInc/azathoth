@@ -14,6 +14,7 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from azathoth.providers.exceptions import ProviderSetupError
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
 from azathoth.providers.models import ModelModality, ModelPricing
 
 BEDROCK_PROVIDER: Final = "bedrock"
@@ -98,7 +99,7 @@ class BedrockConfiguration(BaseModel):
     region: str = Field(min_length=1)
 
     timeout_seconds: float = Field(
-        default=30.0,
+        default=HOSTED_MODEL_TIMEOUT_SECONDS,
         gt=0.0,
     )
 
