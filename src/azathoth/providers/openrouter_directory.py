@@ -20,6 +20,7 @@ from pydantic import (
 from azathoth.providers.exceptions import (
     ModelDiscoveryError,
 )
+from azathoth.providers.model_timeouts import discovery_timeout_seconds
 from azathoth.providers.models import (
     EVERY_EFFORT,
     ModelCapability,
@@ -264,7 +265,7 @@ class OpenRouterModelDirectory:
         try:
             async with httpx.AsyncClient(
                 base_url=base_url,
-                timeout=(self._configuration.timeout_seconds),
+                timeout=discovery_timeout_seconds(self._configuration.timeout_seconds),
                 transport=self._transport,
                 headers={
                     "Authorization": (f"Bearer {self._configuration.api_key.get_secret_value()}"),

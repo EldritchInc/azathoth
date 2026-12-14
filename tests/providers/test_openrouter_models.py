@@ -32,10 +32,10 @@ def test_openrouter_configuration_defaults_base_url() -> None:
     assert configuration.base_url == "https://openrouter.ai/api/v1"
 
 
-def test_openrouter_configuration_defaults_timeout() -> None:
+def test_openrouter_configuration_gives_a_call_600_seconds_by_default() -> None:
     configuration = create_configuration()
 
-    assert configuration.timeout_seconds == 30.0
+    assert configuration.timeout_seconds == 600.0
 
 
 def test_openrouter_configuration_records_custom_base_url() -> None:

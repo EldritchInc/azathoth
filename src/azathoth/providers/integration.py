@@ -9,7 +9,9 @@ OpenRouter and Bedrock keeps its variables as secrets beside them.
 
 An integration reads nothing but the environment it is given, and reaches
 its provider only when its directory or registry is asked for, so listing
-the integrations imports no provider's library.
+the integrations imports no provider's library. Every hosted provider gives
+a model call as long as `AZATHOTH_MODEL_TIMEOUT_SECONDS` says, 600 seconds
+when it is not set; a local server keeps its own.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -80,6 +82,7 @@ from azathoth.providers.model_prices import (
     PricedModelDirectory,
     load_model_prices,
 )
+from azathoth.providers.model_timeouts import MODEL_TIMEOUT_VARIABLE, model_timeout_seconds
 from azathoth.providers.nanogpt import (
     NANOGPT_API_KEY_VARIABLE,
     NANOGPT_PROVIDER,
@@ -248,7 +251,10 @@ class OpenRouterIntegration:
         if not self.enabled(environment):
             raise ValueError(f"{OPENROUTER_API_KEY_VARIABLE} is not set, so OpenRouter is off.")
 
-        return OpenRouterConfiguration(api_key=SecretStr(environment[OPENROUTER_API_KEY_VARIABLE]))
+        return OpenRouterConfiguration(
+            api_key=SecretStr(environment[OPENROUTER_API_KEY_VARIABLE]),
+            timeout_seconds=model_timeout_seconds(environment),
+        )
 
 
 @dataclass(
@@ -379,7 +385,10 @@ class AIGatewayIntegration:
         if not self.enabled(environment):
             raise ValueError(f"{AI_GATEWAY_API_KEY_VARIABLE} is not set, so the AI Gateway is off.")
 
-        return ai_gateway_configuration(environment[AI_GATEWAY_API_KEY_VARIABLE])
+        return ai_gateway_configuration(
+            environment[AI_GATEWAY_API_KEY_VARIABLE],
+            timeout_seconds=model_timeout_seconds(environment),
+        )
 
 
 @dataclass(
@@ -568,7 +577,10 @@ class AnthropicIntegration:
         if not self.enabled(environment):
             raise ValueError(f"{ANTHROPIC_API_KEY_VARIABLE} is not set, so Anthropic is off.")
 
-        return AnthropicConfiguration(api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]))
+        return AnthropicConfiguration(
+            api_key=SecretStr(environment[ANTHROPIC_API_KEY_VARIABLE]),
+            timeout_seconds=model_timeout_seconds(environment),
+        )
 
 
 @dataclass(
@@ -623,7 +635,10 @@ class OpenAIIntegration:
         if not self.enabled(environment):
             raise ValueError(f"{OPENAI_API_KEY_VARIABLE} is not set, so OpenAI is off.")
 
-        return openai_configuration(environment[OPENAI_API_KEY_VARIABLE])
+        return openai_configuration(
+            environment[OPENAI_API_KEY_VARIABLE],
+            timeout_seconds=model_timeout_seconds(environment),
+        )
 
 
 @dataclass(
@@ -667,7 +682,10 @@ class GoogleIntegration:
             ValueError: The environment holds no Gemini key.
         """
 
-        return GoogleModelRegistryLoader(self._key(environment)).load_registry(catalog)
+        return GoogleModelRegistryLoader(
+            self._key(environment),
+            timeout_seconds=model_timeout_seconds(environment),
+        ).load_registry(catalog)
 
     def _key(
         self,
@@ -722,7 +740,10 @@ class MistralIntegration:
             ValueError: The environment holds no Mistral key.
         """
 
-        return MistralModelRegistryLoader(self._key(environment)).load_registry(catalog)
+        return MistralModelRegistryLoader(
+            self._key(environment),
+            timeout_seconds=model_timeout_seconds(environment),
+        ).load_registry(catalog)
 
     def _key(
         self,
@@ -777,7 +798,10 @@ class XAIIntegration:
             ValueError: The environment holds no xAI key.
         """
 
-        return XAIModelRegistryLoader(self._key(environment)).load_registry(catalog)
+        return XAIModelRegistryLoader(
+            self._key(environment),
+            timeout_seconds=model_timeout_seconds(environment),
+        ).load_registry(catalog)
 
     def _key(
         self,
@@ -832,7 +856,10 @@ class NanoGPTIntegration:
             ValueError: The environment holds no NanoGPT key.
         """
 
-        return NanoGPTModelRegistryLoader(self._key(environment)).load_registry(catalog)
+        return NanoGPTModelRegistryLoader(
+            self._key(environment),
+            timeout_seconds=model_timeout_seconds(environment),
+        ).load_registry(catalog)
 
     def _key(
         self,
@@ -928,9 +955,10 @@ def provider_secrets(
 ) -> tuple[tuple[str, SecretStr], ...]:
     """Return the set variables of every provider without fields of its own, as secrets.
 
-    They are each integration's variables, and the variables the local models
-    document names for its servers' keys (ADR 0145). An empty variable is not
-    kept, as an empty key turns no provider on.
+    They are each integration's variables, `AZATHOTH_MODEL_PRICES`,
+    `AZATHOTH_MODEL_TIMEOUT_SECONDS`, and the variables the local models
+    document names for its servers' keys (ADR 0145). An empty variable is
+    not kept, as an empty key turns no provider on.
     """
 
     names = [
@@ -940,6 +968,7 @@ def provider_secrets(
         for name in integration.variables
     ]
     names.append(MODEL_PRICES_VARIABLE)
+    names.append(MODEL_TIMEOUT_VARIABLE)
     names.extend(local_key_variables(environment))
 
     return tuple(
