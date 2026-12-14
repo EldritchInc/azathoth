@@ -5,19 +5,28 @@ and what it shows a definition, a handle and a step's resource to look like
 is what they are.
 """
 
+import asyncio
+import json
 import sys
 from pathlib import Path
 from uuid import UUID
 
 import pytest
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
+from azathoth.context import Context
+from azathoth.inputs import InMemoryContentStore, content_bytes_digest
+from azathoth.strategies import StrategyMetadata
 from azathoth.tools import (
     MCP_TOOL_RUNTIME,
     PROCESS_TOOL_RUNTIME,
+    ExtractionOutputError,
     McpServer,
     McpToolBinding,
+    ProcessToolExecutor,
     ToolImplementation,
+    ToolStrategy,
+    keep_extraction,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -139,3 +148,95 @@ def test_the_adr_quotes_the_refusal_of_another_runtime() -> None:
     (error,) = raised.value.errors()
 
     assert quoted(str(error["msg"]).removeprefix("Value error, "))
+
+
+# The extractions it refuses
+
+
+VALUE: JsonValue = {"name": "Apple Inc."}
+
+TEXT = json.dumps(VALUE)
+
+KEEPING = ToolImplementation(
+    tool_id=TOOL_ID,
+    tool_version="1.1.0",
+    runtime=PROCESS_TOOL_RUNTIME,
+    source="print('{}')\n",
+    command=(sys.executable,),
+    extraction_output="extraction",
+    extraction_source="source",
+)
+
+
+def keeping_refusal(
+    given: dict[str, JsonValue],
+    *,
+    source_digest: str,
+    media_type: str,
+) -> str:
+    """Return why an extraction segment_json returned of what it was given is refused."""
+
+    with pytest.raises(ExtractionOutputError) as raised:
+        keep_extraction(
+            KEEPING,
+            {
+                "extraction": {
+                    "tool": "segment_json",
+                    "version": "1.1.0",
+                    "source_digest": source_digest,
+                    "media_type": media_type,
+                    "text": "name: Apple Inc.",
+                    "segments": [{"id": "s1", "start": 0, "end": 16}],
+                }
+            },
+            tool="segment_json",
+            given=given,
+            store=InMemoryContentStore(),
+        )
+
+    return str(raised.value)
+
+
+def test_the_adr_quotes_the_refusal_of_an_extraction_of_something_else() -> None:
+    other = content_bytes_digest(b"another value")
+    message = keeping_refusal({"source": VALUE}, source_digest=other, media_type="application/json")
+
+    assert quoted(message.replace(other, "<SHA-256>"))
+
+
+def test_the_adr_quotes_the_refusal_of_a_value_called_text() -> None:
+    digest = content_bytes_digest(b'{"name":"Apple Inc."}')
+
+    assert quoted(keeping_refusal({"source": VALUE}, source_digest=digest, media_type="text/plain"))
+
+
+def test_the_adr_quotes_the_refusal_of_text_called_a_pdf() -> None:
+    digest = content_bytes_digest(TEXT.encode("utf-8"))
+
+    assert quoted(
+        keeping_refusal({"source": TEXT}, source_digest=digest, media_type="application/pdf")
+    )
+
+
+def test_the_adr_quotes_the_refusal_of_a_tool_given_no_such_input() -> None:
+    assert quoted(
+        keeping_refusal({"reply": VALUE}, source_digest="0" * 64, media_type="application/json")
+    )
+
+
+def test_the_adr_quotes_the_refusal_of_a_run_with_no_content_store() -> None:
+    strategy = ToolStrategy(
+        metadata=StrategyMetadata(
+            id=TOOL_ID,
+            name="segment_json",
+            description="Divide a value into segments.",
+            version="1.1.0",
+        ),
+        implementation=KEEPING,
+        executor=ProcessToolExecutor(),
+    )
+
+    with pytest.raises(ExtractionOutputError) as raised:
+        asyncio.run(strategy.run(Context()))
+
+    assert quoted(str(raised.value))
