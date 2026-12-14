@@ -46,7 +46,13 @@ from azathoth.workflows import (
 from tests.api.test_runs import COUNT_WORKFLOW_ID, MISSING_ID, stock
 from tests.cli.test_confidence_rendering import with_confidence
 from tests.cli.test_remote_option import Reaching
-from tests.cli.test_rendering import failed_run, successful_run, with_cost
+from tests.cli.test_rendering import (
+    child_runs_step,
+    failed_run,
+    successful_run,
+    tool_step,
+    with_cost,
+)
 from tests.cli.test_run_resource_rendering import run_with_resources, tool_binding
 from tests.cli.test_workflow_run import configure_database
 from tests.remote.test_call_routes import ERIS, Served
@@ -97,6 +103,8 @@ KEPT: dict[str, Callable[[], WorkflowRun]] = {
     "estimated": lambda: with_cost(successful_run(), "bedrock", 0.0016, "estimated"),
     "billed-before-1.5": lambda: with_cost(successful_run(), "openrouter", 0.0012, None),
     "basis-unknown": lambda: with_cost(successful_run(), None, 0.0012, None),
+    "tool": lambda: tool_step(successful_run()),
+    "child-runs": lambda: child_runs_step(successful_run(), 0.163116),
 }
 
 

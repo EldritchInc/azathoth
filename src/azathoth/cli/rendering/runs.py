@@ -5,7 +5,7 @@ import json
 from pydantic import JsonValue
 
 from azathoth.cli.rendering._json import render_json_value
-from azathoth.cli.rendering.costs import render_cost_line
+from azathoth.cli.rendering.costs import render_step_cost_lines
 from azathoth.cli.rendering.lineage import render_lineage_lines
 from azathoth.cli.rendering.resumes import render_child_count_lines, render_resume_lines
 from azathoth.cli.rendering.sensitivity import render_sensitivity_lines
@@ -124,8 +124,14 @@ def _append_execution(
         if metrics.latency_ms is not None:
             lines.append(f"Latency: {metrics.latency_ms} ms")
 
-        if metrics.estimated_cost_usd is not None:
-            lines.append(render_cost_line(metrics.estimated_cost_usd, metrics.known_cost_basis))
+        lines.extend(
+            render_step_cost_lines(
+                metrics.provider,
+                metrics.model,
+                metrics.estimated_cost_usd,
+                metrics.known_cost_basis,
+            )
+        )
 
     lines.extend(f"Resource: {_render_resource(resource)}" for resource in execution.resources)
 

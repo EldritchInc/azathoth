@@ -6,7 +6,12 @@ from uuid import UUID
 import pytest
 
 from azathoth.cli import render_workflow_run
-from azathoth.cli.rendering.costs import UNKNOWN_BASIS_NOTE, render_cost_line
+from azathoth.cli.rendering.costs import (
+    CHILD_RUNS_NOTE,
+    UNKNOWN_BASIS_NOTE,
+    render_cost_line,
+    render_step_cost_lines,
+)
 from azathoth.context import Context
 from azathoth.costs import CostBasis
 from azathoth.execution import ExecutionResult
@@ -327,3 +332,102 @@ def test_a_cost_line_never_calls_one_basis_the_other() -> None:
     assert render_cost_line(0.5, "billed") == "Billed Cost: $0.500000"
     assert render_cost_line(0.5, "estimated") == "Estimated Cost: $0.500000"
     assert render_cost_line(0.5, None) == f"Cost: $0.500000 {UNKNOWN_BASIS_NOTE}"
+
+
+def with_metrics(
+    run: WorkflowRun,
+    metrics: StrategyExecutionMetrics,
+) -> WorkflowRun:
+    """Return a run whose one step measured exactly these metrics."""
+
+    (step,) = run.steps
+
+    assert step.execution is not None
+
+    execution = step.execution.model_copy(update={"metrics": metrics})
+    attempts = tuple(
+        attempt.model_copy(update={"execution": execution}) for attempt in step.attempts
+    )
+
+    return run.model_copy(
+        update={"steps": (step.model_copy(update={"execution": execution, "attempts": attempts}),)}
+    )
+
+
+def tool_step(
+    run: WorkflowRun,
+) -> WorkflowRun:
+    """Return a run whose one step is a tool's, measured as a tool strategy measures it."""
+
+    return with_metrics(run, StrategyExecutionMetrics(estimated_cost_usd=0.0))
+
+
+def child_runs_step(
+    run: WorkflowRun,
+    cost_usd: float | None,
+) -> WorkflowRun:
+    """Return a run whose one step is a tool that started child runs costing this much."""
+
+    return with_metrics(run, StrategyExecutionMetrics(estimated_cost_usd=cost_usd))
+
+
+def test_a_tool_step_names_no_cost() -> None:
+    rendered = render_workflow_run(tool_step(successful_run()))
+
+    assert "Cost:" not in rendered
+    assert "Cost" not in rendered
+
+
+def test_a_step_whose_child_runs_cost_something_names_what_they_cost_together() -> None:
+    rendered = render_workflow_run(child_runs_step(successful_run(), 0.163116))
+
+    assert f"Child Runs Cost: $0.163116 {CHILD_RUNS_NOTE}\n" in rendered
+    assert "Billed Cost:" not in rendered
+    assert "Estimated Cost:" not in rendered
+
+
+def test_a_step_whose_child_runs_cost_is_unknown_names_none() -> None:
+    rendered = render_workflow_run(child_runs_step(successful_run(), None))
+
+    assert "Cost" not in rendered
+
+
+def test_a_model_called_with_no_provider_named_still_says_its_basis_is_unrecorded() -> None:
+    rendered = render_workflow_run(with_cost(successful_run(), None, 0.0, None))
+
+    assert f"Cost: $0.000000 {UNKNOWN_BASIS_NOTE}\n" in rendered
+
+
+@pytest.mark.parametrize(
+    ("provider", "model", "cost", "basis", "lines"),
+    [
+        ("openrouter", "m", 0.5, "billed", ["Billed Cost: $0.500000"]),
+        ("bedrock", "m", 0.5, "estimated", ["Estimated Cost: $0.500000"]),
+        ("openrouter", "m", 0.0, "billed", ["Billed Cost: $0.000000"]),
+        (None, "m", 0.5, None, [f"Cost: $0.500000 {UNKNOWN_BASIS_NOTE}"]),
+        ("openrouter", None, 0.5, "billed", ["Billed Cost: $0.500000"]),
+        (None, None, 0.0, None, []),
+        (None, None, 0.5, None, [f"Child Runs Cost: $0.500000 {CHILD_RUNS_NOTE}"]),
+        (None, None, None, None, []),
+        ("openrouter", "m", None, None, []),
+    ],
+    ids=[
+        "billed",
+        "estimated",
+        "a-model-call-billed-nothing",
+        "a-model-with-no-provider",
+        "a-provider-with-no-model",
+        "a-tool",
+        "a-tool-that-started-child-runs",
+        "a-tool-whose-child-runs-cost-is-unknown",
+        "a-model-call-with-no-cost",
+    ],
+)
+def test_a_steps_cost_lines_name_what_azathoth_knows_it_cost(
+    provider: str | None,
+    model: str | None,
+    cost: float | None,
+    basis: CostBasis | None,
+    lines: list[str],
+) -> None:
+    assert render_step_cost_lines(provider, model, cost, basis) == lines
