@@ -179,6 +179,10 @@ mistyped, or the Gateway could not be reached.
 **`… is not sent PDFs by its provider`**: the model's catalog entry does not
 take PDFs. Choose one whose `model show` lists the `file` modality.
 
+**A step that calls a thinking model times out**: Azathoth waits 600
+seconds for an answer. Give it longer with `AZATHOTH_MODEL_TIMEOUT_SECONDS`
+(see [Giving a Model Call Longer](install.md#optional-giving-a-model-call-longer)).
+
 ## Next
 
 - [Getting Started](getting-started.md): one workflow from import to
