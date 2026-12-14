@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
+from azathoth.costs import CostBasis
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
@@ -1829,6 +1830,16 @@ class StepMetrics(ApiModel):
         description=(
             "The prompt tokens the provider wrote to its prompt cache, or None when the reply "
             "named none."
+        ),
+    )
+
+    cost_basis: CostBasis | None = Field(
+        default=None,
+        description=(
+            "How the cost is known: `billed` when the provider reported what it charged, "
+            "`estimated` when Azathoth priced it, and None when there is no cost. A cost "
+            "recorded before 1.5 is read by its provider, as `azathoth spend` reads it "
+            "(ADR 0132)."
         ),
     )
 
