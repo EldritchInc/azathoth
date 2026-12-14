@@ -161,7 +161,7 @@ def runtime_job_invoker(
     every invocation it makes records it (ADR 0104). Any other binds who
     called it, if the entry point knows, and every invocation records them
     (ADR 0165). One that runs the wiki's judge or weigher binds the models
-    their role names, and every invocation records them (ADR 0168).
+    their role names, and every invocation records them (ADR 0169).
 
     `load_runtime` is called once, on the first invocation, so a job that is
     replayed, conflicts or is rejected never loads provider state or

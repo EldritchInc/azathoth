@@ -137,7 +137,7 @@ class ContextPromptStrategy:
             RestrictedInputRefusedError: The step's run is restricted, and the
                 bound model may not receive restricted input; nothing is sent.
             ModelNotAllowedError: The step's run may not use the bound model
-                (ADR 0168); nothing is sent.
+                (ADR 0169); nothing is sent.
             PromptContentError: The prompt shows content of a modality the
                 bound model does not take; the model is not called. Or a cited
                 step's run has no content store to keep its checks in.

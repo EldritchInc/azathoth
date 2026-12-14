@@ -1,4 +1,4 @@
-"""What the wiki's judge and weigher are given and must return (ADR 0168).
+"""What the wiki's judge and weigher are given and must return (ADR 0169).
 
 A judge is given its role's models, the submission with its evidence as
 recorded and counted, what stands in each subject and scope it claims, and

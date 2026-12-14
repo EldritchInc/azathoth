@@ -1,4 +1,4 @@
-"""Write the published schemas of the wiki's judge and weigher (ADR 0168).
+"""Write the published schemas of the wiki's judge and weigher (ADR 0169).
 
 `python -m azathoth.wiki docs/schemas` writes them into `docs/schemas`.
 """

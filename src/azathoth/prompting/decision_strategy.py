@@ -106,7 +106,7 @@ class ContextDecisionStrategy:
             RestrictedInputRefusedError: The step's run is restricted, and the
                 bound model may not receive restricted input; nothing is sent.
             ModelNotAllowedError: The step's run may not use the bound model
-                (ADR 0168); nothing is sent.
+                (ADR 0169); nothing is sent.
             PromptContentError: The input shows content, which a decision
                 step does not send; nothing is sent.
             ModelBindingMismatchError: The answers came from another model.

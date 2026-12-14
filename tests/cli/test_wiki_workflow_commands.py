@@ -1,4 +1,4 @@
-"""Tests for `azathoth wiki judge` and `azathoth wiki weigher` (ADR 0168).
+"""Tests for `azathoth wiki judge` and `azathoth wiki weigher` (ADR 0169).
 
 `set` names a workflow and the models its runs may use, `show` says what
 is named and `clear` names nothing, each printing what is named after.

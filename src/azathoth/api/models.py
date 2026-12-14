@@ -2991,7 +2991,7 @@ class WikiSubjectPage(ApiModel):
 
 
 class WikiWorkflowRole(ApiModel):
-    """What the wiki names to judge or weigh it, and every naming before (ADR 0168)."""
+    """What the wiki names to judge or weigh it, and every naming before (ADR 0169)."""
 
     role: WikiRole
 
@@ -3009,7 +3009,7 @@ class WikiWorkflowRole(ApiModel):
 
 
 class WikiJudged(ApiModel):
-    """A submission a judging pass decided, and the run that decided it (ADR 0168)."""
+    """A submission a judging pass decided, and the run that decided it (ADR 0169)."""
 
     submission_id: UUID
 
@@ -3019,7 +3019,7 @@ class WikiJudged(ApiModel):
 
 
 class WikiJudgingPass(ApiModel):
-    """What one pass of the wiki's judge did, as `azathoth wiki judge run` prints it (ADR 0168)."""
+    """What one pass of the wiki's judge did, as `azathoth wiki judge run` prints it (ADR 0169)."""
 
     judged: tuple[WikiJudged, ...] = Field(description="What was decided, oldest first.")
 

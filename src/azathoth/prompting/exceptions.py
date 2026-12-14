@@ -30,7 +30,7 @@ class ModelBindingMismatchError(PromptingError):
 
 
 class ModelNotAllowedError(PromptingError):
-    """Raised when a step would ask a model its run may not use (ADR 0168). Nothing is sent."""
+    """Raised when a step would ask a model its run may not use (ADR 0169). Nothing is sent."""
 
 
 class RestrictedInputRefusedError(PromptingError):

@@ -4170,7 +4170,7 @@ Grants:
 
 `wiki judge set <WORKFLOW_ID>` names the workflow that judges the wiki, and
 `wiki weigher set` the one that weighs it, each with the models their runs
-may use (ADR 0168): at least one `--judge-model`, a language model, and at
+may use (ADR 0169): at least one `--judge-model`, a language model, and at
 least one `--decision-model`, each served now and authorized by the
 portfolio. The workflow must fit the role, taking what a judge or weigher
 is given and allowing every answer it may give (the schemas are published

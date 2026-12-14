@@ -1,4 +1,4 @@
-"""Send nothing to a model the running step's run may not use (ADR 0168)."""
+"""Send nothing to a model the running step's run may not use (ADR 0169)."""
 
 from azathoth.context import active_step_lineage
 from azathoth.prompting.exceptions import ModelNotAllowedError

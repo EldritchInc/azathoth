@@ -305,7 +305,7 @@ tree's under its root run, with how often it was seen, and
 the same submission made again being kept once (ADR 0166). `wiki_workflows`
 keeps every naming of the wiki's judge and weigher, and the models each may
 use, in the order they were made, and `wiki_judging_attempts` every judge
-run that came to no verdict (ADR 0168).
+run that came to no verdict (ADR 0169).
 """
 
 
@@ -740,7 +740,7 @@ class WikiRepository(Protocol):
     def waiting(
         self,
     ) -> tuple[SubmissionRecord, ...]:
-        """Return every submission with no verdict yet, oldest first (ADR 0168)."""
+        """Return every submission with no verdict yet, oldest first (ADR 0169)."""
 
         ...
 

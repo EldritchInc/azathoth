@@ -542,7 +542,7 @@ class Runs:
         cancel: CancellationToken | None = None,
         models: RunModels | None = None,
     ) -> InvocationOutcome:
-        """Invoke a workflow as `invoke` does; a run given `models` may use only them (ADR 0168).
+        """Invoke a workflow as `invoke` does; a run given `models` may use only them (ADR 0169).
 
         The models are bound to the invocation, not to its request: the same
         request under the same key replays its outcome whatever they are.

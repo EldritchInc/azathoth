@@ -1,4 +1,4 @@
-"""Wiki command dispatch for the Azathoth CLI (ADRs 0165 and 0168)."""
+"""Wiki command dispatch for the Azathoth CLI (ADRs 0165 and 0169)."""
 
 from argparse import Namespace
 from collections.abc import Callable

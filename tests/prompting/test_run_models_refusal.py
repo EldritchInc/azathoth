@@ -1,4 +1,4 @@
-"""Tests that a step sends nothing to a model its run may not use (ADR 0168).
+"""Tests that a step sends nothing to a model its run may not use (ADR 0169).
 
 A run started with models to use, as the wiki's judge and weigher are,
 sends a prompt only to a language model it names, and a decision step's

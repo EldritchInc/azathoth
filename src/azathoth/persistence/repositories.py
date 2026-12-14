@@ -393,7 +393,7 @@ class Repositories:
     def wiki_workflows(
         self,
     ) -> WikiWorkflows:
-        """Return every naming of the wiki's judge and weigher, and their models (ADR 0168)."""
+        """Return every naming of the wiki's judge and weigher, and their models (ADR 0169)."""
 
         path = self._sqlite_path
 
@@ -403,7 +403,7 @@ class Repositories:
     def wiki_judging_attempts(
         self,
     ) -> WikiJudgingAttempts:
-        """Return the wiki judge's attempts that came to no verdict (ADR 0168)."""
+        """Return the wiki judge's attempts that came to no verdict (ADR 0169)."""
 
         path = self._sqlite_path
 

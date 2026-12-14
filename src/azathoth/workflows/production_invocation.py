@@ -186,7 +186,7 @@ def create_production_invocation(
     event; a child records none, since its lineage carries its root's
     (ADR 0165). An invocation given the models it may use records them just
     before its caller, as a `workflow.run.models` event; a child records
-    none, since its lineage carries its root's (ADR 0168).
+    none, since its lineage carries its root's (ADR 0169).
 
     Raises:
         ValueError: Both lineage and a caller are given, or lineage and models.

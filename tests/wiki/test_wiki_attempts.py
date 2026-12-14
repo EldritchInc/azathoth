@@ -1,4 +1,4 @@
-"""Tests for the submissions waiting on a judge and its failed attempts (ADR 0168).
+"""Tests for the submissions waiting on a judge and its failed attempts (ADR 0169).
 
 Waiting submissions are the wiki's submissions with no verdict, oldest
 first. A judge run that failed, gave an answer that is no verdict, or was

@@ -1,4 +1,4 @@
-"""Tests for the models a run may use, recorded in its initial context (ADR 0168).
+"""Tests for the models a run may use, recorded in its initial context (ADR 0169).
 
 A run started with models to use records them in its root's initial
 context; they travel down its tree in each child's lineage, as its label

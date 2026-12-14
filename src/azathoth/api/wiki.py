@@ -9,7 +9,7 @@ instance's judge; `submit_wiki` makes one. A subject's page and a
 topic are read the same way (ADR 0167). Granting a principal a
 compartment, or revoking it, is `grant_wiki`. Naming the workflow that
 judges the wiki, or weighs it, and the models its runs may use, is
-`judge_wiki` (ADR 0168), and so is running the judge on what waits.
+`judge_wiki` (ADR 0169), and so is running the judge on what waits.
 `azathoth wiki` asks these, here or on a remote.
 """
 
@@ -348,7 +348,7 @@ class Wiki:
         It says which revision of the named workflow is in production now,
         the one a run of it would be, and every naming and clearing before.
 
-        It is the `read_wiki_evidence` action (ADR 0168).
+        It is the `read_wiki_evidence` action (ADR 0169).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -374,7 +374,7 @@ class Wiki:
         Who names them, as the author the instance records, and when, are
         recorded; every earlier naming is kept.
 
-        It is the `judge_wiki` action (ADR 0168).
+        It is the `judge_wiki` action (ADR 0169).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -441,7 +441,7 @@ class Wiki:
     ) -> WikiWorkflowRole:
         """Name no workflow to judge or weigh the wiki; every naming before is kept.
 
-        It is the `judge_wiki` action (ADR 0168).
+        It is the `judge_wiki` action (ADR 0169).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -487,7 +487,7 @@ class Wiki:
         revision and the attempt, so a pass stopped part way through resumes
         that run when it is run again.
 
-        It is the `judge_wiki` action (ADR 0168).
+        It is the `judge_wiki` action (ADR 0169).
 
         Raises:
             InstanceClosedError: The instance was closed.

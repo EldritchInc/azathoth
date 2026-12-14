@@ -1,4 +1,4 @@
-"""Tests for naming the wiki's judge and weigher, and the models each may use (ADR 0168).
+"""Tests for naming the wiki's judge and weigher, and the models each may use (ADR 0169).
 
 Each role names a workflow with at least one judge model, a language model,
 and at least one decision model. Every setting and clearing is kept, with

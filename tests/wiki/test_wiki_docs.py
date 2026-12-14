@@ -108,10 +108,10 @@ def correction_refusal() -> str:
 LATER_TABLES = frozenset(
     {"wiki_evidence", "wiki_submission_keys", "wiki_workflows", "wiki_judging_attempts"}
 )
-"""The wiki's tables later decisions added: ADR 0166's and ADR 0168's."""
+"""The wiki's tables later decisions added: ADR 0166's and ADR 0169's."""
 
 LATER_ACTIONS = frozenset({Action.JUDGE_WIKI})
-"""The wiki's actions later decisions added: ADR 0168's."""
+"""The wiki's actions later decisions added: ADR 0169's."""
 
 
 def table_names() -> list[str]:

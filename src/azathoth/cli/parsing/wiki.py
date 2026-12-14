@@ -121,7 +121,7 @@ def _role(
     role: str,
     does: str,
 ) -> None:
-    """Add the commands that show, set and clear the workflow named to one role (ADR 0168)."""
+    """Add the commands that show, set and clear the workflow named to one role (ADR 0169)."""
 
     named = actions.add_parser(
         role, help=f"Show, set or clear the workflow that {does} the wiki, and its models."

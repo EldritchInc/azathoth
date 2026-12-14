@@ -1,4 +1,4 @@
-"""The attempts of the wiki's judge that came to no verdict (ADR 0168).
+"""The attempts of the wiki's judge that came to no verdict (ADR 0169).
 
 A judge run that failed, answered with something that is no verdict, or
 was refused by a budget is kept as an attempt of that submission by that

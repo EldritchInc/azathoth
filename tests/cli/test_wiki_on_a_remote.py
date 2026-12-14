@@ -1,4 +1,4 @@
-"""Tests that `azathoth wiki` says the same here and on a remote (ADRs 0140, 0165 and 0168).
+"""Tests that `azathoth wiki` says the same here and on a remote (ADRs 0140, 0165 and 0169).
 
 A script of wiki commands runs twice from one start, here over one database
 and on a remote serving a copy of it, and each step must print the same

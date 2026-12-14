@@ -90,7 +90,7 @@ class PromptStrategy:
 
         Raises:
             ModelNotAllowedError: The step's run may not use the model
-                (ADR 0168). Nothing is sent.
+                (ADR 0169). Nothing is sent.
         """
 
         require_allowed_model(

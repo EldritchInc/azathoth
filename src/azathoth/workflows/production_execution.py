@@ -354,7 +354,7 @@ def _failure_message(
     the instance refuses, or to ask a model past a budget: that says which
     step, which model or tool, and how to fix it, and holds none of the
     input, so a caller can tell an operator what to declare or raise (ADRs
-    0123, 0163, 0164 and 0168).
+    0123, 0163, 0164 and 0169).
     """
 
     refusals = (

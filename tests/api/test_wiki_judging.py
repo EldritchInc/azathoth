@@ -1,4 +1,4 @@
-"""Contract tests for judging what waits in the wiki through the service API (ADR 0168).
+"""Contract tests for judging what waits in the wiki through the service API (ADR 0169).
 
 `wiki.judge` runs the judge the wiki names, as its production revision,
 on each waiting submission, oldest first: one production run each, given

@@ -1,4 +1,4 @@
-"""Contract tests for naming the wiki's judge and weigher through the service API (ADR 0168).
+"""Contract tests for naming the wiki's judge and weigher through the service API (ADR 0169).
 
 A role names a workflow the instance holds and the models its runs may
 use: at least one judge model, a language model, and at least one decision

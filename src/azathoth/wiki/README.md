@@ -85,7 +85,7 @@ weight answers for, leaves it out.
 
 The instance names a workflow to judge the wiki and one to weigh it, each
 a `WikiRole`, with the models its runs may use: at least one judge model,
-a language model, and at least one decision model (ADR 0168).
+a language model, and at least one decision model (ADR 0169).
 Every naming and clearing is kept in `wiki_workflows`.
 
 `judge_input` builds what a judge is given, a `JudgeInput`: its role's

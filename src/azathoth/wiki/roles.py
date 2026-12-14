@@ -1,4 +1,4 @@
-"""The workflows the instance names to judge and weigh its wiki, and their models (ADR 0168).
+"""The workflows the instance names to judge and weigh its wiki, and their models (ADR 0169).
 
 A role names a workflow and the models its runs may use: at least one
 judge model, a language model, and at least one decision model, each named

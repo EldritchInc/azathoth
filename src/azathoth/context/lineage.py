@@ -87,7 +87,7 @@ class _LabelledLineage(BaseModel):
     started as a production invocation, and `caller` who started it; a tree
     that is neither carries neither (ADR 0165). `models` are the models the
     tree's root may use, when it was given them, as the wiki's judge and
-    weigher are (ADR 0168).
+    weigher are (ADR 0169).
     """
 
     sensitivity: Sensitivity | None = None
@@ -238,7 +238,7 @@ class RunLineage(BaseModel):
     `budget_usd` is the budget its tree's root run was given, or None (ADR
     0164). `production` says its tree was started for production, and
     `caller` who started it, if its root recorded them (ADR 0165). `models`
-    are the models its tree may use, if its root was given them (ADR 0168).
+    are the models its tree may use, if its root was given them (ADR 0169).
     """
 
     model_config = ConfigDict(
