@@ -118,7 +118,12 @@ def test_init_again_changes_nothing(
     repository = SQLiteToolRepository(database)
 
     for document in standard_tool_documents():
-        assert len(repository.document_revisions(document.definition.id)) == 1
+        latest = repository.latest_document_revision(
+            document.definition.id, document.definition.version
+        )
+
+        assert latest is not None
+        assert latest.number == 1
 
 
 def test_init_keeps_an_existing_databases_contents(

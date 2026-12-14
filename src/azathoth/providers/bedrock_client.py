@@ -21,6 +21,7 @@ from azathoth.providers.bedrock_configuration import (
     bedrock_enabled,
     load_bedrock_pricing,
 )
+from azathoth.providers.model_timeouts import discovery_timeout_seconds, model_timeout_seconds
 
 INFERENCE_PROFILE_TYPE = "SYSTEM_DEFINED"
 """The inference profiles Azathoth lists: those AWS defines."""
@@ -115,19 +116,24 @@ class Boto3BedrockClient:
         botocore_config = _import("botocore.config")
         botocore_exceptions = _import("botocore.exceptions")
 
-        config = botocore_config.Config(
-            connect_timeout=configuration.timeout_seconds,
+        quick = discovery_timeout_seconds(configuration.timeout_seconds)
+        retries = {
+            "mode": "standard",
+            "total_max_attempts": configuration.max_attempts,
+        }
+
+        # Listing models is quick; a model's answer may take as long as the configuration allows.
+        control = botocore_config.Config(connect_timeout=quick, read_timeout=quick, retries=retries)
+        runtime = botocore_config.Config(
+            connect_timeout=quick,
             read_timeout=configuration.timeout_seconds,
-            retries={
-                "mode": "standard",
-                "total_max_attempts": configuration.max_attempts,
-            },
+            retries=retries,
         )
 
         session = boto3.session.Session(region_name=configuration.region)
 
-        self._control: Any = session.client("bedrock", config=config)
-        self._runtime: Any = session.client("bedrock-runtime", config=config)
+        self._control: Any = session.client("bedrock", config=control)
+        self._runtime: Any = session.client("bedrock-runtime", config=runtime)
         self._client_error: type[Exception] = botocore_exceptions.ClientError
         self._botocore_error: type[Exception] = botocore_exceptions.BotoCoreError
 
@@ -218,13 +224,16 @@ def configure_bedrock(
     """Return the Bedrock configuration the environment asks for, or None when it is off.
 
     The region is AWS's own: `AWS_REGION`, then `AWS_DEFAULT_REGION`, then
-    the region of the AWS profile. Prices come from the document `AZATHOTH_BEDROCK_PRICING` names.
+    the region of the AWS profile. Prices come from the document `AZATHOTH_BEDROCK_PRICING` names,
+    and a model call may take as long as `AZATHOTH_MODEL_TIMEOUT_SECONDS` says.
 
     Raises:
         BedrockUnavailableError: Bedrock is on, but the `bedrock` extra is not
             installed.
         BedrockConfigurationError: No region is configured, or the pricing
             document cannot be used.
+        ModelTimeoutError: `AZATHOTH_MODEL_TIMEOUT_SECONDS` is not a
+            number of seconds above zero.
     """
 
     if not bedrock_enabled(environ):
@@ -245,7 +254,11 @@ def configure_bedrock(
 
     pricing = load_bedrock_pricing(Path(pricing_path)) if pricing_path else BedrockPricing()
 
-    return BedrockConfiguration(region=region, pricing=pricing)
+    return BedrockConfiguration(
+        region=region,
+        pricing=pricing,
+        timeout_seconds=model_timeout_seconds(environ),
+    )
 
 
 def _setting(

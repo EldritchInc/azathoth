@@ -656,8 +656,10 @@ The integration has five parts:
   document that cannot be used.
 - `BedrockClient` is the protocol for the three calls Azathoth makes:
   `converse`, `list_foundation_models` and `list_inference_profiles`.
-  `Boto3BedrockClient` implements it with boto3, AWS's credential chain,
-  botocore's standard retries and a 30-second timeout, and raises
+  `Boto3BedrockClient` implements it with boto3, AWS's credential chain
+  and botocore's standard retries, up to three attempts. Connecting and
+  listing are given at most 30 seconds; a Converse reply is given the model
+  timeout (see [Model Call Timeouts](#model-call-timeouts)). It raises
   `BedrockClientError`, carrying AWS's error code, for any failure. Nothing
   else in Azathoth imports boto3, and it is imported only when Bedrock is on.
 - `BedrockModelDirectory` lists every active foundation model that outputs
@@ -793,6 +795,26 @@ vision and image input, and the context length is
 `<architecture>.context_length`. Each is free at the margin unless the
 document's `ollama` section prices it. `OllamaModelRegistryLoader` runs
 them through Ollama's OpenAI-shaped completions at `/v1`.
+
+## Model Call Timeouts
+
+Azathoth 1.7.6 gives every hosted provider the same timeout: OpenRouter,
+Bedrock, the AI Gateway, Anthropic, OpenAI, Google, Mistral, xAI and
+NanoGPT. [Giving a Model Call Longer](../../../docs/install.md#optional-giving-a-model-call-longer)
+is the guide.
+
+`model_timeout_seconds` reads `AZATHOTH_MODEL_TIMEOUT_SECONDS`
+(`MODEL_TIMEOUT_VARIABLE`) from an environment: the seconds a call may
+take, or `HOSTED_MODEL_TIMEOUT_SECONDS`, 600, when it is unset or blank. A
+value that is not a finite number above 0 raises `ModelTimeoutError`, a
+`ProviderSetupError`. Each hosted integration passes it to its
+configuration, and `provider_secrets` passes the variable to the
+integrations, so the command line and the service API read it alike.
+
+`discovery_timeout_seconds` caps how long a listing may take at
+`DISCOVERY_TIMEOUT_SECONDS` in `model_timeouts`, 30, however long a call may
+take. Servers on your own hardware keep the timeout their local models
+document gives them, and list within their own `DISCOVERY_TIMEOUT_SECONDS`.
 
 ## Declared Prices
 
@@ -932,7 +954,8 @@ context window is never filled by it.
 
 Every one runs its models on `OpenAICompatibleLanguageModel` at its catalog
 price, with the cached prompt tokens its provider reports at the cached
-rate, and is given 600 seconds a call and 30 to list.
+rate, and is given the model timeout for a call and at most 30 seconds to
+list (see [Model Call Timeouts](#model-call-timeouts)).
 
 | Provider | Variable | Identifier | Priced by |
 | --- | --- | --- | --- |

@@ -4,7 +4,7 @@ Azathoth is also published as a container image (ADR 0101), at the same
 version as the PyPI package:
 
 ```text
-ghcr.io/eldritchinc/azathoth:1.7.2
+ghcr.io/eldritchinc/azathoth:1.7.6
 ```
 
 The image holds Azathoth, its standard tools, OpenTelemetry tracing and the
@@ -34,22 +34,22 @@ Python instead, see [Installing Azathoth](install.md).
 Name the image once, so the commands below stay short:
 
 ```bash
-IMAGE=ghcr.io/eldritchinc/azathoth:1.7.2
+IMAGE=ghcr.io/eldritchinc/azathoth:1.7.6
 docker pull $IMAGE
 docker run --rm $IMAGE --version
 ```
 
 ```powershell
-$IMAGE = "ghcr.io/eldritchinc/azathoth:1.7.2"
+$IMAGE = "ghcr.io/eldritchinc/azathoth:1.7.6"
 docker pull $IMAGE
 docker run --rm $IMAGE --version
 ```
 
-`--version` prints `azathoth 1.7.2`. Everything after the image name is an
+`--version` prints `azathoth 1.7.6`. Everything after the image name is an
 `azathoth` command, so `docker run --rm $IMAGE --help` lists them all, and
 running the image with no command does the same.
 
-Pin an exact version such as `1.7.2`. The tag `1.7` moves to each 1.7 patch
+Pin an exact version such as `1.7.6`. The tag `1.7` moves to each 1.7 patch
 release, and `latest` to each release.
 
 ## 2. Give It a Database
@@ -71,6 +71,7 @@ docker run --rm -v azathoth-data:/var/lib/azathoth $IMAGE init
 ```text
 Database: /var/lib/azathoth/azathoth.db (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -117,6 +118,7 @@ docker run --rm -e AZATHOTH_DATABASE="postgresql://azathoth:<PASSWORD>@db.exampl
 ```text
 Database: postgresql://azathoth@db.example.com:5432/azathoth (created)
 Installed tool run_workflow@1.0.0 revision 1.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 1.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -199,6 +201,19 @@ docker run --rm -e OPENROUTER_API_KEY -v azathoth-data:/var/lib/azathoth $IMAGE 
 
 [Connecting OpenRouter](openrouter.md) covers getting a key and authorizing
 models; add `-e OPENROUTER_API_KEY` to each of its commands.
+
+A model call gets 600 seconds. For a model that thinks for longer, pass
+`AZATHOTH_MODEL_TIMEOUT_SECONDS` too, as
+[Giving a Model Call Longer](install.md#optional-giving-a-model-call-longer)
+describes:
+
+```bash
+docker run --rm -e OPENROUTER_API_KEY -e AZATHOTH_MODEL_TIMEOUT_SECONDS=1200 -v azathoth-data:/var/lib/azathoth $IMAGE workflow run a1000000-0000-4000-8000-000000000001 --input '"the old ones wait"' --output result
+```
+
+```powershell
+docker run --rm -e OPENROUTER_API_KEY -e AZATHOTH_MODEL_TIMEOUT_SECONDS=1200 -v azathoth-data:/var/lib/azathoth $IMAGE workflow run a1000000-0000-4000-8000-000000000001 --input '"the old ones wait"' --output result
+```
 
 ### Bedrock
 
@@ -394,22 +409,22 @@ check that an image is the one Azathoth's release workflow built for its
 tag:
 
 ```bash
-cosign verify ghcr.io/eldritchinc/azathoth:1.7.2 --certificate-identity https://github.com/EldritchInc/azathoth/.github/workflows/release.yml@refs/tags/v1.7.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/eldritchinc/azathoth:1.7.6 --certificate-identity https://github.com/EldritchInc/azathoth/.github/workflows/release.yml@refs/tags/v1.7.6 --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 ```powershell
-cosign verify ghcr.io/eldritchinc/azathoth:1.7.2 --certificate-identity https://github.com/EldritchInc/azathoth/.github/workflows/release.yml@refs/tags/v1.7.2 --certificate-oidc-issuer https://token.actions.githubusercontent.com
+cosign verify ghcr.io/eldritchinc/azathoth:1.7.6 --certificate-identity https://github.com/EldritchInc/azathoth/.github/workflows/release.yml@refs/tags/v1.7.6 --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 For another version, change the version in both places. Docker shows the
 SBOM, the list of every package in the image:
 
 ```bash
-docker buildx imagetools inspect ghcr.io/eldritchinc/azathoth:1.7.2 --format "{{ json .SBOM }}"
+docker buildx imagetools inspect ghcr.io/eldritchinc/azathoth:1.7.6 --format "{{ json .SBOM }}"
 ```
 
 ```powershell
-docker buildx imagetools inspect ghcr.io/eldritchinc/azathoth:1.7.2 --format "{{ json .SBOM }}"
+docker buildx imagetools inspect ghcr.io/eldritchinc/azathoth:1.7.6 --format "{{ json .SBOM }}"
 ```
 
 ## Upgrading and Cleaning Up

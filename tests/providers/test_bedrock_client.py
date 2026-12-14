@@ -258,6 +258,33 @@ def test_the_clients_use_the_region_timeouts_and_standard_retries(
     assert boto3_client._runtime.meta.service_model.service_name == "bedrock-runtime"
 
 
+def test_listing_models_waits_30_seconds_at_most_while_a_call_waits_its_whole_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("boto3")
+
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    monkeypatch.delenv("AWS_PROFILE", raising=False)
+
+    client = Boto3BedrockClient(BedrockConfiguration(region="eu-central-1", timeout_seconds=600.0))
+    control = client._control.meta.config
+    runtime = client._runtime.meta.config
+
+    assert (control.connect_timeout, control.read_timeout) == (30.0, 30.0)
+    assert (runtime.connect_timeout, runtime.read_timeout) == (30.0, 600.0)
+
+
+def test_configure_bedrock_gives_a_call_the_seconds_azathoth_model_timeout_seconds_says() -> None:
+    configuration = configure_bedrock(
+        {**ON, "AWS_REGION": "us-east-1", "AZATHOTH_MODEL_TIMEOUT_SECONDS": "900"},
+        driver=driver(),
+    )
+
+    assert configuration is not None
+    assert configuration.timeout_seconds == 900.0
+
+
 def test_converse_sends_the_text_as_one_user_message(
     boto3_client: Boto3BedrockClient,
     runtime: Any,

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
 from azathoth.providers.catalog import ModelCatalog
 from azathoth.providers.exceptions import ModelDiscoveryError
+from azathoth.providers.model_timeouts import HOSTED_MODEL_TIMEOUT_SECONDS
 from azathoth.providers.models import ModelCapability, ModelModality, ModelPricing
 from azathoth.providers.openai_compatible import (
     OpenAICompatibleConfiguration,
@@ -38,7 +39,7 @@ NANOGPT_API_KEY_VARIABLE: Final = "NANOGPT_API_KEY"
 NANOGPT_BASE_URL: Final = "https://api.nano-gpt.com/api/v1"
 """Where NanoGPT's API is."""
 
-NANOGPT_TIMEOUT_SECONDS: Final = 600.0
+NANOGPT_TIMEOUT_SECONDS: Final = HOSTED_MODEL_TIMEOUT_SECONDS
 """How long a call is given: long, since a reasoning model may think for minutes."""
 
 DISCOVERY_TIMEOUT_SECONDS: Final = 30.0
@@ -179,13 +180,14 @@ class NanoGPTModelRegistryLoader:
         self,
         api_key: SecretStr,
         *,
+        timeout_seconds: float = NANOGPT_TIMEOUT_SECONDS,
         base_url: str = NANOGPT_BASE_URL,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._configuration = OpenAICompatibleConfiguration(
             base_url=base_url,
             api_key=api_key,
-            timeout_seconds=NANOGPT_TIMEOUT_SECONDS,
+            timeout_seconds=timeout_seconds,
         )
         self._transport = transport
 

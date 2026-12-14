@@ -54,12 +54,18 @@ def only(
     return span
 
 
-@pytest.mark.parametrize("name", ["run_workflow", "loop_workflow"])
+@pytest.mark.parametrize(
+    ("name", "version"),
+    [("run_workflow", "1.0.0"), ("run_workflow", "1.1.0"), ("loop_workflow", "1.1.0")],
+)
 def test_a_child_started_by_a_standard_tool_continues_the_trace_under_its_step(
     name: str,
+    version: str,
 ) -> None:
     (document,) = (
-        document for document in standard_tool_documents() if document.definition.name == name
+        document
+        for document in standard_tool_documents()
+        if (document.definition.name, document.definition.version) == (name, version)
     )
     implementation = process_implementation(document)
 

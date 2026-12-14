@@ -16,7 +16,11 @@ beside their process one, which runs their children in process (ADR 0159);
 the documents Azathoth 1.7.2 shipped are checked in beside them. Azathoth 1.8
 also has every standard tool declare what it does and the data it may be
 given (ADR 0163); the documents of the other standard tools as Azathoth
-1.7.2 shipped them are checked in too.
+1.7.2 shipped them are checked in too. Azathoth 1.7.6 grants each child
+`AZATHOTH_MODEL_TIMEOUT_SECONDS` as well, so a child gives a model call as
+long as its parent does, and ships `run_workflow` 1.1.0, which takes
+`child_timeout_seconds`, beside 1.0.0. The documents 1.7.6 shipped are
+checked in, and 1.8's revisions build on them.
 """
 
 import re
@@ -73,10 +77,14 @@ PROVIDER_GRANTS = (
 )
 """The grants Azathoth 1.7.1 adds, for the providers 1.7 reaches and its prices document."""
 
-CHILD_GRANTS = RESUME_ERA_GRANTS + PROVIDER_GRANTS
+TIMEOUT_GRANTS = ("AZATHOTH_MODEL_TIMEOUT_SECONDS",)
+"""The grant Azathoth 1.7.6 adds, so a child gives a model call as long as its parent does."""
+
+CHILD_GRANTS = RESUME_ERA_GRANTS + PROVIDER_GRANTS + TIMEOUT_GRANTS
 """The grants the composition tools have now."""
 
 PRE_GRANT_VERSIONS = {"run_workflow": "1.0.0", "loop_workflow": "1.1.0"}
+"""The tool version of each composition tool 1.0 shipped, which the upgrades below revise."""
 
 #
 # Implementation digests of the standard tools as the development builds of
@@ -154,14 +162,42 @@ PROVIDER_ERA_DOCUMENTS = (
 )
 
 #
-# Implementation digests of the composition tools as Azathoth 1.7.2 shipped
-# them, with only a process implementation. The checked-in documents must
-# match them.
+# Implementation digests of the composition tools as Azathoth 1.7.1 to 1.7.5
+# shipped them, with only a process implementation and before the timeout
+# grant. The checked-in documents must match them.
 #
 PROVIDER_ERA_IMPLEMENTATION_DIGESTS = {
     "run_workflow": "7ed0852e757fec1bee54d4f02b419b91f38f8a2202a4058ec10a59311cdc6258",
     "loop_workflow": "ac7a98424940dc47a1bd7dc39380ca2bfca74163effb4fe8de3c29310b0a24ca",
     "map_workflow": "cbf528231c7e2d467453fc70821d043c01ec5be9a823f2fc23615891a0b3d45f",
+}
+
+TIMEOUT_ERA_DOCUMENTS = (
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.0.7.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "run-workflow-1.1.0.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "loop-workflow-1.1.7.json",
+    PROJECT_ROOT / "tests" / "fixtures" / "standard" / "map-workflow-1.0.2.json",
+)
+"""The composition tool versions as Azathoth 1.7.6 shipped them, in installation order."""
+
+TIMEOUT_ERA_VERSIONS = {
+    ("run_workflow", "1.0.0"): "1.0.7",
+    ("run_workflow", "1.1.0"): "1.1.0",
+    ("loop_workflow", "1.1.0"): "1.1.7",
+    ("map_workflow", "1.0.0"): "1.0.2",
+}
+"""The implementation version of each composition tool version Azathoth 1.7.6 shipped."""
+
+#
+# Implementation digests of the composition tools as Azathoth 1.7.6 shipped
+# them, with the timeout grant and with only a process implementation. The
+# checked-in documents must match them.
+#
+TIMEOUT_ERA_IMPLEMENTATION_DIGESTS = {
+    ("run_workflow", "1.0.0"): "3f5807a35b7aaa02f23501da6255afb4b7cf20144cb9a019d9e0778ebcceb1a1",
+    ("run_workflow", "1.1.0"): "1ad98a80ae4a48fecf0360f36b602469e998b57c3d68a3bd56a7160780fdd389",
+    ("loop_workflow", "1.1.0"): "bed9b2b45bde4704bbc69df6ab2d3e670ace00fcdcd616bc916cc5b7da1de2ef",
+    ("map_workflow", "1.0.0"): "d761022124a805e3591c70411d77d037919254d2e1508fdb2d098e44765fb70d",
 }
 
 UNDECLARED_DOCUMENTS = tuple(
@@ -179,7 +215,7 @@ UNDECLARED_DOCUMENTS = tuple(
         "segment-pdf",
     )
 )
-"""The standard tools but the composition tools, as Azathoth 1.7.2 shipped them."""
+"""The standard tools but the composition tools, as Azathoth 1.7.2 to 1.7.6 shipped them."""
 
 #
 # Implementation digests of the other standard tools as Azathoth 1.7.2
@@ -226,6 +262,7 @@ LINEAGE_ERA_IMPLEMENTATION_DIGESTS = {
 
 UPGRADED = (
     "Installed tool run_workflow@1.0.0 revision 2.\n"
+    "Installed tool run_workflow@1.1.0 revision 1.\n"
     "Installed tool loop_workflow@1.1.0 revision 2.\n"
     "Installed tool map_workflow@1.0.0 revision 1.\n"
     "Installed tool json_select@1.0.0 revision 1.\n"
@@ -246,12 +283,12 @@ UPGRADED = (
 
 
 def composition_documents() -> tuple[ToolDocument, ...]:
-    """Return the standard composition tools, the only ones that grant themselves variables."""
+    """Return the composition tool versions 1.0 shipped, as the library ships them now."""
 
     return tuple(
         document
         for document in standard_tool_documents()
-        if document.definition.name in PRE_GRANT_VERSIONS
+        if PRE_GRANT_VERSIONS.get(document.definition.name) == document.definition.version
     )
 
 
@@ -272,21 +309,49 @@ def resume_era_documents() -> tuple[ToolDocument, ...]:
 
 
 def all_composition_documents() -> tuple[ToolDocument, ...]:
-    """Return every standard composition tool, map included, in installation order."""
+    """Return the composition tool versions 1.7.0 shipped, map included, as shipped now."""
+
+    shipped = {**PRE_GRANT_VERSIONS, "map_workflow": "1.0.0"}
 
     return tuple(
         document
         for document in standard_tool_documents()
-        if document.definition.name in RESUME_ERA_VERSIONS
+        if shipped.get(document.definition.name) == document.definition.version
+    )
+
+
+def timeout_composition_documents() -> tuple[ToolDocument, ...]:
+    """Return every composition tool version the library ships, 1.7.6's included."""
+
+    return tuple(
+        document
+        for document in standard_tool_documents()
+        if (document.definition.name, document.definition.version) in TIMEOUT_ERA_VERSIONS
     )
 
 
 def provider_era_documents() -> tuple[ToolDocument, ...]:
-    """Return the composition tools as Azathoth 1.7.2 shipped them, in installation order."""
+    """Return the composition tools as Azathoth 1.7.1 to 1.7.5 shipped them, in order."""
 
     return tuple(
         decode_tool_document(path.read_text(encoding="utf-8")) for path in PROVIDER_ERA_DOCUMENTS
     )
+
+
+def timeout_era_documents() -> tuple[ToolDocument, ...]:
+    """Return the composition tool versions as Azathoth 1.7.6 shipped them, in order."""
+
+    return tuple(
+        decode_tool_document(path.read_text(encoding="utf-8")) for path in TIMEOUT_ERA_DOCUMENTS
+    )
+
+
+def tool_key(
+    document: ToolDocument,
+) -> tuple[str, str]:
+    """Return a document's tool name and version."""
+
+    return document.definition.name, document.definition.version
 
 
 def undeclared_documents() -> tuple[ToolDocument, ...]:
@@ -432,6 +497,7 @@ def test_the_current_revisions_keep_their_ids_and_drop_only_the_depth_grant() ->
         assert implementation.environment == (
             tuple(grant for grant in previous.environment if grant != "AZATHOTH_WORKFLOW_DEPTH")
             + PROVIDER_GRANTS
+            + TIMEOUT_GRANTS
         )
         assert implementation.source is not None
         assert "AZATHOTH_WORKFLOW_DEPTH" not in implementation.source
@@ -517,6 +583,7 @@ def test_installing_again_after_the_upgrade_writes_nothing(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == (
         "Tool run_workflow@1.0.0 is already installed (revision 2).\n"
+        "Tool run_workflow@1.1.0 is already installed (revision 1).\n"
         "Tool loop_workflow@1.1.0 is already installed (revision 2).\n"
         "Tool map_workflow@1.0.0 is already installed (revision 1).\n"
         "Tool json_select@1.0.0 is already installed (revision 1).\n"
@@ -591,7 +658,9 @@ def test_the_resume_revisions_keep_their_ids_grants_and_definitions() -> None:
         (previous,) = shipped.implementations
 
         assert implementation.id == previous.id
-        assert implementation.environment == previous.environment + PROVIDER_GRANTS
+        assert implementation.environment == (
+            previous.environment + PROVIDER_GRANTS + TIMEOUT_GRANTS
+        )
         assert implementation.timeout_seconds == previous.timeout_seconds
         assert implementation.source is not None
         assert previous.source is not None
@@ -638,7 +707,7 @@ def test_the_resume_era_documents_are_the_ones_azathoth_1_7_0_shipped() -> None:
         )
 
 
-def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
+def test_the_provider_revisions_changed_only_their_grants_and_version() -> None:
     for provided, shipped in zip(provider_era_documents(), resume_era_documents(), strict=True):
         assert provided.definition == shipped.definition
         assert provided.test_cases == shipped.test_cases
@@ -653,7 +722,7 @@ def test_the_provider_revisions_change_only_their_grants_and_version() -> None:
             )
             == previous
         )
-        assert implementation.environment == CHILD_GRANTS
+        assert implementation.environment == RESUME_ERA_GRANTS + PROVIDER_GRANTS
 
 
 def test_installing_over_1_7_0_tools_appends_the_provider_revisions(
@@ -681,7 +750,7 @@ def test_installing_over_1_7_0_tools_appends_the_provider_revisions(
     assert_installed(path, all_composition_documents())
 
 
-def test_the_provider_era_documents_are_the_ones_azathoth_1_7_2_shipped() -> None:
+def test_the_provider_era_documents_are_the_ones_azathoth_1_7_5_shipped() -> None:
     documents = provider_era_documents()
 
     assert [document.definition.name for document in documents] == list(IN_PROCESS_OPERATIONS)
@@ -690,15 +759,55 @@ def test_the_provider_era_documents_are_the_ones_azathoth_1_7_2_shipped() -> Non
         (implementation,) = document.implementations
 
         assert implementation.version == PROVIDER_ERA_VERSIONS[document.definition.name]
-        assert implementation.environment == CHILD_GRANTS
+        assert implementation.environment == RESUME_ERA_GRANTS + PROVIDER_GRANTS
         assert (
             content_digest(implementation)
             == PROVIDER_ERA_IMPLEMENTATION_DIGESTS[document.definition.name]
         )
 
 
+def test_the_timeout_era_documents_are_the_ones_azathoth_1_7_6_shipped() -> None:
+    documents = timeout_era_documents()
+
+    assert [tool_key(document) for document in documents] == list(TIMEOUT_ERA_VERSIONS)
+
+    for document in documents:
+        (implementation,) = document.implementations
+
+        assert implementation.version == TIMEOUT_ERA_VERSIONS[tool_key(document)]
+        assert implementation.environment == CHILD_GRANTS
+        assert (
+            content_digest(implementation) == TIMEOUT_ERA_IMPLEMENTATION_DIGESTS[tool_key(document)]
+        )
+
+
+def test_the_timeout_revisions_changed_only_their_grants_and_version() -> None:
+    revised = tuple(
+        document
+        for document in timeout_era_documents()
+        if tool_key(document) != ("run_workflow", "1.1.0")
+    )
+
+    for revision, shipped in zip(revised, provider_era_documents(), strict=True):
+        assert revision.definition == shipped.definition
+        assert revision.test_cases == shipped.test_cases
+
+        (implementation,) = revision.implementations
+        (previous,) = shipped.implementations
+
+        assert (
+            implementation.model_copy(
+                update={"version": previous.version, "environment": previous.environment}
+            )
+            == previous
+        )
+        assert implementation.environment == previous.environment + TIMEOUT_GRANTS
+
+
 def test_the_in_process_revisions_add_a_workflow_implementation_and_change_nothing_else() -> None:
-    for current, shipped in zip(all_composition_documents(), provider_era_documents(), strict=True):
+    for current, shipped in zip(
+        timeout_composition_documents(), timeout_era_documents(), strict=True
+    ):
         assert current.definition == shipped.definition
         assert current.test_cases == shipped.test_cases
 
@@ -735,10 +844,10 @@ def test_installing_over_1_7_2_tools_appends_the_in_process_revisions(
         "map_workflow@1.0.0 revision 1.", "map_workflow@1.0.0 revision 2."
     )
 
-    assert_installed(path, all_composition_documents())
+    assert_installed(path, timeout_composition_documents())
 
 
-def test_the_other_standard_tools_documents_are_the_ones_azathoth_1_7_2_shipped() -> None:
+def test_the_other_standard_tools_documents_are_the_ones_azathoth_1_7_6_shipped() -> None:
     documents = undeclared_documents()
 
     assert [document.definition.name for document in documents] == list(
@@ -757,7 +866,7 @@ def test_the_other_standard_tools_documents_are_the_ones_azathoth_1_7_2_shipped(
 
 
 def test_the_declared_revisions_change_only_their_version_and_declarations() -> None:
-    shipped = provider_era_documents() + undeclared_documents()
+    shipped = timeout_era_documents() + undeclared_documents()
     current_documents = tuple(
         document
         for document in standard_tool_documents()
@@ -779,7 +888,7 @@ def test_the_declared_revisions_change_only_their_version_and_declarations() -> 
             assert each.data_labels is not None, each.id
 
 
-def test_installing_over_1_7_2_tools_appends_the_declared_revisions(
+def test_installing_over_1_7_5_tools_appends_the_declared_revisions(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -790,6 +899,34 @@ def test_installing_over_1_7_2_tools_appends_the_declared_revisions(
 
     for document in provider_era_documents() + undeclared_documents():
         source = tmp_path / f"{document.definition.name}.json"
+        source.write_text(encode_tool_document(document), encoding="utf-8")
+
+        assert import_tool(source) == 0
+
+    capsys.readouterr()
+
+    assert install_standard_tools() == 0
+    assert capsys.readouterr().out == "".join(
+        line
+        if line.startswith(("Installed tool wiki_", "Installed tool run_workflow@1.1.0 "))
+        else line.replace("revision 1.", "revision 2.")
+        for line in UPGRADED.splitlines(keepends=True)
+    )
+
+    assert_installed(path, standard_tool_documents())
+
+
+def test_installing_over_1_7_6_tools_appends_the_declared_and_in_process_revisions(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "azathoth.db"
+
+    configure_database(database=path, monkeypatch=monkeypatch)
+
+    for index, document in enumerate(timeout_era_documents() + undeclared_documents()):
+        source = tmp_path / f"{index}-{document.definition.name}.json"
         source.write_text(encode_tool_document(document), encoding="utf-8")
 
         assert import_tool(source) == 0

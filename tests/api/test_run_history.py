@@ -8,8 +8,10 @@ import pytest
 
 from azathoth import api
 from azathoth.context import Context
+from azathoth.costs import CostBasis
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import DeterministicLanguageModel, LanguageModelRegistry
+from azathoth.strategies import StrategyExecutionMetrics
 from azathoth.workflows import (
     JournalRunResumed,
     JournalRunStarted,
@@ -432,6 +434,118 @@ def test_a_prompt_step_names_its_model_and_what_it_measured(
     assert step.metrics is not None
     assert step.metrics.provider == ALPHA.provider
     assert step.metrics.model == ALPHA.model
+    assert step.metrics.cost_basis == "billed"
+
+
+def kept_with_metrics(
+    instance: api.Azathoth,
+    location: str,
+    metrics: StrategyExecutionMetrics,
+) -> api.RunStepDetail:
+    """Keep a run whose one step measured these metrics, and return its step as the API reads it."""
+
+    stock(instance)
+
+    ran = count(instance, "one two")
+    repositories = open_repositories(location)
+    kept = repositories.runs.get(ran.run_id)
+
+    assert kept is not None
+
+    (step,) = kept.steps
+
+    assert step.execution is not None
+
+    measured = step.execution.model_copy(update={"metrics": metrics})
+    attempts = tuple(
+        attempt.model_copy(update={"execution": measured}) if attempt.execution else attempt
+        for attempt in step.attempts
+    )
+    changed = kept.model_copy(
+        update={
+            "id": uuid4(),
+            "steps": (step.model_copy(update={"execution": measured, "attempts": attempts}),),
+        }
+    )
+    repositories.runs.save(changed)
+
+    (read,) = instance.runs.get(changed.id).steps
+
+    return read
+
+
+@pytest.mark.parametrize(
+    ("provider", "cost", "basis", "known"),
+    [
+        ("openrouter", 0.056968, "billed", "billed"),
+        ("bedrock", 0.0016, "estimated", "estimated"),
+        ("openrouter", 0.0012, "estimated", "estimated"),
+        ("anthropic", 0.0012, None, "estimated"),
+        ("openrouter", 0.0012, None, "billed"),
+        ("openrouter", None, None, None),
+    ],
+    ids=[
+        "billed",
+        "estimated",
+        "estimated-by-a-provider-that-bills",
+        "recorded-before-1.5-and-priced",
+        "recorded-before-1.5-and-billed",
+        "no-cost",
+    ],
+)
+def test_a_steps_metrics_say_how_its_cost_is_known(
+    instance: api.Azathoth,
+    location: str,
+    provider: str,
+    cost: float | None,
+    basis: CostBasis | None,
+    known: CostBasis | None,
+) -> None:
+    step = kept_with_metrics(
+        instance,
+        location,
+        StrategyExecutionMetrics(
+            provider=provider, model="m", estimated_cost_usd=cost, cost_basis=basis
+        ),
+    )
+
+    assert step.metrics is not None
+    assert step.metrics.estimated_cost_usd == cost
+    assert step.metrics.cost_basis == known
+
+
+def test_a_steps_cost_basis_is_its_own_json(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    step = kept_with_metrics(
+        instance,
+        location,
+        StrategyExecutionMetrics(
+            provider="openrouter", model="m", estimated_cost_usd=0.1, cost_basis="billed"
+        ),
+    )
+
+    assert step.metrics is not None
+
+    sent = step.metrics.model_dump(mode="json")
+
+    assert sent["cost_basis"] == "billed"
+    assert api.StepMetrics.model_validate(sent) == step.metrics
+
+
+def test_step_metrics_without_a_basis_are_still_read() -> None:
+    metrics = api.StepMetrics(
+        provider="openrouter",
+        model="m",
+        prompt_tokens=None,
+        completion_tokens=None,
+        total_tokens=None,
+        latency_ms=None,
+        estimated_cost_usd=0.1,
+    )
+
+    assert metrics.cost_basis is None
 
 
 def test_a_resumed_run_says_how_often(
