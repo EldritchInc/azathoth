@@ -47,6 +47,11 @@ see.
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
+- `run_workflow` 1.1.0, which 1.7.6 shipped, gains a workflow
+  implementation too. In process, `run` gives the child the
+  `child_timeout_seconds` its call says, refusing what the process
+  implementation refuses in its words, and otherwise 55 seconds, as
+  `run_workflow` 1.0.0's process implementation does.
 
 ### Prices Over Time
 
@@ -245,6 +250,202 @@ see.
 - Azathoth 1.7 cannot read the runs 1.8 stores. Once 1.8 has written to an
   SQLite database, do not open it with 1.7 again.
 
+## 1.7.6
+
+Azathoth 1.7.6 waits for a model that thinks before it answers. It gave up
+on OpenRouter's and Bedrock's after 30 seconds, and the AI Gateway's after
+60, while the providers reached on their own keys waited 600, so a thinking
+model failed on one provider and answered on another. A child workflow run
+by `run_workflow` had 55 seconds, whatever it called.
+
+This release changes what the image runs on AWS: the stack's workers give
+an OpenRouter or Bedrock call 600 seconds. Release validation requires a
+release that changes what the stack runs to be deployed to an AWS sandbox
+before it ships, and no sandbox was available, so this release was not
+deployed. The template was read, the worker run against botocore's
+`Stubber` and the S3 tools against a stand-in for S3, as for every
+release; what only a real deployment proves, that the stack's workers run
+jobs on real SQS and S3, is unproven for 1.7.6, as what 1.7.1, 1.7.0,
+1.6.0, 1.5.0, 1.4.0 and 1.3.0 left unproven still is
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+1.7.6 is made from `release-1.7` while 1.8 is under way on `main`.
+
+### Model Call Timeouts
+
+- Every hosted provider waits 600 seconds for a model's answer: OpenRouter,
+  Bedrock, the AI Gateway, Anthropic, OpenAI, Google, Mistral, xAI and
+  NanoGPT.
+- `AZATHOTH_MODEL_TIMEOUT_SECONDS` sets another number of seconds for all
+  of them
+  ([Giving a Model Call Longer](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#optional-giving-a-model-call-longer)).
+  A server on your own hardware keeps the timeout its local models document
+  gives it.
+- Listing a provider's models never waits more than 30 seconds, whatever a
+  call may take, so `azathoth model list` stays quick. OpenRouter's and the
+  AI Gateway's listings were given their call timeout before.
+
+### Child Workflows
+
+- `run_workflow`, `loop_workflow` and `map_workflow` grant their child
+  `AZATHOTH_MODEL_TIMEOUT_SECONDS`, so a child waits for a model as long as
+  its parent does.
+- `run_workflow` 1.1.0 takes `child_timeout_seconds`, 55 when a step does
+  not give it, and declares a 24-hour timeout, as `loop_workflow` does, so a
+  step can give a child that calls a thinking model the time it needs
+  ([run_workflow](https://github.com/EldritchInc/azathoth/blob/main/src/azathoth/standard/README.md#run_workflow)).
+  A workflow that names `run_workflow` 1.0.0 runs as it did; to give its
+  child longer, name 1.1.0 in the step.
+
+### Upgrading From 1.7.5
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10, and so is the service
+API.
+
+`azathoth init` installs `run_workflow` 1.1.0, and new revisions of
+`run_workflow` 1.0.0, `loop_workflow` 1.1.0 and `map_workflow` 1.0.0 that
+grant the timeout, under the same versions. Until it runs, a child workflow
+waits 600 seconds for a model whatever its parent's timeout, and a run whose
+step names `run_workflow` 1.1.0 fails with
+`No tool definition satisfies requirement 'run_workflow'.`
+
+What you may notice:
+
+- A call to a provider that has stopped answering fails after 600 seconds
+  where it failed after 30 or 60, so a step's retries take longer to run
+  out. Set `AZATHOTH_MODEL_TIMEOUT_SECONDS` lower to fail sooner.
+- Bedrock tries a call up to three times, so a Bedrock call that never
+  answers can take up to three times its timeout to fail.
+- `loop_workflow` and `map_workflow` give each child 600 seconds unless
+  their settings say otherwise. A child whose model now takes that long
+  needs a larger `child_timeout_seconds`.
+- A value of `AZATHOTH_MODEL_TIMEOUT_SECONDS` that is not a number of
+  seconds above 0 stops every command that reaches a model, with exit
+  status 1:
+
+  ```text
+  AZATHOTH_MODEL_TIMEOUT_SECONDS must be a number of seconds above 0, not 'ten'.
+  ```
+
+## 1.7.5
+
+Azathoth 1.7.5 names a step's cost in a run report only where Azathoth
+knows one. 1.7.4 printed every tool step's recorded $0 as a cost whose
+basis was not recorded. A tool calls no model, so its own work costs
+nothing Azathoth knows of, and `azathoth spend` counts none. It changes no
+step's behavior and nothing a run records, and the AWS stack runs nothing
+differently, so it was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Costs in Run Reports
+
+- `workflow run` and `run show` name no cost for a step that called no
+  model and started nothing that cost anything, such as a tool's. A tool's
+  own charges, such as an MCP server's for each call, are its server's to
+  report: Azathoth does not know them, and `azathoth spend` does not count
+  them.
+- A step that called no model but started child runs, as `run_workflow`
+  does, carries what they cost, summed whatever their basis. Its report
+  names that as `Child Runs Cost`, saying billed and estimated are together
+  there and that `azathoth spend` keeps them apart.
+- A model call's cost is named as 1.7.4 names it: `Billed Cost`,
+  `Estimated Cost`, or `Cost` saying how it is known was not recorded.
+
+### Upgrading From 1.7.4
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10, and so is the service
+API.
+
+## 1.7.4
+
+Azathoth 1.7.4 says how each step's cost is known. `workflow run` and
+`run show` printed every step's cost as "Estimated Cost", even one its
+provider billed, so a run's own report said otherwise than
+`azathoth spend`, which has kept billed and estimated cost apart
+[since 1.5](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0132-spend-and-reports.md). It changes no step's
+behavior and nothing a run records, and the AWS stack runs nothing
+differently, so it was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+### Costs in Run Reports
+
+- `workflow run` and `run show` print a step's cost as `Billed Cost` when
+  its provider reported what it charged, and `Estimated Cost` when
+  Azathoth priced it. The basis is the one `azathoth spend` totals by: the
+  call's own, or, for a cost recorded before 1.5, its provider's, so
+  OpenRouter's is billed and every other provider's estimated. A cost
+  nothing says the basis of is printed as `Cost`, saying how it is known
+  was not recorded, and never called one or the other.
+- The service API's `StepMetrics` carries the same basis, as `cost_basis`:
+  `billed`, `estimated`, or `null` for a step with no cost.
+
+### Upgrading From 1.7.3
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10. `StepMetrics` gains a
+field, as the service API grows within 1.x, and a client before 1.7.4
+refuses a field it does not know: upgrade a client that reads runs from a
+1.7.4 remote, as `run show --remote` does, along with the remote.
+
+## 1.7.3
+
+Azathoth 1.7.3 lets a workflow cite what it fetched. A cited step could
+check citations only against a document someone handed the run, so a
+briefing drafted from a data service's answers could ask its model for
+citations, but nothing checked them against what the service said, and
+nothing kept what it said. Now a tool can divide what a step fetched into
+segments, and the engine checks every citation against exactly those bytes
+and keeps them. Nothing changes for a tool that does not ask for it: every
+existing tool definition reads and writes as before, under the same digest.
+It changes no template, worker or S3 tool, and the stack runs nothing
+differently unless a workflow's own tool names an extraction source, so it
+was not deployed to an AWS sandbox
+([Release Validation](https://github.com/EldritchInc/azathoth/blob/main/docs/release-validation.md#9-the-aws-deployment)).
+
+1.7.3 is made from `release-1.7`, branched from 1.7.2, while 1.8 is under
+way on `main`; its decision record is numbered after `main`'s.
+
 ### Citing What a Tool Fetched
 
 - A process tool may name one of its inputs its extraction source, with
@@ -256,6 +457,33 @@ see.
   source and the extraction, so a cited step checks every citation against
   exactly what was fetched
   ([ADR 0168](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)).
+- The extraction's `extraction` resource names the input it was of, as
+  `source_input`. A citation of it names the source's digest but no origin,
+  since no run received it, so `invocation show --links` has nothing to
+  link it to.
+- A tool naming an extraction source is refused before it runs where there
+  is no content store to keep what it extracts, rather than leave a cited
+  step to find the extraction missing.
+
+### Upgrading From 1.7.2
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows.
+The database schema is unchanged, at version 10. A tool definition that
+names an extraction source is refused by Azathoth 1.7.2 and earlier, which
+do not know the key, so install 1.7.3 everywhere a workflow using one runs.
 
 ## 1.7.2
 

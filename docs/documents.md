@@ -240,6 +240,11 @@ that was not verified is left out, and the collection's label counts it.
 
 ## Going Further
 
+- **Citing what a workflow fetched.** A tool can divide a value a step gave
+  it, such as an MCP tool's answer, into segments a cited step cites, and
+  the engine checks every citation against exactly what was fetched and
+  keeps it (see
+  [Extraction Sources](../src/azathoth/tools/README.md#extraction-sources)).
 - **Documents in S3.** A worker given an `s3://` input records the object's
   version and ETag as the input's origin, so an anchor names the exact
   object even after its key is overwritten, and `invocation show --links`
