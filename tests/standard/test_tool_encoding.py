@@ -69,11 +69,12 @@ def run_with_encoding(
     name: str,
     inputs: dict[str, JsonValue],
     encoding: str,
+    version: str | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
     """Run one standard tool's source with its standard streams in a legacy encoding."""
 
     script = tmp_path / f"{name}.py"
-    script.write_text(standard_source(name), encoding="utf-8")
+    script.write_text(standard_source(name, version), encoding="utf-8")
 
     return subprocess.run(
         [sys.executable, str(script)],
@@ -144,16 +145,19 @@ def test_every_failing_data_tool_is_covered() -> None:
 CHILD_ERROR = "azathoth workflow invoke: error: argument WORKFLOW_ID: invalid UUID value: '灯台'"
 
 
+@pytest.mark.parametrize("version", ("1.0.0", "1.1.0"))
 @pytest.mark.parametrize("encoding", LEGACY_ENCODINGS)
 def test_run_workflow_reports_its_childs_error_as_utf8(
     tmp_path: Path,
     encoding: str,
+    version: str,
 ) -> None:
     completed = run_with_encoding(
         tmp_path,
         "run_workflow",
         {"call": {"workflow_id": "灯台", "input": 1}},
         encoding,
+        version,
     )
 
     assert completed.returncode == 2

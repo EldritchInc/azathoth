@@ -22,8 +22,12 @@ RELEASE_1_0 = PROJECT_ROOT / "tests" / "fixtures" / "release-1.0"
 
 CHANGELOG = PROJECT_ROOT / "CHANGELOG.md"
 
+ADDED_SINCE_1_1 = ("Installed tool run_workflow@1.1.0 revision 1.\n",)
+"""What `init` installs that 1.1 did not ship, so the 1.1 changelog does not show it."""
+
 UPGRADED = (
     "Installed tool run_workflow@1.0.0 revision 2.\n"
+    "Installed tool run_workflow@1.1.0 revision 1.\n"
     "Installed tool loop_workflow@1.1.0 revision 1.\n"
     "Installed tool map_workflow@1.0.0 revision 1.\n"
     "Installed tool json_select@1.0.0 revision 1.\n"
@@ -78,6 +82,10 @@ def test_init_upgrades_a_1_0_database_as_the_changelog_shows(
 
     assert captured.err == ""
     assert shown == f"Database: /path/to/azathoth.db (existing)\n{UPGRADED}"
+
+    for added in ADDED_SINCE_1_1:
+        shown = shown.replace(added, "")
+
     assert f"```text\n{shown}```" in CHANGELOG.read_text(encoding="utf-8")
 
 
