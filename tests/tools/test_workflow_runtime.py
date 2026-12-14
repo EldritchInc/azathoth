@@ -345,6 +345,85 @@ def test_a_workflow_id_that_is_not_one_is_refused() -> None:
     assert str(raised.value) == "Child workflow 'not-a-uuid' is not a workflow ID."
 
 
+def timed(
+    seconds: JsonValue,
+) -> dict[str, JsonValue]:
+    """Return a `run` call's inputs that give the child this long, as `run_workflow` 1.1.0 does."""
+
+    return {**call(), "child_timeout_seconds": seconds}
+
+
+def test_a_child_is_given_the_time_the_call_says() -> None:
+    children = Children(hang=True)
+
+    with pytest.raises(ChildWorkflowError) as raised:
+        execute(children, timed(0.05), step=STEP, timeout_seconds=86400.0)
+
+    assert str(raised.value) == (
+        f"Child workflow {CHILD_ID} invocation {INVOCATION_ID} timed out after 0.05 seconds."
+    )
+    assert children.cancelled
+
+
+def test_a_child_given_time_enough_returns_its_result() -> None:
+    assert execute(Children(), timed(30), step=STEP, timeout_seconds=86400.0) == RESULT
+
+
+def test_a_child_the_call_gives_no_time_is_given_55_seconds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given: list[float | None] = []
+    invoke = WorkflowToolExecutor._invoke
+
+    async def recording(
+        self: WorkflowToolExecutor,
+        workflow_id: UUID,
+        child_input: JsonValue,
+        *,
+        timeout_seconds: float | None,
+        index: int | None = None,
+    ) -> JsonValue:
+        given.append(timeout_seconds)
+
+        return await invoke(
+            self, workflow_id, child_input, timeout_seconds=timeout_seconds, index=index
+        )
+
+    monkeypatch.setattr(WorkflowToolExecutor, "_invoke", recording)
+
+    execute(Children(), timeout_seconds=86400.0)
+    execute(Children(), timeout_seconds=60.0)
+    execute(Children(), timeout_seconds=30.0)
+
+    assert given == [55.0, 55.0, 30.0]
+
+
+@pytest.mark.parametrize("seconds", [0, -1, True, "ten", None])
+def test_a_child_timeout_that_is_not_seconds_above_zero_is_refused_before_any_child_runs(
+    seconds: JsonValue,
+) -> None:
+    children = Children()
+
+    with pytest.raises(ToolExecutionError) as raised:
+        execute(children, timed(seconds), timeout_seconds=86400.0)
+
+    assert str(raised.value) == "child_timeout_seconds must be a positive number."
+    assert children.calls == []
+
+
+def test_a_child_timeout_beyond_the_timeout_less_the_margin_is_refused() -> None:
+    children = Children()
+
+    with pytest.raises(ToolExecutionError) as raised:
+        execute(children, timed(100), timeout_seconds=60.0)
+
+    assert str(raised.value) == (
+        "child_timeout_seconds of 100 exceeds the tool's timeout of 60 seconds "
+        "less a 5-second margin."
+    )
+    assert children.calls == []
+
+
 def test_children_made_current_are_used_before_the_environments() -> None:
     current = Children()
     asked: list[str] = []

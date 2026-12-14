@@ -23,14 +23,24 @@ _FAILURE = re.compile(
 
 def standard_document(
     name: str,
+    version: str | None = None,
 ) -> ToolDocument:
-    """Return the standard document of one tool by name."""
+    """Return the standard document of one tool version, or of a tool's first version.
 
-    (document,) = (
-        document for document in standard_tool_documents() if document.definition.name == name
-    )
+    Every standard tool ships one version but `run_workflow`, which ships
+    1.0.0 and 1.1.0; without a version, its first, 1.0.0, is the one meant.
+    """
 
-    return document
+    documents = [
+        document
+        for document in standard_tool_documents()
+        if document.definition.name == name
+        and (version is None or document.definition.version == version)
+    ]
+
+    assert documents, (name, version)
+
+    return documents[0]
 
 
 def process_implementation(
@@ -54,18 +64,20 @@ def process_implementation(
 
 def standard_implementation(
     name: str,
+    version: str | None = None,
 ) -> ToolImplementation:
-    """Return the process implementation of a standard tool by name."""
+    """Return the process implementation of a standard tool version, or of its first."""
 
-    return process_implementation(standard_document(name))
+    return process_implementation(standard_document(name, version))
 
 
 def standard_source(
     name: str,
+    version: str | None = None,
 ) -> str:
     """Return the source of a standard tool's process implementation, which every one has."""
 
-    source = standard_implementation(name).source
+    source = standard_implementation(name, version).source
 
     assert source is not None
 
@@ -75,12 +87,13 @@ def standard_source(
 def run_standard_tool(
     name: str,
     inputs: dict[str, JsonValue],
+    version: str | None = None,
 ) -> dict[str, JsonValue]:
     """Run one standard tool through the process executor and return its output."""
 
     return asyncio.run(
         ProcessToolExecutor().execute(
-            standard_implementation(name),
+            standard_implementation(name, version),
             inputs,
         )
     )
@@ -89,13 +102,14 @@ def run_standard_tool(
 def standard_tool_failure(
     name: str,
     inputs: dict[str, JsonValue],
+    version: str | None = None,
 ) -> tuple[int, str]:
     """Run one standard tool that must fail; return its exit status and its own message."""
 
-    implementation = standard_implementation(name)
+    implementation = standard_implementation(name, version)
 
     with pytest.raises(ToolExecutionError) as error:
-        run_standard_tool(name, inputs)
+        run_standard_tool(name, inputs, version)
 
     match = _FAILURE.fullmatch(str(error.value))
 

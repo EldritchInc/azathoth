@@ -13,9 +13,10 @@ wiki tools reach the instance's wiki from a step:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
-| `run_workflow`    | 1.0.0   | 1.0.7          | Run a child workflow once (ADR 0084).       |
-| `loop_workflow`   | 1.1.0   | 1.1.7          | Run a child workflow repeatedly (ADR 0090). |
-| `map_workflow`    | 1.0.0   | 1.0.2          | Run a child workflow per item (ADR 0106).   |
+| `run_workflow`    | 1.0.0   | 1.0.8          | Run a child workflow once (ADR 0084).       |
+| `run_workflow`    | 1.1.0   | 1.1.1          | Run a child once, for as long as you say.   |
+| `loop_workflow`   | 1.1.0   | 1.1.8          | Run a child workflow repeatedly (ADR 0090). |
+| `map_workflow`    | 1.0.0   | 1.0.3          | Run a child workflow per item (ADR 0106).   |
 | `json_select`     | 1.0.0   | 1.0.1          | Select one value from JSON by path.         |
 | `json_object`     | 1.0.0   | 1.0.1          | Build one object from a step's inputs.      |
 | `json_merge`      | 1.0.0   | 1.0.1          | Deep-merge one object into another.         |
@@ -72,11 +73,13 @@ implementations (ADR 0159):
 
 | Tool            | Runtime    | Implementation | Runs each child                       |
 | --------------- | ---------- | -------------- | ------------------------------------- |
-| `run_workflow`  | `process`  | 1.0.7          | in a process of its own               |
+| `run_workflow`  | `process`  | 1.0.8          | in a process of its own               |
 | `run_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `run`     |
-| `loop_workflow` | `process`  | 1.1.7          | in a process of its own               |
+| `run_workflow`  | `process`  | 1.1.1          | in a process of its own (1.1.0)       |
+| `run_workflow`  | `workflow` | 1.0.0          | in its parent's process (1.1.0)       |
+| `loop_workflow` | `process`  | 1.1.8          | in a process of its own               |
 | `loop_workflow` | `workflow` | 1.0.0          | in its parent's process, as `loop`    |
-| `map_workflow`  | `process`  | 1.0.2          | in a process of its own               |
+| `map_workflow`  | `process`  | 1.0.3          | in a process of its own               |
 | `map_workflow`  | `workflow` | 1.0.0          | in its parent's process, as `map`     |
 
 A step chooses by the runtime its requirement names. One that names none,
@@ -102,7 +105,8 @@ variables it needs (ADR 0099), the tracing configuration it needs to
 continue a trace (ADR 0100), and the Bedrock configuration and AWS
 credentials it needs to run Bedrock models (ADR 0103), and every other
 provider's variables and the prices document's, so a child reaches every
-provider its parent does:
+provider its parent does, and `AZATHOTH_MODEL_TIMEOUT_SECONDS`, so a child
+gives a model call as long as its parent does:
 
 ```json
 "environment": [
@@ -123,7 +127,8 @@ provider its parent does:
   "MISTRAL_API_KEY",
   "XAI_API_KEY",
   "NANOGPT_API_KEY",
-  "AZATHOTH_MODEL_PRICES"
+  "AZATHOTH_MODEL_PRICES",
+  "AZATHOTH_MODEL_TIMEOUT_SECONDS"
 ]
 ```
 
@@ -143,6 +148,45 @@ Each child is invoked under the idempotency key of the step attempt that
 starts it (ADR 0105), with the iteration or the item's index appended for a
 loop or a map, so a parent that is resumed reuses the children it already
 ran, and waits for one that another process still runs.
+
+### run_workflow
+
+`run_workflow` invokes one deployed child workflow once and returns its
+result (ADR 0084):
+
+```json
+{
+  "call": {"workflow_id": "<WORKFLOW_ID>", "input": {"text": "one two three"}}
+}
+```
+
+The library ships two versions. 1.0.0 gives the child 55 seconds, inside a
+tool timeout of 60, and takes no other input, so every workflow that names
+it runs as it always has. 1.1.0 takes the same `call` and one more input,
+`child_timeout_seconds`, for a child that needs longer, such as one whose
+model thinks before it answers:
+
+```json
+{
+  "call": {"workflow_id": "<WORKFLOW_ID>", "input": {"text": "one two three"}},
+  "child_timeout_seconds": 900
+}
+```
+
+| Input | Default | Meaning |
+| --- | --- | --- |
+| `call` | required | The deployed child's `workflow_id`, and the `input` it is invoked with. |
+| `child_timeout_seconds` | 55 | How long the child may take, within the tool's timeout less 5 seconds; 1.1.0 only. |
+
+1.1.0 declares a timeout of 24 hours, as `loop_workflow` does, so the child's
+own timeout is the one that matters. A step moves to it by naming version
+1.1.0 in its requirement.
+
+In its parent's process, `run` gives the child `child_timeout_seconds` when
+the call gives it, refusing one that is not a positive number or does not
+fit the implementation's timeout less 5 seconds in the process
+implementation's words. Otherwise it gives the child 55 seconds, or the
+implementation's timeout when that is shorter.
 
 ### map_workflow
 
@@ -820,12 +864,16 @@ the tools did not gain their variables, so a child reached only OpenRouter
 and Bedrock. Azathoth 1.7.1 grants them every provider's variables,
 `AZATHOTH_LOCAL_*` and `AZATHOTH_MODEL_PRICES` the same way, as
 implementations 1.0.6, 1.1.6 and, for `map_workflow`, 1.0.1. Their sources,
-timeouts and definitions are unchanged. Azathoth 1.8 gives them a workflow
-implementation beside their process one (ADR 0159), and has every standard
-tool declare what it does and the data it may be given (ADR 0163): the
-composition tools' process implementations as 1.0.7, 1.1.7 and 1.0.2, and
-every other standard tool's as 1.0.1. Their sources, grants, timeouts and
-definitions are unchanged.
+timeouts and definitions are unchanged. Azathoth 1.7.6 grants them
+`AZATHOTH_MODEL_TIMEOUT_SECONDS` the same way, as implementations 1.0.7,
+1.1.7 and 1.0.2, so a child gives a model call as long as its parent does,
+and ships `run_workflow` 1.1.0 beside 1.0.0 as a new tool version.
+Azathoth 1.8 gives them a workflow implementation beside their process one
+(ADR 0159), and has every standard tool declare what it does and the data
+it may be given (ADR 0163): the composition tools' process implementations
+as 1.0.8, 1.1.8 and 1.0.3, `run_workflow` 1.1.0's as 1.1.1, and every other
+standard tool's as 1.0.1. Their sources, grants, timeouts and definitions
+are unchanged.
 
 A database from the 1.0 release holds the composition tools 1.0 shipped as
 examples, and `azathoth init` upgrades it as the
@@ -837,6 +885,7 @@ new in 1.1:
 
 ```text
 Installed tool run_workflow@1.0.0 revision 2.
+Installed tool run_workflow@1.1.0 revision 1.
 Installed tool loop_workflow@1.1.0 revision 2.
 Installed tool map_workflow@1.0.0 revision 1.
 Installed tool json_select@1.0.0 revision 1.
@@ -855,9 +904,10 @@ Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 ```
 
-A database that already holds a later revision, 1.0.1 to 1.0.5 and 1.1.1 to
-1.1.5, gets 1.0.6 and 1.1.6 as the next revision of each the same way, and
-one that holds `map_workflow` 1.0.0 gets 1.0.1 as its revision 2.
+A database that already holds a later revision, 1.0.1 to 1.0.7 and 1.1.1 to
+1.1.7, gets 1.0.8 and 1.1.8 as the next revision of each the same way, one
+that holds `map_workflow` 1.0.0 to 1.0.2 gets 1.0.3, and one that holds
+`run_workflow` 1.1.0 from Azathoth 1.7.6 gets 1.1.1 as its revision 2.
 
 A tool belongs here when it is pure Python, deterministic, works on Windows,
 needs no network, and has no side effects outside its inputs. There are two

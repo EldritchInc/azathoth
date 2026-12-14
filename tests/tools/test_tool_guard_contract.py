@@ -195,64 +195,70 @@ def test_an_implementation_declaring_nothing_more_serializes_and_digests_as_it_a
 
 
 STANDARD = {
-    ("run_workflow", "process", "1.0.7"): (
-        "ebf7b16e25161c8141c166dafe66c527a51531a1eb9b9bf20478081fe3679f65"
+    ("run_workflow", "1.0.0", "process", "1.0.8"): (
+        "faa5b5580db5623de838fb54598803a045b54a4399a2965c6929cb8c66271ec1"
     ),
-    ("run_workflow", "workflow", "1.0.0"): (
+    ("run_workflow", "1.0.0", "workflow", "1.0.0"): (
         "a1066fb49cbef24ddf2c7f6e7909375611fb3e6af9b47fac6ec2566f6e07e5b3"
     ),
-    ("loop_workflow", "process", "1.1.7"): (
-        "5f76a94bfa6e0d475f2145ceb269ffce84bcdff7198140b417e657cdf045ae03"
+    ("run_workflow", "1.1.0", "process", "1.1.1"): (
+        "8a0cd3c06b8d81ad5b584be7bbc684874b8bea6e71fdafb90bc47fef81f245c7"
     ),
-    ("loop_workflow", "workflow", "1.0.0"): (
+    ("run_workflow", "1.1.0", "workflow", "1.0.0"): (
+        "e388ce5dd1cd3b46a69f6258f012637bb46edb4e3760e9a8f98567dfe7e53ecb"
+    ),
+    ("loop_workflow", "1.1.0", "process", "1.1.8"): (
+        "53cf60e45adf64f233069eab49fbba4ab994872b85ee0981ee0b2a9d0468e93a"
+    ),
+    ("loop_workflow", "1.1.0", "workflow", "1.0.0"): (
         "0b8031d90d86616cd46442bc343f5afb5127c96b09309ca24e7e6d7f6dd07c2a"
     ),
-    ("map_workflow", "process", "1.0.2"): (
-        "374f73e1173800df6e64e4803ce0066fa409d009ccfec55f5610753e8afddabc"
+    ("map_workflow", "1.0.0", "process", "1.0.3"): (
+        "c52648840d3df49c5db6f9b47754a89530216cad71555ec9e4be23f36cb65539"
     ),
-    ("map_workflow", "workflow", "1.0.0"): (
+    ("map_workflow", "1.0.0", "workflow", "1.0.0"): (
         "c2ee3891dd5cebad391a4ed77f691f30c8979ada2d163618653fced25bd7698d"
     ),
-    ("json_select", "process", "1.0.1"): (
+    ("json_select", "1.0.0", "process", "1.0.1"): (
         "d7a7aa2d98cc1d97edd54810bd7d2a531c786c5e1ddac00e83d6ca22281fd610"
     ),
-    ("json_object", "process", "1.0.1"): (
+    ("json_object", "1.0.0", "process", "1.0.1"): (
         "dcd95ab97943783f854dafddb4d4c1d7e7e6f8901ecb38607041533f38d5a075"
     ),
-    ("json_merge", "process", "1.0.1"): (
+    ("json_merge", "1.0.0", "process", "1.0.1"): (
         "6b3e28b87e41dfe7d8952986e19e378352d0eb5869106f370de5ab26bcaa37a8"
     ),
-    ("validate_json", "process", "1.0.1"): (
+    ("validate_json", "1.0.0", "process", "1.0.1"): (
         "dc58d002f6a1626e49eaf0c3ef130e77a361a9266e2793d039ed8abea49d1a1d"
     ),
-    ("chunk_text", "process", "1.0.1"): (
+    ("chunk_text", "1.0.0", "process", "1.0.1"): (
         "d7bfdcdf6c1a1612515841206ea69021f30c7f2e058a39c14426bd74ec10007d"
     ),
-    ("join_text", "process", "1.0.1"): (
+    ("join_text", "1.0.0", "process", "1.0.1"): (
         "d40eb0d169021aa71c16d0280e47066ffd7f91bde653a2a1c370e20600143cdf"
     ),
-    ("render_template", "process", "1.0.1"): (
+    ("render_template", "1.0.0", "process", "1.0.1"): (
         "042547433aa2f359ad251958bfa645fd88c9e9be578413712212caa42996d238"
     ),
-    ("split_s3_object", "process", "1.0.1"): (
+    ("split_s3_object", "1.0.0", "process", "1.0.1"): (
         "e0bf79e6a5f4cbcc8a9008320693d261fa9130495352cc97bd1bc40e00bfe4c0"
     ),
-    ("read_s3_object", "process", "1.0.1"): (
+    ("read_s3_object", "1.0.0", "process", "1.0.1"): (
         "df0508c4e394b116284997253df373416a6f1e09185841484b80070149d6c8bb"
     ),
-    ("segment_pdf", "process", "1.0.1"): (
+    ("segment_pdf", "1.0.0", "process", "1.0.1"): (
         "b484847e096dde6e1e654d9fca4abb3a94b73472e743091e6193eac99d3e4d1b"
     ),
-    ("wiki_submit", "wiki", "1.0.0"): (
+    ("wiki_submit", "1.0.0", "wiki", "1.0.0"): (
         "facf6c877afbbafcdae17585e5c78deb4880e2f4d42cae5c975dc03a9de8cc8f"
     ),
-    ("wiki_receipt", "wiki", "1.0.0"): (
+    ("wiki_receipt", "1.0.0", "wiki", "1.0.0"): (
         "18a4f04dc0bca60a513abafc7265326add169c97f7b9b703d12cf4684b4d20f9"
     ),
-    ("wiki_read", "wiki", "1.0.0"): (
+    ("wiki_read", "1.0.0", "wiki", "1.0.0"): (
         "d61cc79013e0ff902d33a8493e5e9db3371db737d4f21accdfde4fd681ce39f8"
     ),
-    ("wiki_page", "wiki", "1.0.0"): (
+    ("wiki_page", "1.0.0", "wiki", "1.0.0"): (
         "8b3e9296cc00ba18e48fb591caabbbde9393dce704d517ea6de6fef2ab7f5c2c"
     ),
 }
@@ -261,7 +267,9 @@ STANDARD = {
 
 def test_every_standard_implementation_digests_as_its_version_says() -> None:
     found = {
-        (document.definition.name, each.runtime, each.version): content_digest(each)
+        (document.definition.name, document.definition.version, each.runtime, each.version): (
+            content_digest(each)
+        )
         for document in standard_tool_documents()
         for each in document.implementations
     }

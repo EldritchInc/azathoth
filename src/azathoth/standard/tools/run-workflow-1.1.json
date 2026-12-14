@@ -1,0 +1,100 @@
+{
+  "definition": {
+    "id": "c1000000-0000-4000-8000-000000000001",
+    "name": "run_workflow",
+    "description": "Invoke a deployed workflow as a child process and return its result, giving the child as long as the step says.",
+    "version": "1.1.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "call": {
+            "type": "object",
+            "properties": {
+              "workflow_id": {
+                "type": "string"
+              },
+              "input": {}
+            },
+            "required": [
+              "workflow_id",
+              "input"
+            ],
+            "additionalProperties": false
+          },
+          "child_timeout_seconds": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object"
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c1000000-0000-4000-8000-000000000021",
+      "tool_id": "c1000000-0000-4000-8000-000000000001",
+      "tool_version": "1.1.0",
+      "version": "1.1.1",
+      "runtime": "process",
+      "entrypoint": "run",
+      "source": "\"\"\"Invoke a deployed workflow as a child process and return its result.\n\nOnly the child's final JSON Lines record reaches the parent: its result value\non success, or its error message and invocation ID on failure.\n\nThe child is given child_timeout_seconds to finish, 55 when the step does not\nsay, so it behaves as run_workflow 1.0.0 does until a caller asks for more,\nas one whose model thinks before it answers may. The time must fit inside\nthe tool's own timeout less a margin; Azathoth tells the tool its timeout in\nAZATHOTH_TOOL_TIMEOUT_SECONDS.\n\nThe child records where it came from, and Azathoth bounds how deeply children\nnest (ADR 0104): the engine gives this tool its step's lineage in\nAZATHOTH_LINEAGE, and the child inherits it. Errors are written as UTF-8,\nwhatever the platform's encoding.\n\nThe child is invoked under the idempotency key of this step's attempt\n(ADR 0105), so a parent that is resumed reuses the child it already ran:\nthe child's result is replayed, or the child is resumed where it stopped.\nA child another process still runs is waited for, until the timeout.\n\"\"\"\n\nimport json\nimport os\nimport subprocess\nimport sys\nimport time\n\nTIMEOUT_VARIABLE = \"AZATHOTH_TOOL_TIMEOUT_SECONDS\"\nDECLARED_TIMEOUT_SECONDS = 86400\nMARGIN_SECONDS = 5\nDEFAULT_CHILD_TIMEOUT_SECONDS = 55\nLINEAGE_VARIABLE = \"AZATHOTH_LINEAGE\"\nSTILL_RUNNING_CODE = \"invocation_incomplete\"\nWAIT_SECONDS = 1\n\n\ndef fail(status, message):\n    sys.stderr.buffer.write(message.encode(\"utf-8\"))\n    sys.exit(status)\n\n\ndef idempotency_key():\n    \"\"\"Return the key of this step attempt's child, or None outside a step.\"\"\"\n\n    lineage = os.environ.get(LINEAGE_VARIABLE)\n\n    if not lineage:\n        return None\n\n    step = json.loads(lineage)[\"step\"]\n\n    return f\"azathoth:{step['run_id']}:{step['step_id']}:{step['attempt']}\"\n\n\ninputs = json.load(sys.stdin)\ncall = inputs[\"call\"]\nworkflow_id = call[\"workflow_id\"]\nchild_timeout = inputs.get(\"child_timeout_seconds\", DEFAULT_CHILD_TIMEOUT_SECONDS)\n\nif (\n    isinstance(child_timeout, bool)\n    or not isinstance(child_timeout, (int, float))\n    or not child_timeout > 0\n):\n    fail(1, \"child_timeout_seconds must be a positive number.\")\n\ntool_timeout = float(os.environ.get(TIMEOUT_VARIABLE, DECLARED_TIMEOUT_SECONDS))\nceiling = tool_timeout - MARGIN_SECONDS\n\nif child_timeout > ceiling:\n    fail(\n        1,\n        f\"child_timeout_seconds of {child_timeout:g} exceeds the tool's timeout of \"\n        f\"{tool_timeout:g} seconds less a {MARGIN_SECONDS}-second margin.\",\n    )\n\nkey = idempotency_key()\n\ncommand = [\n    sys.executable,\n    \"-m\",\n    \"azathoth.cli\",\n    \"workflow\",\n    \"invoke\",\n    workflow_id,\n    \"--input\",\n    json.dumps(call[\"input\"]),\n    \"--output\",\n    \"jsonl\",\n]\n\nif key is not None:\n    command.extend([\"--idempotency-key\", key])\n\ndeadline = time.monotonic() + child_timeout\ntimed_out = f\"Child workflow {workflow_id} timed out after {child_timeout:g} seconds.\"\n\nwhile True:\n    remaining = deadline - time.monotonic()\n\n    if remaining <= 0:\n        fail(3, timed_out)\n\n    try:\n        completed = subprocess.run(\n            command,\n            env={**os.environ, \"PYTHONIOENCODING\": \"utf-8\"},\n            capture_output=True,\n            text=True,\n            encoding=\"utf-8\",\n            timeout=remaining,\n            check=False,\n        )\n    except subprocess.TimeoutExpired:\n        fail(3, timed_out)\n\n    lines = [line for line in completed.stdout.splitlines() if line.strip()]\n    final = json.loads(lines[-1]) if lines else {}\n\n    if final.get(\"type\") == \"error\" and final.get(\"code\") == STILL_RUNNING_CODE:\n        time.sleep(min(WAIT_SECONDS, max(deadline - time.monotonic(), 0)))\n        continue\n\n    break\n\nif final.get(\"type\") == \"result\":\n    json.dump(final[\"value\"], sys.stdout)\n    sys.exit(0)\n\nstatus = completed.returncode or 1\n\nif final.get(\"type\") == \"error\":\n    invocation_id = final.get(\"invocation_id\")\n    invocation = f\" invocation {invocation_id}\" if invocation_id else \"\"\n    fail(status, f\"Child workflow {workflow_id}{invocation} failed: {final['message']}\")\n\nerrors = completed.stderr.strip().splitlines()\nfail(status, errors[-1] if errors else f\"Child workflow {workflow_id} failed.\")\n",
+      "command": [
+        "python"
+      ],
+      "timeout_seconds": 86400.0,
+      "environment": [
+        "AZATHOTH_DATABASE",
+        "OPENROUTER_API_KEY",
+        "AZATHOTH_OTEL",
+        "OTEL_*",
+        "AZATHOTH_BEDROCK",
+        "AZATHOTH_BEDROCK_PRICING",
+        "AWS_*",
+        "AI_GATEWAY_API_KEY",
+        "AZATHOTH_LOCAL_*",
+        "AZATHOTH_OLLAMA",
+        "OLLAMA_HOST",
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "MISTRAL_API_KEY",
+        "XAI_API_KEY",
+        "NANOGPT_API_KEY",
+        "AZATHOTH_MODEL_PRICES",
+        "AZATHOTH_MODEL_TIMEOUT_SECONDS"
+      ],
+      "side_effects": [],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    },
+    {
+      "id": "c1000000-0000-4000-8000-000000000017",
+      "tool_id": "c1000000-0000-4000-8000-000000000001",
+      "tool_version": "1.1.0",
+      "version": "1.0.0",
+      "runtime": "workflow",
+      "entrypoint": "run",
+      "timeout_seconds": 86400.0,
+      "side_effects": [],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

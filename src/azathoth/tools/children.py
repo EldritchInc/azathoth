@@ -23,7 +23,9 @@ the process implementations they stand beside, word for word, except that a
 failure is no longer quoted as a process's exit. A map whose budget runs out
 cancels the children still running, rather than leaving them to finish on
 their own: their invocations stay incomplete, and are resumed with their
-parent.
+parent. A `run` child is given `child_timeout_seconds` when the call says,
+as `run_workflow` 1.1.0 takes it, and otherwise 55 seconds, as 1.0.0 gives
+it, or the implementation's timeout when that is shorter.
 
 What invokes a child is a `ChildWorkflows`. The one made current for the work
 inside `providing_child_workflows` is used; otherwise, the one Azathoth's own
@@ -80,6 +82,12 @@ DEFAULT_BUDGET_SECONDS: Final = 7140.0
 
 DEFAULT_CHILD_TIMEOUT_SECONDS: Final = 600.0
 """How long one iteration's or item's child may run when the settings do not say."""
+
+RUN_CHILD_TIMEOUT_SECONDS: Final = 55.0
+"""How long a `run` child may take when the call does not say, as `run_workflow` gives it."""
+
+RUN_MARGIN_SECONDS: Final = 5.0
+"""How much of a `run` implementation's timeout a child timeout must leave unused."""
 
 MAP_DEFAULT_CONCURRENCY: Final = 4
 """How many of a map's children run at once when its settings do not say."""
@@ -342,14 +350,12 @@ class WorkflowToolExecutor:
                 f"Child workflow {workflow_id!r} is not a workflow ID."
             ) from exc
 
-        timeout = implementation.timeout_seconds
+        timeout = self._run_timeout(implementation, inputs)
 
         try:
             result = await self._invoke(child_id, call["input"], timeout_seconds=timeout)
         except _ChildTimedOutError as exc:
             invocation = f" invocation {exc.invocation_id}" if exc.invocation_id else ""
-
-            assert timeout is not None
 
             raise ChildWorkflowError(
                 f"Child workflow {child_id}{invocation} timed out after {timeout:g} seconds."
@@ -623,6 +629,47 @@ class WorkflowToolExecutor:
         raise ToolExecutionError(f"{kind} settings must name the child workflow_id.")
 
     @staticmethod
+    def _run_timeout(
+        implementation: ToolImplementation,
+        inputs: dict[str, JsonValue],
+    ) -> float:
+        """Return how long a `run` child may take, as `run_workflow`'s process implementations do.
+
+        A call may give `child_timeout_seconds`, which must be a positive
+        number within the implementation's timeout less a margin; otherwise
+        the child is given 55 seconds, or the implementation's timeout when
+        that is shorter.
+
+        Raises:
+            ToolExecutionError: The call gives a child timeout that is not a
+                positive number, or does not fit.
+        """
+
+        declared = (
+            implementation.timeout_seconds
+            if implementation.timeout_seconds is not None
+            else DECLARED_TIMEOUT_SECONDS
+        )
+
+        if "child_timeout_seconds" not in inputs:
+            return min(RUN_CHILD_TIMEOUT_SECONDS, declared)
+
+        given = inputs["child_timeout_seconds"]
+
+        if not _is_number(given) or given <= 0:
+            raise ToolExecutionError("child_timeout_seconds must be a positive number.")
+
+        seconds = float(given)
+
+        if seconds > declared - RUN_MARGIN_SECONDS:
+            raise ToolExecutionError(
+                f"child_timeout_seconds of {seconds:g} exceeds the tool's timeout of "
+                f"{declared:g} seconds less a {RUN_MARGIN_SECONDS:.0f}-second margin."
+            )
+
+        return seconds
+
+    @staticmethod
     def _budget(
         implementation: ToolImplementation,
         budget: JsonValue,
@@ -724,6 +771,8 @@ __all__ = [
     "MAP_DEFAULT_CONCURRENCY",
     "MAP_MAX_CONCURRENCY",
     "MARGIN_SECONDS",
+    "RUN_CHILD_TIMEOUT_SECONDS",
+    "RUN_MARGIN_SECONDS",
     "ChildWorkflowCall",
     "ChildWorkflowError",
     "ChildWorkflowFailedError",
