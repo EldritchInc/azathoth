@@ -7,7 +7,10 @@ the role's models. An answer that is a verdict is kept with its run; a run
 that fails, or answers with no verdict, is kept as an attempt, and that
 judge revision does not try that submission again unless asked to retry.
 A budget's refusal ends the pass. A receipt lists the attempts, and
-`wiki.waiting` says what a pass would judge next, running nothing.
+`wiki.waiting` says what a pass would judge next, running nothing. A
+verdict's reasons rest on everything its judge was given, which labels the
+judge's run and the receipt; a receipt asked for without them shows the
+decision only.
 """
 
 from collections.abc import Iterator
@@ -35,12 +38,13 @@ from azathoth.wiki import (
     ReceiptState,
     Submission,
     VerdictDecision,
+    WikiJudging,
     WikiRole,
 )
 from tests.api.test_check import StaticDirectory, document, fixed_to, identifier
 from tests.api.test_invoke import promote
 from tests.api.test_restricted_runs import context_step
-from tests.wiki.test_wiki_shapes import claim, evidence
+from tests.wiki.test_wiki_shapes import JUDGE, claim, evidence, verdict
 from tests.wiki.test_wiki_storage import ROUTE
 
 ACCEPT = '{"decision": "accept", "kind": "new_fact"}'
@@ -223,6 +227,15 @@ def test_a_rejection_is_kept_with_its_reason(
     assert rejected.decision == VerdictDecision.REJECT
     assert receipt.state == ReceiptState.REJECTED
     assert receipt.verdict is not None and receipt.verdict.reason == "A rumour."
+
+    withheld = judging.wiki.receipt(rumour, reasons=False).receipt
+
+    assert (withheld.state, withheld.verdict, withheld.withheld) == (
+        ReceiptState.REJECTED,
+        None,
+        True,
+    )
+    assert withheld.decided_at == receipt.decided_at
 
 
 def test_a_judge_run_is_given_its_input_and_may_use_only_its_roles_models(
@@ -482,3 +495,74 @@ def test_a_look_at_what_waits_takes_a_limit_of_at_least_1(
 ) -> None:
     with pytest.raises(api.InvalidArgumentError, match="at least 1"):
         judging.wiki.waiting(limit=0)
+
+
+# What a verdict's reasons rest on
+
+
+def accepted_restricted(
+    instance: api.Azathoth,
+    location: str,
+) -> UUID:
+    """Keep a claim of the route accepted on restricted evidence; return its submission."""
+
+    kept = submitted(instance, "Ada takes Neptune Ave.", Sensitivity.RESTRICTED)
+    WikiJudging(open_repositories(location).wiki).record_verdict(kept, verdict(), judge=JUDGE)
+
+    return kept
+
+
+def test_a_judge_run_is_labelled_by_everything_it_is_given(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    accepted_restricted(judging, location)
+    judged_by(judging, location, "accepting")
+    submitted(judging, "Take Surf Ave.")
+
+    assert judging.wiki.waiting().sensitivity == Sensitivity.RESTRICTED
+
+    (attempt,) = judging.wiki.judge().failed
+
+    assert "cannot receive restricted input" in attempt.message
+
+
+def test_a_receipt_is_labelled_by_what_its_reasons_rest_on_unless_they_are_withheld(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    accepted_restricted(judging, location)
+    open_word = submitted(judging, "Take Surf Ave.")
+    WikiJudging(open_repositories(location).wiki).record_verdict(
+        open_word,
+        verdict(decision=VerdictDecision.REJECT, kind=None, reason="Ada says otherwise."),
+        judge=JUDGE,
+    )
+
+    told = judging.wiki.receipt(open_word)
+    withheld = judging.wiki.receipt(open_word, reasons=False)
+
+    assert told.sensitivity == Sensitivity.RESTRICTED
+    assert told.receipt.verdict is not None
+    assert withheld.sensitivity is None
+    assert (withheld.receipt.state, withheld.receipt.withheld) == (ReceiptState.REJECTED, True)
+    assert judging.wiki.read(ROUTE.id, scope="").sensitivity == Sensitivity.RESTRICTED
+
+
+def test_a_submission_made_again_says_what_was_decided_and_withholds_why(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    judged_by(judging, location, "rejecting")
+    made = Submission(subjects=(ROUTE,), claims=(claim(),), evidence=(evidence(),))
+    judging.wiki.submit(made)
+    judging.wiki.judge()
+
+    again = judging.wiki.submit(made)
+
+    assert again.times_submitted == 2
+    assert (again.receipt.state, again.receipt.verdict, again.receipt.withheld) == (
+        ReceiptState.REJECTED,
+        None,
+        True,
+    )

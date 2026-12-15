@@ -75,10 +75,13 @@ from azathoth.wiki import (
     WikiSubmissionError,
     WikiWorkflowSetting,
     contract_violations,
+    given_records,
     judge_input,
+    judged_records,
     page_of,
     reached_members,
     reached_topics,
+    records_given,
     render_summary,
 )
 from azathoth.workflows import PRODUCTION_RESULT_EMISSION
@@ -134,7 +137,9 @@ class Wiki:
         What stands is worked out at `at`, now when it is not given, as
         `azathoth wiki show` prints it. Every compartment is read, of any
         label. A subject not yet kept is named as a waiting submission
-        introduces it.
+        introduces it. Its label is the most sensitive of the evidence it
+        shows and of all its submissions' judges were given, since their
+        verdicts' reasons rest on that (ADR 0169).
 
         It is the `read_wiki_evidence` action, and for a reading of
         restricted evidence the `read_restricted` action too (ADR 0165).
@@ -174,7 +179,12 @@ class Wiki:
             history=reading.history,
             submissions=reading.submissions,
             receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
-            sensitivity=_label(item for record in reading.submissions for item in record.evidence),
+            sensitivity=_label(
+                item
+                for shown in reading.submissions
+                for record in (shown, *judged_records(repositories.wiki, shown.id))
+                for item in record.evidence
+            ),
         )
 
     def page(
@@ -267,11 +277,17 @@ class Wiki:
     def receipt(
         self,
         submission_id: UUID,
+        *,
+        reasons: bool = True,
     ) -> WikiReceipt:
         """Return where a submission stands, as `azathoth wiki receipt` prints it.
 
         It lists the judge's runs on it that came to no verdict, each kept as
-        an attempt (ADR 0169).
+        an attempt (ADR 0169). Its verdict's reasons rest on everything its
+        judge was given, so its label is the most sensitive of that evidence
+        and of the submission's own; given `reasons=False`, its verdict is
+        withheld, its decision and when are shown, and its label is the
+        submission's own.
 
         It is the `read_wiki_evidence` action, and for a receipt of
         restricted evidence the `read_restricted` action too (ADR 0165).
@@ -288,9 +304,11 @@ class Wiki:
         if record is None or receipt is None:
             raise NotFoundError(f"The wiki keeps no submission {submission_id}.")
 
+        judged = judged_records(repositories.wiki, submission_id) if reasons else ()
+
         return WikiReceipt(
-            receipt=receipt,
-            sensitivity=_label(record.evidence),
+            receipt=receipt if reasons else receipt.without_verdict(),
+            sensitivity=_label(item for each in (record, *judged) for item in each.evidence),
             times_submitted=record.times_submitted,
             attempts=repositories.wiki_judging_attempts.attempts(submission_id),
         )
@@ -307,7 +325,8 @@ class Wiki:
         and its evidence labelled `sensitivity`. It may be given as its JSON
         text. It waits for the instance's judge. The same submission made
         again is kept once, and its receipt says how often it was made
-        (ADR 0166).
+        (ADR 0166), and what its judge decided, if it has, with the verdict
+        withheld; `wiki.receipt` shows it (ADR 0169).
 
         It is the `submit_wiki` action (ADR 0165).
 
@@ -341,7 +360,7 @@ class Wiki:
         assert record is not None, "A submission the wiki answered for is kept."
 
         return WikiReceipt(
-            receipt=receipt,
+            receipt=receipt.without_verdict(),
             sensitivity=None if sensitivity is None else stored_sensitivity(sensitivity),
             times_submitted=record.times_submitted,
             attempts=repositories.wiki_judging_attempts.attempts(receipt.submission_id),
@@ -483,7 +502,7 @@ class Wiki:
 
         Each waiting submission, oldest first, is given to one production run
         of the judge's production revision as a `JudgeInput`, labelled as
-        the most sensitive of its evidence, and that run, and any it starts,
+        the most sensitive of all the evidence it is given, and that run, and any it starts,
         may use only the models the judge's role names. An answer that is a
         verdict is kept with its run. A run that fails, or answers with no
         verdict, is kept as an attempt, and this judge revision does not try
@@ -560,9 +579,9 @@ class Wiki:
         It names the submissions a pass of the judge's production revision
         would run next, oldest first, at most `limit` when it is given, and
         those that revision could not judge before and would not try again
-        unless `retry` is given, with the most sensitive label of the
-        evidence it would judge. With no judge in production it names every
-        waiting submission next. Nothing is run.
+        unless `retry` is given, with the most sensitive label of all the
+        evidence the judge would be given. With no judge in production it
+        names every waiting submission next. Nothing is run.
 
         It is the `read_wiki_evidence` action, and for waiting submissions of
         restricted evidence the `read_restricted` action too (ADR 0169).
@@ -576,13 +595,19 @@ class Wiki:
         repositories = self._repositories()
         judge = _judge_in_production(repositories)
         planned = _plan(repositories, judge, limit=limit, retry=retry)
+        now = datetime.now(UTC)
 
         return WikiWaiting(
             judge=judge,
             next=tuple(record.id for record, _ in planned.next),
             skipped=planned.skipped,
             waiting=planned.waiting,
-            sensitivity=_label(item for record, _ in planned.next for item in record.evidence),
+            sensitivity=_label(
+                item
+                for record, _ in planned.next
+                for given in records_given(repositories.wiki, record, at=now)
+                for item in given.evidence
+            ),
         )
 
     def _run_judge(
@@ -596,10 +621,16 @@ class Wiki:
         """Run the judge on one submission; return its verdict, or the attempt that came to none."""
 
         now = datetime.now(UTC)
-        labels = [item.sensitivity for item in record.evidence if item.sensitivity is not None]
+        given = judge_input(repositories.wiki, record.id, models, at=now)
+        labels = [
+            item.sensitivity
+            for each in given_records(repositories.wiki, record, given.standing, given.earlier)
+            for item in each.evidence
+            if item.sensitivity is not None
+        ]
         outcome = self._runs._invoke(
             judge.workflow_id,
-            input=judge_input(repositories.wiki, record.id, models, at=now).model_dump(mode="json"),
+            input=given.model_dump(mode="json"),
             sensitivity=most_sensitive(labels) if labels else None,
             idempotency_key=(
                 f"wiki-judge:{judge.workflow_id}:{judge.revision}:{record.id}:{attempt}"

@@ -96,13 +96,16 @@ def wiki() -> WikiRepository:
         rejected.id,
         verdict(decision=VerdictDecision.REJECT, kind=None, reason="A rumour."),
         judge=JUDGE,
+        now=GIVEN + timedelta(hours=1, minutes=30),
     )
     short = submitted(kept, at=GIVEN + timedelta(hours=2))
     judging.record_verdict(
         short.id,
         verdict(decision=VerdictDecision.INSUFFICIENT, kind=None, missing=("A second source.",)),
         judge=JUDGE,
+        now=GIVEN + timedelta(hours=2, minutes=30),
     )
+
     return kept
 
 
@@ -144,6 +147,17 @@ def test_a_judge_is_given_the_submission_what_stands_and_earlier_refusals(
         VerdictDecision.INSUFFICIENT,
     ]
     assert all(earlier.submission.id != record.id for earlier in given.earlier)
+
+
+def test_a_judge_is_not_given_what_was_refused_after_its_moment(
+    wiki: WikiRepository,
+) -> None:
+    record = waiting(wiki)
+    given = judge_input(wiki, record.id, MODELS, at=GIVEN + timedelta(hours=2))
+
+    assert [earlier.verdict.verdict.decision for earlier in given.earlier] == [
+        VerdictDecision.REJECT
+    ]
 
 
 def test_a_judge_is_given_only_a_submission_in_the_wiki(

@@ -189,6 +189,22 @@ def judge_input(
             f"Submission {submission_id} is not in the wiki; a tree's own memory is never judged."
         )
 
+    standing, earlier = _gathered(wiki, record, at)
+
+    return JudgeInput(models=models, submission=record, standing=standing, earlier=earlier)
+
+
+def _gathered(
+    wiki: WikiRepository,
+    record: SubmissionRecord,
+    at: datetime,
+) -> tuple[tuple[Standing, ...], tuple[EarlierSubmission, ...]]:
+    """Return what stood in each subject and scope a submission claims at a moment.
+
+    Return too the earlier submissions of its subjects refused by then,
+    oldest first.
+    """
+
     scopes = dict.fromkeys((claim.subject_id, claim.scope) for claim in record.submission.claims)
     earlier: dict[UUID, EarlierSubmission] = {}
 
@@ -199,16 +215,74 @@ def judge_input(
             if (
                 other.id != record.id
                 and decided is not None
+                and decided.decided_at <= at
                 and decided.verdict.decision in _REFUSED
             ):
                 earlier.setdefault(other.id, EarlierSubmission(submission=other, verdict=decided))
 
-    return JudgeInput(
-        models=models,
-        submission=record,
-        standing=tuple(wiki.standing(subject, scope, at) for subject, scope in scopes),
-        earlier=tuple(sorted(earlier.values(), key=_oldest)),
+    return (
+        tuple(wiki.standing(subject, scope, at) for subject, scope in scopes),
+        tuple(sorted(earlier.values(), key=_oldest)),
     )
+
+
+def given_records(
+    wiki: WikiRepository,
+    record: SubmissionRecord,
+    standing: tuple[Standing, ...],
+    earlier: tuple[EarlierSubmission, ...],
+) -> tuple[SubmissionRecord, ...]:
+    """Return every submission whose evidence a judge is given, each once.
+
+    They are the submission itself, those that made what stands, and the
+    earlier ones refused.
+    """
+
+    given: dict[UUID, SubmissionRecord] = {record.id: record}
+
+    for stood in standing:
+        for claim in (stood.base, stood.overlay):
+            if claim is not None and claim.submission_id not in given:
+                made = wiki.submission(claim.submission_id)
+
+                if made is not None:
+                    given[made.id] = made
+
+    for refused in earlier:
+        given.setdefault(refused.submission.id, refused.submission)
+
+    return tuple(given.values())
+
+
+def records_given(
+    wiki: WikiRepository,
+    record: SubmissionRecord,
+    *,
+    at: datetime,
+) -> tuple[SubmissionRecord, ...]:
+    """Return every submission whose evidence a judge of one is given at a moment."""
+
+    return given_records(wiki, record, *_gathered(wiki, record, at))
+
+
+def judged_records(
+    wiki: WikiRepository,
+    submission_id: UUID,
+) -> tuple[SubmissionRecord, ...]:
+    """Return every submission whose evidence its judge was given when it decided one.
+
+    What the judge was given is worked out again as it stood just before the
+    verdict, since the wiki keeps every claim and verdict with its time. An
+    undecided submission's judge was given nothing yet.
+    """
+
+    record = wiki.submission(submission_id)
+    decided = wiki.verdict(submission_id)
+
+    if record is None or decided is None:
+        return ()
+
+    return records_given(wiki, record, at=decided.decided_at - timedelta(microseconds=1))
 
 
 def weigh_input(
@@ -474,7 +548,10 @@ __all__ = [
     "WeighOutput",
     "contract_examples",
     "contract_violations",
+    "given_records",
     "judge_input",
+    "judged_records",
+    "records_given",
     "weigh_input",
     "write_schemas",
 ]

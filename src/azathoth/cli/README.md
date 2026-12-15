@@ -210,6 +210,7 @@ azathoth
 │   ├── history <SUBJECT_ID>
 │   ├── submissions <SUBJECT_ID>
 │   ├── receipt <SUBMISSION_ID>
+│   │   ├── --no-reasons
 │   │   └── --output text|json
 │   ├── submit <FILE>
 │   │   └── --sensitivity public|internal|restricted
@@ -4229,6 +4230,26 @@ Skipped: 1, which this judge revision could not judge before; --retry tries them
 
 `wiki receipt` lists the attempts that came to no verdict under
 `Attempts`, each with the judge revision, its run and why.
+
+A verdict's reasons are worked out from everything its judge was given: the
+submission, what stood where it claims, and the earlier submissions of its
+subjects it refused, in every compartment. A receipt is labelled as the
+most sensitive of all of that, so on a remote a receipt whose reasons rest
+on restricted evidence is the `read_restricted` action too. `wiki receipt
+--no-reasons` withholds the verdict and shows only the decision and when
+it was made, labelled as the submission's own evidence:
+
+```text
+Submission: <SUBMISSION_ID>
+State: rejected
+Submitted: <TIME>
+Decided: <TIME>
+Verdict: withheld
+```
+
+A step reading a receipt through the standard wiki tools is shown it the
+same way unless it may see every item its judge was given, and `wiki
+submit` says what was decided of a submission made again, never why.
 
 Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
 `set` and `clear` of `judge` and `weigher`, and `judge run` is the remote's

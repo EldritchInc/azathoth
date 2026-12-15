@@ -51,6 +51,7 @@ WIKI_JUDGE_MODELS_ATTRIBUTE: Final = "wiki_judge_models"
 WIKI_DECISION_MODELS_ATTRIBUTE: Final = "wiki_decision_models"
 WIKI_LIMIT_ATTRIBUTE: Final = "wiki_limit"
 WIKI_RETRY_ATTRIBUTE: Final = "wiki_retry"
+WIKI_REASONS_ATTRIBUTE: Final = "wiki_reasons"
 
 WIKI_OUTPUT_FORMATS: Final = ("text", "json")
 """How a reading prints: as lines, or as the service API's value in JSON."""
@@ -266,6 +267,12 @@ def add_wiki_parser(
         metavar="SUBMISSION_ID",
         help="The submission to ask after.",
     )
+    receipt.add_argument(
+        "--no-reasons",
+        dest=WIKI_REASONS_ATTRIBUTE,
+        action="store_false",
+        help="Withhold the verdict, showing its decision only (ADR 0169).",
+    )
     _output(receipt)
 
     submit = actions.add_parser(
@@ -338,6 +345,7 @@ __all__ = [
     "WIKI_OUTPUT_FORMATS",
     "WIKI_PAGE_ACTION",
     "WIKI_PRINCIPAL_ATTRIBUTE",
+    "WIKI_REASONS_ATTRIBUTE",
     "WIKI_RECEIPT_ACTION",
     "WIKI_REVOKE_ACTION",
     "WIKI_ROLE_ACTION_ATTRIBUTE",

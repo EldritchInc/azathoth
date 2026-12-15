@@ -109,6 +109,8 @@ def script(
         ("wiki", "topic", subject, "--depth", "9"),
         ("wiki", "receipt", str(accepted)),
         ("wiki", "receipt", str(accepted), "--output", "json"),
+        ("wiki", "receipt", str(accepted), "--no-reasons"),
+        ("wiki", "receipt", str(accepted), "--no-reasons", "--output", "json"),
         ("wiki", "receipt", MISSING),
         ("wiki", "submit", "submission.json"),
         ("wiki", "submit", "bad.json"),

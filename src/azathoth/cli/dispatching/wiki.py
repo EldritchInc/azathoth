@@ -24,6 +24,7 @@ from azathoth.cli.parsing.wiki import (
     WIKI_OUTPUT_ATTRIBUTE,
     WIKI_PAGE_ACTION,
     WIKI_PRINCIPAL_ATTRIBUTE,
+    WIKI_REASONS_ATTRIBUTE,
     WIKI_RECEIPT_ACTION,
     WIKI_RETRY_ATTRIBUTE,
     WIKI_REVOKE_ACTION,
@@ -57,7 +58,7 @@ class WikiHandlers:
     show: Callable[[UUID, str, datetime | None, str], int]
     history: Callable[[UUID], int]
     submissions: Callable[[UUID], int]
-    receipt: Callable[[UUID, str], int]
+    receipt: Callable[[UUID, bool, str], int]
     submit: Callable[[Path, Sensitivity | None], int]
     grants: Callable[[str | None, str], int]
     grant: Callable[[str, str], int]
@@ -114,7 +115,11 @@ def dispatch_wiki_command(
         return handlers.submissions(cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)))
 
     if action == WIKI_RECEIPT_ACTION:
-        return handlers.receipt(cast(UUID, getattr(arguments, WIKI_SUBMISSION_ATTRIBUTE)), output)
+        return handlers.receipt(
+            cast(UUID, getattr(arguments, WIKI_SUBMISSION_ATTRIBUTE)),
+            cast(bool, getattr(arguments, WIKI_REASONS_ATTRIBUTE)),
+            output,
+        )
 
     if action == WIKI_SUBMIT_ACTION:
         return handlers.submit(

@@ -4,7 +4,7 @@
 the verdicts kept, the runs that came to no verdict, what this judge
 revision skipped, why it stopped and how much still waits. `waiting` says
 what a pass would run next, running nothing, and `wiki receipt` lists a
-submission's attempts.
+submission's attempts, and withholds its verdict given `--no-reasons`.
 """
 
 import json
@@ -202,6 +202,23 @@ def test_no_pass_runs_without_a_judge_in_production(
     assert said(capsys, "wiki", "judge", "run", "--limit", "0")[2] == (
         "A pass judges at least 1 submission, not 0.\n"
     )
+
+
+def test_a_receipt_asked_for_without_reasons_shows_the_decision_only(
+    judging: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    named(capsys, judging, ANSWERING_ID)
+    (waiting,) = waiting_on(judging, "Take Neptune Ave.")
+    said(capsys, "wiki", "judge", "run")
+
+    told = said(capsys, "wiki", "receipt", str(waiting))[1].splitlines()
+    withheld = said(capsys, "wiki", "receipt", str(waiting), "--no-reasons")[1].splitlines()
+
+    assert f"Judge: workflow {ANSWERING_ID}, revision 1" in told
+    assert withheld[:3] == told[:3]
+    assert withheld[3].startswith("Decided: 2")
+    assert withheld[4:] == ["Verdict: withheld"]
 
 
 # What waits

@@ -5,6 +5,7 @@ from azathoth.wiki.access import (
     WikiReading,
     WikiSubmissionError,
     record_evidence,
+    shown_receipt,
     submission_key,
 )
 from azathoth.wiki.attempts import (
@@ -38,7 +39,10 @@ from azathoth.wiki.contracts import (
     WeighOutput,
     contract_examples,
     contract_violations,
+    given_records,
     judge_input,
+    judged_records,
+    records_given,
     weigh_input,
     write_schemas,
 )
@@ -134,7 +138,10 @@ __all__ = [
     "WeighOutput",
     "contract_examples",
     "contract_violations",
+    "given_records",
     "judge_input",
+    "judged_records",
+    "records_given",
     "weigh_input",
     "write_schemas",
     "MAX_ROLE_MODELS",
@@ -207,6 +214,7 @@ __all__ = [
     "WikiReading",
     "WikiSubmissionError",
     "record_evidence",
+    "shown_receipt",
     "submission_key",
     "WikiJudging",
     "WikiJudgingError",

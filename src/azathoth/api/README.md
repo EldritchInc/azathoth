@@ -585,7 +585,7 @@ run, through the standard wiki tools.
 | --- | --- |
 | `wiki.subjects()` | Every `Subject` the wiki keeps, by name. |
 | `wiki.read(subject_id, *, scope="", at=None)` | A `WikiPage`: what stands at `at`, now when not given, the claims' history and the submissions. |
-| `wiki.receipt(submission_id)` | A `WikiReceipt`: where one submission stands. |
+| `wiki.receipt(submission_id, *, reasons=True)` | A `WikiReceipt`: where one submission stands. |
 | `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
 | `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
@@ -650,6 +650,18 @@ production, whose production revision does not fit, or that asks a model
 its role does not name, is a `ConflictError`, and nothing runs. A
 `WikiReceipt` lists in `attempts` the judge's runs on its submission that
 came to no verdict.
+
+A verdict's reasons are worked out from everything its judge was given, in
+every compartment: the submission, the submissions that made what stood
+where it claims, and the earlier refusals of its subjects, as
+`judged_records` works them out again from the times the wiki keeps. A
+judge run is labelled as the most sensitive of all of that; so are a
+`WikiReceipt` and a `WikiPage`. Given `reasons=False`, `wiki.receipt`
+withholds the verdict: its `Receipt` has `withheld` set and no `verdict`,
+and shows the decision in its `state` and when in `decided_at`, labelled
+as the submission's own evidence. `wiki.submit` always withholds it. A
+step reading a receipt through the standard wiki tools is shown it the same
+way unless it may see every item the judge was given.
 
 `wiki.waiting` says what a pass given the same `limit` and `retry` would
 run next, those it would skip, how many wait, and in `sensitivity` the most

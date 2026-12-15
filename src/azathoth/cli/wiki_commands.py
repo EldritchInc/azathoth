@@ -253,6 +253,10 @@ def render_receipt(
 
     verdict = receipt.verdict
 
+    if receipt.withheld and receipt.decided_at is not None:
+        lines.append(f"Decided: {receipt.decided_at.isoformat()}")
+        lines.append("Verdict: withheld")
+
     if verdict is not None and receipt.decided_at is not None:
         lines.append(f"Decided: {receipt.decided_at.isoformat()}")
         lines.append(
@@ -580,11 +584,12 @@ def wiki_submissions(
 
 def wiki_receipt(
     submission_id: UUID,
+    reasons: bool,
     output: str,
 ) -> int:
-    """Print where a submission stands."""
+    """Print where a submission stands, its verdict withheld unless `reasons`."""
 
-    shown = _asked(lambda wiki: wiki.receipt(submission_id))
+    shown = _asked(lambda wiki: wiki.receipt(submission_id, reasons=reasons))
 
     if shown is None:
         return 1

@@ -768,7 +768,12 @@ _STATES: Final[dict[VerdictDecision, ReceiptState]] = {
 
 
 class Receipt(BaseModel):
-    """Where a submission stands: waiting, or decided with its verdict."""
+    """Where a submission stands: waiting, or decided with its verdict.
+
+    A reader who may not see everything its judge was given is shown the
+    decision, in its state, and when it was made, with the verdict withheld
+    (ADR 0169).
+    """
 
     model_config = _FROZEN
 
@@ -777,29 +782,55 @@ class Receipt(BaseModel):
     submitted_at: AwareDatetime
     verdict: Verdict | None = None
     decided_at: AwareDatetime | None = None
+    withheld: bool = Field(
+        default=False,
+        description="Whether its verdict is withheld from this reader, who sees the decision.",
+    )
 
     @model_validator(mode="after")
     def check_state(
         self,
     ) -> Self:
-        """Require a verdict and its time exactly when decided, in the verdict's state."""
+        """Require a verdict and its time exactly when decided, in the verdict's state.
+
+        A withheld verdict is not carried, though its time is.
+        """
 
         if self.state == ReceiptState.WAITING:
-            if self.verdict is not None or self.decided_at is not None:
+            if self.verdict is not None or self.decided_at is not None or self.withheld:
                 raise ValueError("A waiting receipt has no verdict.")
 
             return self
 
-        if self.verdict is None or self.decided_at is None:
+        if self.decided_at is None:
+            raise ValueError("A decided receipt carries when it was decided.")
+
+        if self.decided_at < self.submitted_at:
+            raise ValueError("A submission is decided after it was submitted.")
+
+        if self.withheld:
+            if self.verdict is not None:
+                raise ValueError("A receipt whose verdict is withheld does not carry it.")
+
+            return self
+
+        if self.verdict is None:
             raise ValueError("A decided receipt carries its verdict and when it was decided.")
 
         if _STATES[self.verdict.decision] != self.state:
             raise ValueError(f"A receipt {self.state.value} carries a verdict of that decision.")
 
-        if self.decided_at < self.submitted_at:
-            raise ValueError("A submission is decided after it was submitted.")
-
         return self
+
+    def without_verdict(
+        self,
+    ) -> "Receipt":
+        """Return this receipt with its verdict withheld: its decision and when, no more."""
+
+        if self.state == ReceiptState.WAITING:
+            return self
+
+        return self.model_copy(update={"verdict": None, "withheld": True})
 
     @classmethod
     def waiting(

@@ -10,12 +10,13 @@ from uuid import UUID
 import pytest
 
 from azathoth.api.calls import SERVICE_CALLS
+from azathoth.persistence.repositories import open_repositories
 from azathoth.remote import Action, Decision, Principal
 from azathoth.remote.conditions import CONDITION_CHECKS, condition_checks
 from azathoth.sensitivity import Sensitivity
-from azathoth.wiki import Submission
+from azathoth.wiki import Submission, VerdictDecision, WikiJudging
 from tests.remote.test_call_routes import ERIS, Asking, Served
-from tests.wiki.test_wiki_shapes import claim, evidence
+from tests.wiki.test_wiki_shapes import JUDGE, claim, evidence, verdict
 from tests.wiki.test_wiki_storage import ROUTE
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "tools"
@@ -370,8 +371,11 @@ def submitted(
     served: Served,
     scope: str,
     sensitivity: Sensitivity | None = None,
-) -> None:
-    """Submit a claim of the route in a scope through the remote, its evidence labelled."""
+) -> UUID:
+    """Submit a claim of the route in a scope through the remote, its evidence labelled.
+
+    Return the submission's ID.
+    """
 
     made = served.call(
         "wiki.submit",
@@ -384,6 +388,8 @@ def submitted(
     )
 
     assert made.status == 200, made.json()
+
+    return UUID(made.json()["receipt"]["submission_id"])
 
 
 def test_a_pass_over_restricted_evidence_asks_to_read_restricted_data_before_anything_runs(
@@ -430,3 +436,27 @@ def test_what_waits_of_restricted_evidence_is_sent_only_to_who_may_read_it(
         Action.READ_RESTRICTED,
         Action.READ_WIKI_EVIDENCE,
     ]
+
+
+def test_a_receipt_whose_reasons_rest_on_restricted_evidence_is_told_only_its_decision(
+    remote: Remote,
+) -> None:
+    restricted = submitted(remote.everything, "", Sensitivity.RESTRICTED)
+    judging = WikiJudging(open_repositories(str(remote.path)).wiki)
+    judging.record_verdict(restricted, verdict(), judge=JUDGE)
+    rumour = submitted(remote.everything, "")
+    judging.record_verdict(
+        rumour,
+        verdict(decision=VerdictDecision.REJECT, kind=None, reason="Ada says otherwise."),
+        judge=JUDGE,
+    )
+    served = remote.served(Action.READ_RESTRICTED)
+
+    refused = served.call("wiki.receipt", {"submission_id": str(rumour)})
+    decided = served.call("wiki.receipt", {"submission_id": str(rumour), "reasons": False})
+
+    assert refused.status == 403
+    assert decided.status == 200
+    assert decided.json()["receipt"]["state"] == "rejected"
+    assert decided.json()["receipt"]["withheld"] is True
+    assert decided.json()["receipt"]["verdict"] is None

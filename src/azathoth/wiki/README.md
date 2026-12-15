@@ -98,6 +98,16 @@ verdict naming the judge revision that ran. `weigh_input` builds a
 with its `evidence_digest`, and what stands in its scope. A weigher
 returns a `WeighOutput`, a weight of any shape.
 
+A judge reads every compartment, so its reasons may rest on evidence a
+reader may not see. `records_given` names every submission whose evidence
+a judge is given at a moment: the submission, those that made what stands,
+and the earlier refusals; `judged_records` works that out again for a
+decided submission as it stood just before its verdict, since the wiki
+keeps every claim and verdict with its time. `shown_receipt` gives a reader
+who may not see all of it the decision and when it was made, in a
+`Receipt` with `withheld` set and no verdict, and `WikiAccess` shows every
+receipt so.
+
 Their schemas are published in `docs/schemas` as `wiki-judge-input.json`,
 `wiki-judge-output.json`, `wiki-weigher-input.json` and
 `wiki-weigher-output.json`, and written again with:
