@@ -270,10 +270,11 @@ submitted is never on a page.
 # Recalling
 
 `recall` asks the wiki what it knows by a name or a description, as a
-reader may see it (ADR 0170). Each subject whose name or alias is what was
-asked, case and spacing aside, is a `RecallMatch`, those named so first,
-topics among them: its page as the reader is shown it, and each claim's
-`Veracity`. When nothing is named so, what was asked is a description,
+reader may see it
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
+Each subject whose name or alias is what was asked, case and spacing aside,
+is a `RecallMatch`, those named so first, topics among them: its page as
+the reader is shown it, and each claim's `Veracity`. When nothing is named so, what was asked is a description,
 matched against each subject's name, aliases and page summary as the
 reader is shown them: by an `Embedder`'s vectors, best first and no less
 alike than `MIN_SIMILARITY`, or by the share of its words each holds. The

@@ -19,7 +19,8 @@ operator can cap what the instance spends on models, and a call that would
 cross a cap is refused before its model is asked. And workflows gain a wiki:
 the engine keeps what they submit and what the instance's judge decides,
 works out what stands, and shows each run only the evidence its caller may
-see.
+see. Steps and operators recall what it knows by a name or a description,
+with how far to trust each claim.
 
 ### Child Workflows
 
@@ -260,6 +261,35 @@ see.
   with `read_restricted` too for a pass over restricted evidence, audited
   as `wiki_workflow_set`, `wiki_workflow_cleared`, `wiki_verdict` and
   `wiki_weight`.
+
+### Recalling From the Wiki
+
+- Each claim shown says how far to trust it ([ADR 0170](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)):
+  whether it is `accepted`, `under_review` or `ended`, the weight of it by
+  the weigher in production, the kinds of evidence the reader may see that
+  it rests on and how often each was seen, naming no one, when that
+  evidence was last given, and whether its lifetime ran out. `wiki show`
+  and `wiki page` print it under `Veracity`.
+- The wiki keeps a revision, raised by each change to what a reading
+  returns. Readings, pages, topics and recalls say the revision they were
+  read at, and are read again when the wiki changed while they were read.
+- `azathoth wiki recall` finds subjects by a name or an alias, or else by
+  a description: by the embedding model the wiki names, or by the words it
+  shares with each subject's name, aliases and page summary. Each match
+  prints its summary and how far each claim may be trusted. A reader is
+  never told of a subject it may not see.
+- `azathoth wiki embedding show`, `set` and `clear` name the embedding
+  model, served and authorized, and every naming is kept. Each text's
+  vector is kept once per model. When the model cannot be asked, a recall
+  matches by shared words and says why.
+- The standard tool `wiki_recall` recalls from a step, as its run. A step
+  never embeds, so recalling never spends a run's budget.
+- On a remote, `wiki recall` is `read_wiki_evidence`, with
+  `read_restricted` too for restricted evidence and `run_workflow` too only
+  when the recall would embed: a model is named, nothing is named as asked,
+  and a text has no vector kept. Naming or clearing the embedding model is
+  `judge_wiki`, audited as `wiki_embedding_set` and
+  `wiki_embedding_cleared`.
 
 ### Runs Stored Once
 

@@ -1,6 +1,6 @@
 # ADR 0169: Run the Judge and the Weigher the Wiki Names
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0170
 - Date: 2026-12-15
 
 ## Context

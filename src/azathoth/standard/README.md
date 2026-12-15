@@ -69,9 +69,11 @@ so it is never on a page.
 
 `wiki_recall` takes what is `asked`, 1 to 1000 characters, and a `limit` of
 1 to 50 subjects, 10 unless given, and returns the `answer` of a recall as
-the step's run may see the wiki (ADR 0170): each subject named so, or else
-each one a description matches by the words it shares, with its page and
-each claim's veracity, weighed by the weigher in production. A step never
+the step's run may see the wiki
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)):
+each subject named so, or else each one a description matches by the words
+it shares, with its page and each claim's veracity, weighed by the weigher
+in production. A step never
 embeds, so it never spends on a model to recall:
 
 ```json

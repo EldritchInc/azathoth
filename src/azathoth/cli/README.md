@@ -4164,9 +4164,10 @@ restricted evidence, and print the service API's `WikiSubjectPage` or
 `WikiTopic` given `--output json`.
 
 `wiki recall <ASKED>` finds what the wiki knows by a name or a description
-(ADR 0170). Each subject whose name or alias is what was asked, case and
-spacing aside, is a match, those named so first. When none is, what was
-asked is a description, matched against each subject's name, aliases and
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
+Each subject whose name or alias is what was asked, case and spacing aside,
+is a match, those named so first. When none is, what was asked is a
+description, matched against each subject's name, aliases and
 page summary by the embedding model the wiki names, or by the words they
 share when it names none. Each match prints its summary and how far each
 claim may be trusted, as `wiki page` says it:

@@ -619,7 +619,8 @@ the revision read and whether it is complete or was cut at `limit`, and
 the most sensitive label of the evidence of the claims shown. Asking by
 nothing, or by more than 1,000 characters, or a `limit` outside 1 to 50,
 is an `InvalidArgumentError`. On a remote it is `read_wiki_evidence`, with
-`read_restricted` too for a recall of restricted evidence (ADR 0170).
+`read_restricted` too for a recall of restricted evidence
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
 
 A `WikiPage` gives each claim in its history a `Veracity`, and a
 `WikiSubjectPage` each claim it shows: how it stands (`accepted`,
