@@ -52,6 +52,11 @@ class WorkflowStepSpecification(BaseModel):
     The optional confidence names one of the step's declared outputs as the
     step's confidence in what it produced (ADR 0098). A step without one
     serializes without it.
+
+    `distinct_from` names the steps whose model this step must never run
+    on, and none of them on its own, so a check never runs on the model
+    whose work it checks (ADR 0171). Only a step that asks a model names
+    any. A step naming none serializes without it.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -85,6 +90,9 @@ class WorkflowStepSpecification(BaseModel):
 
     replay: ReplaySettings | None = None
     """How the step replays its model's recorded answers, if it does (ADR 0153)."""
+
+    distinct_from: tuple[UUID, ...] = ()
+    """The steps whose model this step must never run on, nor they on its (ADR 0171)."""
 
     @model_validator(mode="after")
     def validate_confidence_output(self) -> Self:
@@ -165,6 +173,35 @@ class WorkflowStepSpecification(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def validate_distinct_from(self) -> Self:
+        """Ensure only a step that asks a model names steps it must differ from, each once.
+
+        Raises:
+            ValueError: A tool step names steps, or the step names itself or
+                one step more than once.
+        """
+
+        if not self.distinct_from:
+            return self
+
+        if isinstance(self.specification, ToolStepSpecification):
+            raise ValueError(
+                f"Workflow step {self.id} runs a tool, and only a step that asks a model "
+                "runs on a model other than another step's."
+            )
+
+        if self.id in self.distinct_from:
+            raise ValueError(f"Workflow step {self.id} cannot run on a model other than its own.")
+
+        for named in self.distinct_from:
+            if self.distinct_from.count(named) > 1:
+                raise ValueError(
+                    f"Workflow step {self.id} names step {named} more than once in distinct_from."
+                )
+
+        return self
+
     @property
     def definition_digest(
         self,
@@ -185,7 +222,7 @@ class WorkflowStepSpecification(BaseModel):
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, Any]:
-        """Serialize the step, omitting unset presentation fields, confidence and replay."""
+        """Serialize the step, omitting unset presentation fields and what it does not name."""
 
         serialized: dict[str, Any] = handler(self)
 
@@ -200,5 +237,8 @@ class WorkflowStepSpecification(BaseModel):
 
         if serialized.get("replay") is None:
             serialized.pop("replay", None)
+
+        if not serialized.get("distinct_from"):
+            serialized.pop("distinct_from", None)
 
         return serialized

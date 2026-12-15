@@ -113,6 +113,20 @@ def with_effort(
     return identifier if effort is None else f"{identifier}{EFFORT_SEPARATOR}{effort.value}"
 
 
+def same_model(
+    first: str,
+    second: str,
+) -> bool:
+    """Return whether two identifiers name the same model, whatever effort each asks (ADR 0171).
+
+    `provider/model@low` and `provider/model` are the same model. The same
+    model served by two providers is two models: the catalog knows no
+    identity across providers.
+    """
+
+    return split_effort(first)[0] == split_effort(second)[0]
+
+
 KIND_MODALITIES: frozenset[ModelModality] = frozenset(
     {ModelModality.DECISION, ModelModality.EMBEDDINGS}
 )

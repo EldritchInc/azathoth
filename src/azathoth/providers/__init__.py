@@ -209,6 +209,7 @@ from azathoth.providers.models import (
     TextPart,
     efforts_named,
     model_kind,
+    same_model,
     split_effort,
     with_effort,
 )
@@ -515,6 +516,7 @@ __all__ = [
     "cosine_similarity",
     "model_kind",
     "model_timeout_seconds",
+    "same_model",
     "split_effort",
     "with_effort",
     "EFFORT_SEPARATOR",

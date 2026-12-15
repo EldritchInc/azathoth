@@ -202,6 +202,7 @@ Steps can additionally describe:
 - failure policy
 - a message
 - value emission
+- the steps whose model it must never run on
 
 These properties form durable workflow topology and policy.
 
@@ -233,6 +234,35 @@ Setting a message is a content change, so it makes a new revision.
 
 Candidate generation carries both fields onto `WorkflowCandidateStep`, for
 configured and production candidates alike.
+
+### Distinct Models
+
+A step that asks a model may name, in `distinct_from`, the steps whose model
+it must never run on (ADR 0171), so a check never runs on the model whose
+work it checks:
+
+```json
+"distinct_from": ["<DRAFT_STEP_ID>"]
+```
+
+Distinctness holds both ways: neither step runs on the other's model, and
+`WorkflowSpecification.distinct_steps` names, for a step, every step it must
+differ from, whichever named the other. `same_model` says whether two
+identifiers name the same model: the same model asked for at another effort
+is the same model (ADR 0152), while the same model served by another
+provider is another, since the catalog knows no identity across providers.
+
+A workflow is refused, saying why, when a step names itself or one step
+twice, when a tool step names any, when a step names one the workflow does
+not have or one that runs a tool, and when two steps that must differ name
+the same fixed model:
+
+```text
+Workflow step <CHECK_STEP_ID> must run on a model other than step <DRAFT_STEP_ID>'s, but both name provider-a/writer.
+```
+
+A step naming none serializes without `distinct_from`, so existing documents
+and their content digests are unchanged. Naming one is a content change.
 
 ## Candidate Generation
 
