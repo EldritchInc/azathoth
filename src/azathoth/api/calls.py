@@ -121,6 +121,11 @@ RESTRICTED_RECALL: Final = Condition(
     when="for a recall of restricted evidence",
 )
 
+RECALL_EMBEDDING: Final = Condition(
+    action=Action.RUN_WORKFLOW,
+    when="when the wiki names an embedding model",
+)
+
 RESTRICTED_WAITING: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for what waits of restricted evidence",
@@ -474,8 +479,17 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall(
         "wiki.recall",
         (Action.READ_WIKI_EVIDENCE,),
-        also=(RESTRICTED_RECALL,),
+        also=(RESTRICTED_RECALL, RECALL_EMBEDDING),
         audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall("wiki.embedding", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),
+    ServiceCall(
+        "wiki.set_embedding", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_EMBEDDING_SET,)
+    ),
+    ServiceCall(
+        "wiki.clear_embedding",
+        (Action.JUDGE_WIKI,),
+        audit=(AuditEventKind.WIKI_EMBEDDING_CLEARED,),
     ),
     ServiceCall("wiki.submit", (Action.SUBMIT_WIKI,), audit=(AuditEventKind.WIKI_SUBMITTED,)),
     ServiceCall("wiki.grants", (Action.READ_WIKI_EVIDENCE,), audit=(AuditEventKind.WIKI_READ,)),

@@ -269,10 +269,18 @@ submitted is never on a page.
 
 # Recalling
 
-`recall` asks the wiki what it knows by a name, as a reader may see it
-(ADR 0170). Each subject whose name or alias is that name, case and
-spacing aside, is a `RecallMatch`, those named so first, topics among them:
-its page as the reader is shown it, and each claim's `Veracity`. A subject
+`recall` asks the wiki what it knows by a name or a description, as a
+reader may see it (ADR 0170). Each subject whose name or alias is what was
+asked, case and spacing aside, is a `RecallMatch`, those named so first,
+topics among them: its page as the reader is shown it, and each claim's
+`Veracity`. When nothing is named so, what was asked is a description,
+matched against each subject's name, aliases and page summary as the
+reader is shown them: by an `Embedder`'s vectors, best first and no less
+alike than `MIN_SIMILARITY`, or by the share of its words each holds. The
+answer's `method` says which, and each match's `score` how well it
+matched. `WikiEmbeddings` keeps every naming of the embedding model in
+`wiki_embedding_settings`, and each text's vector once per model in
+`wiki_embeddings`; `embedded` embeds only the texts not kept yet. A subject
 is matched only when something of it is visible to the reader, so a reader
 learns nothing of one it may not see, not even that it is kept.
 `visible_subject` says whether it is. A `RecallAnswer` says how it searched

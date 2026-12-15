@@ -171,6 +171,15 @@ def _weighs_restricted_evidence(
     return due.sensitivity is Sensitivity.RESTRICTED
 
 
+def _names_an_embedding_model(
+    instance: Azathoth,
+    arguments: Arguments,
+) -> bool:
+    """Return whether the wiki names an embedding model, so a recall may spend on embeddings."""
+
+    return instance.wiki.embedding().setting is not None
+
+
 def _restricted_result(
     arguments: Arguments,
     result: Any,
@@ -272,6 +281,11 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
         "wiki.recall",
         _also("wiki.recall", "for a recall of restricted evidence"),
         after=_restricted_result,
+    ),
+    ConditionCheck(
+        "wiki.recall",
+        _also("wiki.recall", "when the wiki names an embedding model"),
+        before=_names_an_embedding_model,
     ),
     ConditionCheck(
         "wiki.judge",

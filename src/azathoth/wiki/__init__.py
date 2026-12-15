@@ -51,6 +51,17 @@ from azathoth.wiki.contracts import (
     weigh_input,
     write_schemas,
 )
+from azathoth.wiki.embeddings import (
+    Embedder,
+    InMemoryWikiEmbeddings,
+    SQLiteWikiEmbeddings,
+    SqlWikiEmbeddings,
+    Vector,
+    WikiEmbeddings,
+    WikiEmbeddingSetting,
+    embedded,
+    text_digest,
+)
 from azathoth.wiki.judging import (
     ClaimStanding,
     EvidenceKindSeen,
@@ -76,7 +87,8 @@ from azathoth.wiki.pages import (
 from azathoth.wiki.recall import (
     MAX_ASKED_LENGTH,
     MAX_RECALLED,
-    NameMatched,
+    MIN_SIMILARITY,
+    Matched,
     RecallAnswer,
     RecallMatch,
     RecallMethod,
@@ -149,9 +161,19 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "Embedder",
+    "InMemoryWikiEmbeddings",
+    "SQLiteWikiEmbeddings",
+    "SqlWikiEmbeddings",
+    "Vector",
+    "WikiEmbeddingSetting",
+    "WikiEmbeddings",
+    "embedded",
+    "text_digest",
     "MAX_ASKED_LENGTH",
     "MAX_RECALLED",
-    "NameMatched",
+    "MIN_SIMILARITY",
+    "Matched",
     "RecallAnswer",
     "RecallMatch",
     "RecallMethod",

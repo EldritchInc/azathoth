@@ -26,14 +26,18 @@ from pydantic import ValidationError
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.catalog import Models
+from azathoth.api.errors import BudgetExceededError as BudgetExceededApiError
 from azathoth.api.errors import (
     ConflictError,
     InvalidArgumentError,
     InvalidAuthorError,
     ModelNotAuthorizedError,
     NotFoundError,
+    ProviderConfigurationError,
+    ProviderUnavailableError,
 )
 from azathoth.api.models import (
+    WikiEmbeddingModel,
     WikiJudged,
     WikiJudgingPass,
     WikiPage,
@@ -67,6 +71,7 @@ from azathoth.wiki import (
     JudgingAttempt,
     JudgingAttemptOutcome,
     Reader,
+    RecallAnswer,
     Receipt,
     RecordedEvidence,
     RoleModels,
@@ -78,6 +83,7 @@ from azathoth.wiki import (
     WeighOutput,
     WikiAccess,
     WikiConflictError,
+    WikiEmbeddingSetting,
     WikiJudging,
     WikiJudgingError,
     WikiRepository,
@@ -363,14 +369,20 @@ class Wiki:
         """Return what the wiki knows of what was asked, as `azathoth wiki recall` prints it.
 
         Each subject whose name or alias is what was asked is a match, those
-        named so first, with its page and each claim's veracity at `at`, now
-        when it is not given, its confidence the weigher in production's
-        weight. At most `limit` are returned; the answer says whether it is
-        complete. Every compartment is read, of any label, and the label is
-        the most sensitive of the evidence of the claims shown (ADR 0170).
+        named so first. When none is, what was asked is a description,
+        matched by the embedding model the wiki names, its vectors kept in
+        `wiki_embeddings`, or by shared words when none is named or it could
+        not be asked, which the answer's `searched` then says. Each match
+        comes with its page and each claim's veracity at `at`, now when it
+        is not given, its confidence the weigher in production's weight. At
+        most `limit` are returned; the answer says whether it is complete.
+        Every compartment is read, of any label, and the label is the most
+        sensitive of the evidence of the claims shown (ADR 0170).
 
-        It is the `read_wiki_evidence` action, and for a recall of
-        restricted evidence the `read_restricted` action too.
+        It is the `read_wiki_evidence` action, for a recall of restricted
+        evidence the `read_restricted` action too, and, since embeddings
+        spend, when the wiki names an embedding model the `run_workflow`
+        action too.
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -381,21 +393,43 @@ class Wiki:
         when = _moment(at)
         repositories = self._repositories()
         weigher = _in_production(repositories, WikiRole.WEIGHER)
+        named = repositories.wiki_embeddings.current()
+        embedder = (
+            None
+            if named is None or named.model is None
+            else _ModelEmbedder(model=named.model, models=self._models)
+        )
 
         def recalled(
             revision: int,
         ) -> WikiRecall:
-            try:
-                answer = recall(
-                    repositories.wiki,
-                    asked,
-                    reader=Reader.anyone(),
-                    at=when,
-                    weigher=weigher,
-                    limit=limit,
-                )
-            except ValueError as exc:
-                raise InvalidArgumentError(str(exc)) from exc
+            def answered(
+                by: _ModelEmbedder | None,
+            ) -> RecallAnswer:
+                try:
+                    return recall(
+                        repositories.wiki,
+                        asked,
+                        reader=Reader.anyone(),
+                        at=when,
+                        weigher=weigher,
+                        limit=limit,
+                        embedder=by,
+                        cache=repositories.wiki_embeddings,
+                    )
+                except ValueError as exc:
+                    raise InvalidArgumentError(str(exc)) from exc
+
+            if embedder is None:
+                answer = answered(None)
+            else:
+                try:
+                    answer = answered(embedder)
+                except _EMBEDDING_FAILURES as exc:
+                    fallen = answered(None)
+                    answer = fallen.model_copy(
+                        update={"searched": (*fallen.searched, f"not by {embedder.model}: {exc}")}
+                    )
 
             return WikiRecall(
                 answer=answer.model_copy(update={"revision": revision}),
@@ -424,6 +458,88 @@ class Wiki:
             )
 
         return _consistent(repositories.wiki, recalled)
+
+    def embedding(
+        self,
+    ) -> WikiEmbeddingModel:
+        """Return the embedding model the wiki recalls descriptions with, and every naming.
+
+        It is the `read_wiki_evidence` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return _embedding(self._repositories())
+
+    def set_embedding(
+        self,
+        model: str,
+    ) -> WikiEmbeddingModel:
+        """Name the embedding model the wiki recalls descriptions with.
+
+        It must be an embedding model served now and authorized by the
+        portfolio. Who names it, as the author the instance records, and
+        when, are recorded; every earlier naming is kept.
+
+        It is the `judge_wiki` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: The model is not named by provider, or is
+                not an embedding model.
+            NotFoundError: No configured provider serves the model.
+            ModelNotAuthorizedError: The portfolio does not authorize it.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used.
+            ProviderUnavailableError: A provider could not be asked.
+        """
+
+        try:
+            asked = WikiEmbeddingSetting(
+                model=model, set_by=_recorded_author(self._author), set_at=datetime.now(UTC)
+            )
+        except ValidationError as exc:
+            raise InvalidArgumentError(_first_error(exc)) from exc
+
+        if ModelModality.EMBEDDINGS.value not in self._models.get(model).output_modalities:
+            raise InvalidArgumentError(f"Model {model!r} is not an embedding model.")
+
+        repositories = self._repositories()
+
+        if repositories.portfolio.get(model) is None:
+            raise ModelNotAuthorizedError(f"Model {model!r} is not authorized.")
+
+        repositories.wiki_embeddings.record(asked)
+
+        return _embedding(repositories)
+
+    def clear_embedding(
+        self,
+    ) -> WikiEmbeddingModel:
+        """Name no embedding model, so descriptions are recalled by shared words.
+
+        Every naming before is kept, and so are the vectors.
+
+        It is the `judge_wiki` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The wiki names none.
+        """
+
+        repositories = self._repositories()
+
+        if repositories.wiki_embeddings.current() is None:
+            raise NotFoundError("The wiki names no embedding model.")
+
+        repositories.wiki_embeddings.record(
+            WikiEmbeddingSetting(
+                model=None, set_by=_recorded_author(self._author), set_at=datetime.now(UTC)
+            )
+        )
+
+        return _embedding(repositories)
 
     def receipt(
         self,
@@ -1143,6 +1259,45 @@ def _recorded_author(
         return str(author())
     except InvalidAuthorError:
         return None
+
+
+def _embedding(
+    repositories: Repositories,
+) -> WikiEmbeddingModel:
+    """Return the embedding model the wiki names now, and every naming."""
+
+    embeddings = repositories.wiki_embeddings
+
+    return WikiEmbeddingModel(setting=embeddings.current(), history=embeddings.history())
+
+
+@dataclass(frozen=True)
+class _ModelEmbedder:
+    """An embedding model a recall asks through the instance's providers, as `models.embed` does.
+
+    What it spends is written to the spend ledger, and budgets apply.
+    """
+
+    model: str
+    models: Models
+
+    def embed(
+        self,
+        texts: tuple[str, ...],
+    ) -> tuple[tuple[float, ...], ...]:
+        """Return one vector per text, in their order."""
+
+        return self.models.embed(self.model, texts).vectors
+
+
+_EMBEDDING_FAILURES: Final = (
+    BudgetExceededApiError,
+    InvalidArgumentError,
+    NotFoundError,
+    ProviderConfigurationError,
+    ProviderUnavailableError,
+)
+"""Why a recall could not ask its embedding model, and fell back to shared words."""
 
 
 def _role(

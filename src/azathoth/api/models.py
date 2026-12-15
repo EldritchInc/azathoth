@@ -30,6 +30,7 @@ from azathoth.wiki import (
     Veracity,
     VerdictDecision,
     WeighingAttempt,
+    WikiEmbeddingSetting,
     WikiRole,
     WikiWorkflowSetting,
     WorkflowRevision,
@@ -3013,6 +3014,18 @@ class WikiReceipt(ApiModel):
     )
 
 
+class WikiEmbeddingModel(ApiModel):
+    """The embedding model the wiki recalls descriptions with, and every naming (ADR 0170)."""
+
+    setting: WikiEmbeddingSetting | None = Field(
+        description="The model named now, or None when none is.",
+    )
+
+    history: tuple[WikiEmbeddingSetting, ...] = Field(
+        description="Every naming and clearing, in the order they were made.",
+    )
+
+
 class WikiRecall(ApiModel):
     """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
 
@@ -3429,6 +3442,7 @@ __all__ = [
     "WorkflowSummary",
     "WikiPage",
     "WikiReceipt",
+    "WikiEmbeddingModel",
     "WikiRecall",
     "WikiSubjectPage",
     "WikiJudged",

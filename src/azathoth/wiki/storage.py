@@ -337,6 +337,33 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_embedding_settings",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_embedding_settings (
+                    position INTEGER NOT NULL PRIMARY KEY,
+                    set_at TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
+    Table(
+        name="wiki_embeddings",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_embeddings (
+                    model TEXT NOT NULL,
+                    digest TEXT NOT NULL,
+                    vector TEXT NOT NULL,
+                    PRIMARY KEY (model, digest)
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -352,8 +379,9 @@ that came to no verdict, `wiki_weighing_attempts` every weigher run that
 came to no weight, and `wiki_rejudgings` every submission made again to be
 judged again, with the verdict that broke and the end that broke it, each
 submission judged again once (ADR 0169). `wiki_revision` holds one row, the
-wiki's revision, raised by every write that changes what a reading returns
-(ADR 0170).
+wiki's revision, raised by every write that changes what a reading returns,
+`wiki_embedding_settings` every naming of the embedding model recall uses,
+and `wiki_embeddings` each text's vector once per model (ADR 0170).
 """
 
 

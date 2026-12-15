@@ -588,7 +588,10 @@ run, through the standard wiki tools.
 | `wiki.receipt(submission_id, *, reasons=True)` | A `WikiReceipt`: where one submission stands. |
 | `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
 | `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
-| `wiki.recall(asked, *, limit=10, at=None)` | A `WikiRecall`: the subjects named or aliased as asked, each with its page and each claim's veracity. |
+| `wiki.recall(asked, *, limit=10, at=None)` | A `WikiRecall`: the subjects named, aliased or described as asked, each with its page and each claim's veracity. |
+| `wiki.embedding()` | A `WikiEmbeddingModel`: the embedding model recall uses, and every naming. |
+| `wiki.set_embedding(model)` | Names the embedding model recall uses. |
+| `wiki.clear_embedding()` | Names no embedding model; every naming and vector is kept. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
@@ -600,9 +603,16 @@ run, through the standard wiki tools.
 | `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
 | `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
 
-`wiki.recall` asks the wiki what it knows by a name: each subject whose
-name or alias is what was asked, case and spacing aside, those named so
-first, with its page and each claim's veracity, read in every compartment.
+`wiki.recall` asks the wiki what it knows by a name or a description: each
+subject whose name or alias is what was asked, case and spacing aside,
+those named so first, with its page and each claim's veracity, read in
+every compartment. When nothing is named so, what was asked is matched as
+a description: by the embedding model `wiki.set_embedding` names, served
+and authorized, its vectors kept once per text, or by shared words when
+none is named. When the model cannot be asked, by budget or provider, the
+recall falls back to shared words and its `searched` says why. Embeddings
+spend, so while a model is named a remote asks `run_workflow` for a recall
+too.
 The `WikiRecall` holds the `RecallAnswer`, which says what was searched,
 the revision read and whether it is complete or was cut at `limit`, and
 the most sensitive label of the evidence of the claims shown. Asking by
@@ -1113,7 +1123,10 @@ refused.
 | `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.page` | `read_wiki_evidence` | `read_restricted` for a page of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.topic` | `read_wiki_evidence` | `read_restricted` for a topic of restricted evidence | `wiki_read`, `restricted_read` |
-| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence; `run_workflow` when the wiki names an embedding model | `wiki_read`, `restricted_read` |
+| `wiki.embedding` | `read_wiki_evidence` | | `wiki_read` |
+| `wiki.set_embedding` | `judge_wiki` | | `wiki_embedding_set` |
+| `wiki.clear_embedding` | `judge_wiki` | | `wiki_embedding_cleared` |
 | `wiki.submit` | `submit_wiki` |  | `wiki_submitted` |
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |

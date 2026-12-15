@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -14,7 +15,7 @@ from azathoth.persistence.repositories import open_repositories
 from azathoth.remote import Action, Decision, Principal
 from azathoth.remote.conditions import CONDITION_CHECKS, condition_checks
 from azathoth.sensitivity import Sensitivity
-from azathoth.wiki import Submission, VerdictDecision, WikiJudging
+from azathoth.wiki import Submission, VerdictDecision, WikiEmbeddingSetting, WikiJudging
 from tests.remote.test_call_routes import ERIS, Asking, Served
 from tests.wiki.test_wiki_shapes import JUDGE, claim, evidence, verdict
 from tests.wiki.test_wiki_storage import ROUTE
@@ -518,4 +519,24 @@ def test_a_recall_of_restricted_evidence_is_sent_only_to_who_may_read_it(
         Action.READ_WIKI_EVIDENCE,
         Action.READ_RESTRICTED,
         Action.READ_WIKI_EVIDENCE,
+    ]
+
+
+def test_a_recall_while_the_wiki_names_an_embedding_model_asks_to_run_workflows_first(
+    remote: Remote,
+) -> None:
+    accepted(remote, "winter")
+    served = remote.served(Action.RUN_WORKFLOW)
+
+    assert served.call("wiki.recall", {"asked": "Coney Island"}).status == 200
+
+    open_repositories(str(remote.path)).wiki_embeddings.record(
+        WikiEmbeddingSetting(model="provider-a/example/embedder", set_at=datetime.now(UTC))
+    )
+
+    assert served.call("wiki.recall", {"asked": "Coney Island"}).status == 403
+    assert asked(served) == [
+        Action.READ_WIKI_EVIDENCE,
+        Action.READ_WIKI_EVIDENCE,
+        Action.RUN_WORKFLOW,
     ]

@@ -17,13 +17,15 @@ import pytest
 from azathoth.wiki import (
     Claim,
     ClaimStanding,
+    InMemoryWikiEmbeddings,
     InMemoryWikiRepository,
-    NameMatched,
+    Matched,
     Reader,
     RecallMethod,
     SQLiteWikiRepository,
     Subject,
     Submission,
+    Vector,
     WikiRepository,
     recall,
     topic_scope,
@@ -104,8 +106,8 @@ def test_a_name_matches_a_subject_named_so_before_one_with_that_alias(
     answer = recall(wiki, "  netcost   Route ", reader=Reader.anyone(), at=LATER)
 
     assert [(match.subject.id, match.matched) for match in answer.matches] == [
-        (DETOUR.id, NameMatched.NAME),
-        (ROUTE.id, NameMatched.ALIAS),
+        (DETOUR.id, Matched.NAME),
+        (ROUTE.id, Matched.ALIAS),
     ]
     assert (answer.method, answer.searched, answer.complete) == (
         RecallMethod.NAME,
@@ -161,10 +163,11 @@ def test_nothing_found_is_an_answer_saying_what_was_searched(
 ) -> None:
     answer = recall(wiki, "Coney Island", reader=Reader.anyone(), at=LATER)
 
-    assert (answer.matches, answer.complete, answer.searched) == (
+    assert (answer.matches, answer.complete, answer.method, answer.searched) == (
         (),
         True,
-        ("subject names", "aliases"),
+        RecallMethod.TEXT,
+        ("subject names", "aliases", "page summaries"),
     )
 
 
@@ -179,3 +182,94 @@ def test_a_recall_asks_by_something_and_answers_with_1_to_50_subjects(
 
     with pytest.raises(ValueError, match="1 to 50 subjects, not 51"):
         recall(wiki, "commutes", reader=Reader.anyone(), at=LATER, limit=51)
+
+
+# Recalling a description
+
+
+VOCABULARY = ("home", "route", "netcost", "commutes", "park", "winter")
+
+
+class Words:
+    """An embedding model whose vector counts a few words, so alike texts lie close."""
+
+    model = "provider/words"
+
+    def __init__(self) -> None:
+        self.asked: list[tuple[str, ...]] = []
+
+    def embed(
+        self,
+        texts: tuple[str, ...],
+    ) -> tuple[Vector, ...]:
+        """Return a vector per text, counting each word of the vocabulary, and one more."""
+
+        self.asked.append(texts)
+
+        return tuple(
+            (*(float(text.casefold().count(word)) for word in VOCABULARY), 0.01) for text in texts
+        )
+
+
+def test_what_names_nothing_is_a_description_matched_by_shared_words(
+    wiki: WikiRepository,
+) -> None:
+    answer = recall(wiki, "my route home", reader=Reader.anyone(), at=LATER)
+
+    assert answer.method == RecallMethod.TEXT
+    assert [(match.subject.id, match.matched) for match in answer.matches] == [
+        (ROUTE.id, Matched.DESCRIPTION),
+        (COMMUTES.id, Matched.DESCRIPTION),
+        (DETOUR.id, Matched.DESCRIPTION),
+    ]
+    assert [match.score for match in answer.matches] == [2 / 3, 1 / 3, 1 / 3]
+
+
+def test_a_description_is_matched_only_against_what_the_reader_is_shown(
+    wiki: WikiRepository,
+) -> None:
+    answer = recall(
+        wiki,
+        "my route home",
+        reader=Reader(compartments=frozenset({"everyone", "compartment-a"})),
+        at=LATER,
+    )
+
+    assert [match.subject.id for match in answer.matches] == [ROUTE.id, COMMUTES.id]
+
+
+def test_with_an_embedding_model_a_description_is_matched_by_how_alike_their_vectors_are(
+    wiki: WikiRepository,
+) -> None:
+    words = Words()
+    cache = InMemoryWikiEmbeddings()
+
+    answer = recall(
+        wiki, "my way back home", reader=Reader.anyone(), at=LATER, embedder=words, cache=cache
+    )
+
+    assert answer.matches[0].subject.id == ROUTE.id
+    assert answer.method == RecallMethod.EMBEDDINGS
+    assert answer.searched[-1] == "by provider/words"
+    assert all(match.score is not None and match.score >= 0.3 for match in answer.matches)
+
+    recall(wiki, "my way back home", reader=Reader.anyone(), at=LATER, embedder=words, cache=cache)
+
+    assert len(words.asked) == 1
+
+
+def test_a_name_is_matched_before_any_description_is_embedded(
+    wiki: WikiRepository,
+) -> None:
+    words = Words()
+
+    answer = recall(
+        wiki,
+        "commutes",
+        reader=Reader.anyone(),
+        at=LATER,
+        embedder=words,
+        cache=InMemoryWikiEmbeddings(),
+    )
+
+    assert (answer.method, words.asked) == (RecallMethod.NAME, [])
