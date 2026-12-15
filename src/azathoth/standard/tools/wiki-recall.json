@@ -1,0 +1,61 @@
+{
+  "definition": {
+    "id": "c5000000-0000-4000-8000-000000000005",
+    "name": "wiki_recall",
+    "description": "Recall what the wiki knows by a name or a description, as the run may see it: each subject found, its page, how far each claim may be trusted, and the wiki revision read.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "asked": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "asked"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "answer"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c5000000-0000-4000-8000-000000000055",
+      "tool_id": "c5000000-0000-4000-8000-000000000005",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "wiki",
+      "entrypoint": "recall",
+      "side_effects": [
+        "read"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

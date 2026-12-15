@@ -27,7 +27,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from azathoth.providers import cosine_similarity
 from azathoth.wiki.compartments import Reader
-from azathoth.wiki.embeddings import Embedder, WikiEmbeddings, embedded
+from azathoth.wiki.embeddings import Embedder, WikiEmbeddings, embedded, text_digest
 from azathoth.wiki.judging import Veracity, WikiJudging
 from azathoth.wiki.pages import SubjectPage, page_of, render_summary, visible_subject
 from azathoth.wiki.shapes import Subject, WorkflowRevision
@@ -138,23 +138,8 @@ def recall(
         raise ValueError(f"A recall answers with 1 to {MAX_RECALLED} subjects, not {limit}.")
 
     revision = wiki.revision()
-    shown: list[tuple[Subject, SubjectPage]] = []
-
-    for subject in wiki.subjects():
-        page = page_of(wiki, subject.id, reader=reader, at=at)
-        seen = page.claims or page.links or page.backlinks or page.topics or page.members
-
-        if visible_subject(wiki, reader, subject.id) is not None or seen:
-            shown.append((subject, page))
-
-    named = sorted(
-        (
-            (matched, subject, page)
-            for subject, page in shown
-            if (matched := _named(subject, wanted)) is not None
-        ),
-        key=lambda each: (each[0] != Matched.NAME, each[1].name, str(each[1].id)),
-    )
+    shown = _shown(wiki, reader, at)
+    named = _named_so(shown, wanted)
     found: list[tuple[Matched, float | None, Subject, SubjectPage]]
 
     if named:
@@ -214,6 +199,74 @@ def recall(
         complete=len(found) <= limit,
         revision=revision,
         at=at,
+    )
+
+
+def would_embed(
+    wiki: WikiRepository,
+    asked: str,
+    *,
+    reader: Reader,
+    at: datetime,
+    model: str,
+    cache: WikiEmbeddings,
+) -> bool:
+    """Return whether a recall would ask an embedding model, embedding nothing to tell.
+
+    It would when nothing the reader may see is named or aliased as asked,
+    and a text it would compare, what was asked or what is shown of a
+    subject, has no vector kept for the model. What cannot be recalled at
+    all, asked by nothing or by too much, would embed nothing.
+    """
+
+    wanted = _folded(asked)
+
+    if not wanted or len(asked) > MAX_ASKED_LENGTH:
+        return False
+
+    shown = _shown(wiki, reader, at)
+
+    if _named_so(shown, wanted):
+        return False
+
+    texts = (asked, *(_described(subject, page) for subject, page in shown))
+    digests = tuple(dict.fromkeys(text_digest(text) for text in texts))
+
+    return len(cache.vectors(model, digests)) < len(digests)
+
+
+def _shown(
+    wiki: WikiRepository,
+    reader: Reader,
+    at: datetime,
+) -> list[tuple[Subject, SubjectPage]]:
+    """Return each subject something of which the reader may see, with its page."""
+
+    shown: list[tuple[Subject, SubjectPage]] = []
+
+    for subject in wiki.subjects():
+        page = page_of(wiki, subject.id, reader=reader, at=at)
+        seen = page.claims or page.links or page.backlinks or page.topics or page.members
+
+        if visible_subject(wiki, reader, subject.id) is not None or seen:
+            shown.append((subject, page))
+
+    return shown
+
+
+def _named_so(
+    shown: list[tuple[Subject, SubjectPage]],
+    wanted: str,
+) -> list[tuple[Matched, Subject, SubjectPage]]:
+    """Return the subjects shown named or aliased as asked, those named so first, by name."""
+
+    return sorted(
+        (
+            (matched, subject, page)
+            for subject, page in shown
+            if (matched := _named(subject, wanted)) is not None
+        ),
+        key=lambda each: (each[0] != Matched.NAME, each[1].name, str(each[1].id)),
     )
 
 
@@ -299,4 +352,5 @@ __all__ = [
     "RecallMatch",
     "RecallMethod",
     "recall",
+    "would_embed",
 ]

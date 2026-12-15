@@ -22,6 +22,7 @@ This module needs no web framework.
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Final
 
 from azathoth.api.calls import SERVICE_CALLS, Condition
@@ -171,13 +172,22 @@ def _weighs_restricted_evidence(
     return due.sensitivity is Sensitivity.RESTRICTED
 
 
-def _names_an_embedding_model(
+def _recall_embeds(
     instance: Azathoth,
     arguments: Arguments,
 ) -> bool:
-    """Return whether the wiki names an embedding model, so a recall may spend on embeddings."""
+    """Return whether a recall would spend on embeddings, embedding nothing to tell.
 
-    return instance.wiki.embedding().setting is not None
+    A recall of what is named or aliased, or of texts whose vectors are all
+    kept, spends nothing.
+    """
+
+    asked = arguments.get("asked")
+    at = arguments.get("at")
+
+    return isinstance(asked, str) and instance.wiki._would_embed(
+        asked, at=datetime.fromisoformat(at) if isinstance(at, str) else None
+    )
 
 
 def _restricted_result(
@@ -284,8 +294,8 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
     ),
     ConditionCheck(
         "wiki.recall",
-        _also("wiki.recall", "when the wiki names an embedding model"),
-        before=_names_an_embedding_model,
+        _also("wiki.recall", "when the recall would embed with the wiki's embedding model"),
+        before=_recall_embeds,
     ),
     ConditionCheck(
         "wiki.judge",

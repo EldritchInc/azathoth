@@ -59,11 +59,15 @@ WIKI_READ_OPERATION = "read"
 WIKI_PAGE_OPERATION = "page"
 """The operation that shows a subject's page and its summary, as the run may see it (ADR 0167)."""
 
+WIKI_RECALL_OPERATION = "recall"
+"""The operation that recalls what the wiki knows by a name or description (ADR 0170)."""
+
 WIKI_OPERATIONS = (
     WIKI_SUBMIT_OPERATION,
     WIKI_RECEIPT_OPERATION,
     WIKI_READ_OPERATION,
     WIKI_PAGE_OPERATION,
+    WIKI_RECALL_OPERATION,
 )
 """The operations a wiki implementation may name as its entrypoint."""
 

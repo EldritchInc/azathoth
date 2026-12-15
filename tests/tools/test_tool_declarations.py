@@ -183,6 +183,7 @@ STANDARD_SIDE_EFFECTS = {
     "wiki_receipt": ("read",),
     "wiki_read": ("read",),
     "wiki_page": ("read",),
+    "wiki_recall": ("read",),
 }
 """What each standard tool does beyond returning its output.
 

@@ -270,6 +270,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 The standard tools ship inside the package, so composing workflows needs no
@@ -388,6 +389,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 Azathoth never shows the password: every message names the database without

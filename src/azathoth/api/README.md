@@ -611,8 +611,9 @@ a description: by the embedding model `wiki.set_embedding` names, served
 and authorized, its vectors kept once per text, or by shared words when
 none is named. When the model cannot be asked, by budget or provider, the
 recall falls back to shared words and its `searched` says why. Embeddings
-spend, so while a model is named a remote asks `run_workflow` for a recall
-too.
+spend, so a remote asks `run_workflow` too for a recall that would embed:
+a model is named, nothing is named as asked, and a text it would compare
+has no vector kept, telling so before the recall runs, embedding nothing.
 The `WikiRecall` holds the `RecallAnswer`, which says what was searched,
 the revision read and whether it is complete or was cut at `limit`, and
 the most sensitive label of the evidence of the claims shown. Asking by
@@ -1123,7 +1124,7 @@ refused.
 | `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.page` | `read_wiki_evidence` | `read_restricted` for a page of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.topic` | `read_wiki_evidence` | `read_restricted` for a topic of restricted evidence | `wiki_read`, `restricted_read` |
-| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence; `run_workflow` when the wiki names an embedding model | `wiki_read`, `restricted_read` |
+| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence; `run_workflow` when the recall would embed with the wiki's embedding model | `wiki_read`, `restricted_read` |
 | `wiki.embedding` | `read_wiki_evidence` | | `wiki_read` |
 | `wiki.set_embedding` | `judge_wiki` | | `wiki_embedding_set` |
 | `wiki.clear_embedding` | `judge_wiki` | | `wiki_embedding_cleared` |

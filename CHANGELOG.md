@@ -2380,6 +2380,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 Two changes can stop a workflow that ran on 1.0:

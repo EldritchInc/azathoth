@@ -29,6 +29,7 @@ from azathoth.wiki import (
     WikiRepository,
     recall,
     topic_scope,
+    would_embed,
 )
 from tests.wiki.test_wiki_shapes import GIVEN, claim, evidence
 from tests.wiki.test_wiki_storage import accepted, submitted
@@ -273,3 +274,27 @@ def test_a_name_is_matched_before_any_description_is_embedded(
     )
 
     assert (answer.method, words.asked) == (RecallMethod.NAME, [])
+
+
+def test_a_recall_would_embed_only_a_description_whose_texts_are_not_all_kept(
+    wiki: WikiRepository,
+) -> None:
+    cache = InMemoryWikiEmbeddings()
+
+    def would(
+        asked: str,
+    ) -> bool:
+        return would_embed(
+            wiki, asked, reader=Reader.anyone(), at=LATER, model=Words.model, cache=cache
+        )
+
+    assert not would("commutes")
+    assert not would("  ")
+    assert would("my way back home")
+
+    recall(
+        wiki, "my way back home", reader=Reader.anyone(), at=LATER, embedder=Words(), cache=cache
+    )
+
+    assert not would("my way back home")
+    assert would("another way")

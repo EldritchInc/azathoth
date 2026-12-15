@@ -104,6 +104,7 @@ from azathoth.wiki import (
     render_summary,
     times_seen,
     weigh_input,
+    would_embed,
 )
 from azathoth.workflows import PRODUCTION_RESULT_EMISSION
 
@@ -381,8 +382,10 @@ class Wiki:
 
         It is the `read_wiki_evidence` action, for a recall of restricted
         evidence the `read_restricted` action too, and, since embeddings
-        spend, when the wiki names an embedding model the `run_workflow`
-        action too.
+        spend, when the recall would embed with the wiki's embedding model
+        the `run_workflow` action too: when a model is named, nothing the
+        reader may see is named as asked, and a text it would compare has
+        no vector kept.
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -458,6 +461,40 @@ class Wiki:
             )
 
         return _consistent(repositories.wiki, recalled)
+
+    def _would_embed(
+        self,
+        asked: str,
+        *,
+        at: datetime | None = None,
+    ) -> bool:
+        """Return whether `recall` would ask the wiki's embedding model, embedding nothing.
+
+        It would when a model is named, nothing is named or aliased as asked,
+        and a text it would compare has no vector kept for the model. A
+        remote tells from it, before a recall runs, whether to ask
+        `run_workflow` too (ADR 0170); it is no call of the service API.
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `at` names no time zone.
+        """
+
+        when = _moment(at)
+        repositories = self._repositories()
+        named = repositories.wiki_embeddings.current()
+
+        if named is None or named.model is None:
+            return False
+
+        return would_embed(
+            repositories.wiki,
+            asked,
+            reader=Reader.anyone(),
+            at=when,
+            model=named.model,
+            cache=repositories.wiki_embeddings,
+        )
 
     def embedding(
         self,
@@ -1234,7 +1271,20 @@ def _access(
 ) -> WikiAccess:
     """Return the wiki the repositories keep, with the trees' memory and the grants."""
 
-    return WikiAccess(repositories.wiki, repositories.run_memory, repositories.wiki_grants)
+    return access_of(repositories)
+
+
+def access_of(
+    repositories: Repositories,
+) -> WikiAccess:
+    """Return what reaches the wiki of these repositories, its weigher the one in production."""
+
+    return WikiAccess(
+        repositories.wiki,
+        repositories.run_memory,
+        repositories.wiki_grants,
+        weigher=lambda: _in_production(repositories, WikiRole.WEIGHER),
+    )
 
 
 def _receipt(
@@ -1749,4 +1799,5 @@ def _label(
 
 __all__ = [
     "Wiki",
+    "access_of",
 ]

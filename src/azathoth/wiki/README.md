@@ -288,10 +288,16 @@ and what, the wiki's revision it read, and whether it is complete or was
 cut at its limit, 1 to `MAX_RECALLED` subjects; nothing found is an answer
 too.
 
+`would_embed` says, before a recall runs, whether it would embed: only a
+description some of whose texts have no vector kept for the model. A step
+recalls as its run through `wiki_recall`; `WikiAccess.recall` gives each
+claim the weight of the weigher its `weigher` names, and embeds nothing,
+so it matches a description by shared words.
+
 # Reaching the Wiki
 
 A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`,
-`wiki_read` and `wiki_page`, on the `wiki` runtime. An operator reads it,
+`wiki_read`, `wiki_page` and `wiki_recall`, on the `wiki` runtime. An operator reads it,
 its pages and its topics in every compartment, submits outside any run and
 grants compartments through the service API's `wiki`, or `azathoth wiki`,
 here or on a remote.

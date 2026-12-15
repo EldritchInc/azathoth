@@ -123,7 +123,7 @@ RESTRICTED_RECALL: Final = Condition(
 
 RECALL_EMBEDDING: Final = Condition(
     action=Action.RUN_WORKFLOW,
-    when="when the wiki names an embedding model",
+    when="when the recall would embed with the wiki's embedding model",
 )
 
 RESTRICTED_WAITING: Final = Condition(

@@ -20,6 +20,7 @@ who may not see all of that is shown the decision and when it was made,
 with the verdict withheld (ADR 0169).
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
@@ -37,7 +38,14 @@ from azathoth.wiki.compartments import (
 )
 from azathoth.wiki.contracts import judged_records
 from azathoth.wiki.pages import SubjectPage, page_of
-from azathoth.wiki.shapes import Receipt, RecordedEvidence, Subject, Submission
+from azathoth.wiki.recall import RecallAnswer, recall
+from azathoth.wiki.shapes import (
+    Receipt,
+    RecordedEvidence,
+    Subject,
+    Submission,
+    WorkflowRevision,
+)
 from azathoth.wiki.storage import (
     ClaimHistory,
     RunMemory,
@@ -162,12 +170,20 @@ class WikiAccess:
         wiki: WikiRepository,
         memory: RunMemory,
         grants: CompartmentGrants | None = None,
+        weigher: Callable[[], WorkflowRevision | None] | None = None,
     ) -> None:
+        """Reach a wiki, its runs' memory and its grants.
+
+        `weigher` names the weigher revision whose weights a recall gives as
+        each claim's confidence, when one is in production (ADR 0170).
+        """
+
         self._wiki = wiki
         self._memory = memory
         self._grants: CompartmentGrants = (
             grants if grants is not None else InMemoryCompartmentGrants()
         )
+        self._weigher = weigher
 
     def reader(
         self,
@@ -366,6 +382,39 @@ class WikiAccess:
         moment = at if at is not None else datetime.now(UTC)
 
         return page_of(self._wiki, subject_id, reader=shown_to, at=moment)
+
+    def recall(
+        self,
+        asked: str,
+        *,
+        step: StepLineage | None,
+        limit: int = 10,
+        reader: Reader | None = None,
+        at: datetime | None = None,
+    ) -> RecallAnswer:
+        """Return what the wiki knows of what was asked, as a reader is shown it (ADR 0170).
+
+        A step recalls as its run unless a reader is given, by names and
+        aliases, or else by the words a description shares; each claim's
+        confidence is the weigher in production's weight. The answer names
+        the wiki's revision it read and when.
+
+        Raises:
+            ValueError: `asked` is empty or too long, or `limit` is out of
+                range.
+        """
+
+        shown_to = reader if reader is not None else self.reader(step)
+        moment = at if at is not None else datetime.now(UTC)
+
+        return recall(
+            self._wiki,
+            asked,
+            reader=shown_to,
+            at=moment,
+            weigher=None if self._weigher is None else self._weigher(),
+            limit=limit,
+        )
 
 
 __all__ = [

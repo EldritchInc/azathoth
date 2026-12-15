@@ -31,6 +31,7 @@ wiki tools reach the instance's wiki from a step:
 | `wiki_receipt`    | 1.0.0   | 1.0.0          | Say where a submission stands.              |
 | `wiki_read`       | 1.0.0   | 1.0.0          | Read what stands of a subject in a scope.   |
 | `wiki_page`       | 1.0.0   | 1.0.0          | Show a subject's page and its summary.      |
+| `wiki_recall`     | 1.0.0   | 1.0.0          | Recall subjects by name or description.     |
 
 `standard_tool_documents()` decodes them in that fixed order:
 
@@ -43,14 +44,14 @@ for document in standard_tool_documents():
 
 ## The Wiki Tools
 
-`wiki_submit`, `wiki_receipt`, `wiki_read` and `wiki_page` each have one
-implementation, on the `wiki` runtime: the engine's own `submit`, `receipt`,
-`read` and `page` operations, run in the step's process, never in one of
-their own. They run
+`wiki_submit`, `wiki_receipt`, `wiki_read`, `wiki_page` and `wiki_recall`
+each have one implementation, on the `wiki` runtime: the engine's own
+`submit`, `receipt`, `read`, `page` and `recall` operations, run in the
+step's process, never in one of their own. They run
 only in a step of a run, as that step: a step of a tree started for
 production submits to the wiki, and any other step to its own tree's memory,
 each submission once per step attempt and position (ADR 0165).
-`wiki_submit` declares it writes; the other three declare they read.
+`wiki_submit` declares it writes; the other four declare they read.
 
 `wiki_page` returns a subject's `page`, worked out from the claims the wiki
 accepted and shown as the step's run may see them (ADR 0167), and a
@@ -65,6 +66,26 @@ accepted and shown as the step's run may see them (ADR 0167), and a
 
 What a tree not started for production submitted stays in its own memory,
 so it is never on a page.
+
+`wiki_recall` takes what is `asked`, 1 to 1000 characters, and a `limit` of
+1 to 50 subjects, 10 unless given, and returns the `answer` of a recall as
+the step's run may see the wiki (ADR 0170): each subject named so, or else
+each one a description matches by the words it shares, with its page and
+each claim's veracity, weighed by the weigher in production. A step never
+embeds, so it never spends on a model to recall:
+
+```json
+{
+  "answer": {
+    "asked": "The way home from NetCost",
+    "method": "name",
+    "matches": [{"matched": "name", "page": {"...": "..."}, "veracity": []}],
+    "complete": true,
+    "revision": 12,
+    "...": "..."
+  }
+}
+```
 
 ## The Composition Tools
 
@@ -902,6 +923,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 A database that already holds a later revision, 1.0.1 to 1.0.7 and 1.1.1 to

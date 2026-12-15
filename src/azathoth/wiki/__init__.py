@@ -93,6 +93,7 @@ from azathoth.wiki.recall import (
     RecallMatch,
     RecallMethod,
     recall,
+    would_embed,
 )
 from azathoth.wiki.roles import (
     MAX_ROLE_MODELS,
@@ -213,6 +214,7 @@ __all__ = [
     "reached_members",
     "reached_topics",
     "recall",
+    "would_embed",
     "render_summary",
     "MAX_ALIASES",
     "MAX_COMPARTMENTS",

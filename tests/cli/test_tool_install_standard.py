@@ -40,6 +40,7 @@ INSTALLED = (
     "Installed tool wiki_receipt@1.0.0 revision 1.\n"
     "Installed tool wiki_read@1.0.0 revision 1.\n"
     "Installed tool wiki_page@1.0.0 revision 1.\n"
+    "Installed tool wiki_recall@1.0.0 revision 1.\n"
 )
 
 ALREADY_INSTALLED = (
@@ -61,6 +62,7 @@ ALREADY_INSTALLED = (
     "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
+    "Tool wiki_recall@1.0.0 is already installed (revision 1).\n"
 )
 
 
@@ -219,6 +221,7 @@ def test_installing_again_writes_nothing(
         ("wiki_receipt", 1),
         ("wiki_read", 1),
         ("wiki_page", 1),
+        ("wiki_recall", 1),
     ]
 
 
@@ -254,6 +257,7 @@ def test_install_skips_a_tool_already_imported_from_the_same_document(
         "Installed tool wiki_receipt@1.0.0 revision 1.\n"
         "Installed tool wiki_read@1.0.0 revision 1.\n"
         "Installed tool wiki_page@1.0.0 revision 1.\n"
+        "Installed tool wiki_recall@1.0.0 revision 1.\n"
     )
 
 
@@ -289,6 +293,7 @@ def test_install_appends_a_revision_over_a_modified_copy(
         "Installed tool wiki_receipt@1.0.0 revision 1.\n"
         "Installed tool wiki_read@1.0.0 revision 1.\n"
         "Installed tool wiki_page@1.0.0 revision 1.\n"
+        "Installed tool wiki_recall@1.0.0 revision 1.\n"
     )
 
     loop = standard_document("loop_workflow")
@@ -337,6 +342,7 @@ def test_install_notes_a_revision_identical_to_an_earlier_one(
         "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
+        "Tool wiki_recall@1.0.0 is already installed (revision 1).\n"
     )
     assert revision_numbers(database) == [
         ("run_workflow", 1),
@@ -359,6 +365,7 @@ def test_install_notes_a_revision_identical_to_an_earlier_one(
         ("wiki_receipt", 1),
         ("wiki_read", 1),
         ("wiki_page", 1),
+        ("wiki_recall", 1),
     ]
 
 

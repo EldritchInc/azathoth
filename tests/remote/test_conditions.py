@@ -522,7 +522,7 @@ def test_a_recall_of_restricted_evidence_is_sent_only_to_who_may_read_it(
     ]
 
 
-def test_a_recall_while_the_wiki_names_an_embedding_model_asks_to_run_workflows_first(
+def test_only_a_recall_that_would_embed_asks_to_run_workflows_first(
     remote: Remote,
 ) -> None:
     accepted(remote, "winter")
@@ -534,8 +534,10 @@ def test_a_recall_while_the_wiki_names_an_embedding_model_asks_to_run_workflows_
         WikiEmbeddingSetting(model="provider-a/example/embedder", set_at=datetime.now(UTC))
     )
 
+    assert served.call("wiki.recall", {"asked": ROUTE.name}).status == 200
     assert served.call("wiki.recall", {"asked": "Coney Island"}).status == 403
     assert asked(served) == [
+        Action.READ_WIKI_EVIDENCE,
         Action.READ_WIKI_EVIDENCE,
         Action.READ_WIKI_EVIDENCE,
         Action.RUN_WORKFLOW,
