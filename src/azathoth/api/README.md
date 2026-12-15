@@ -625,7 +625,8 @@ that is an `InvalidArgumentError`. Both name in `sensitivity` the most
 sensitive label of the evidence of the claims they show.
 
 The wiki names a workflow to judge it and one to weigh it, each a
-`WikiRole`, with the models their runs may use (ADR 0169).
+`WikiRole`, with the models their runs may use
+([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)).
 `wiki.set_workflow` names at least one judge model, a language model, and
 at least one decision model, each served now and authorized by the
 portfolio, and records who named them and when. The workflow's latest

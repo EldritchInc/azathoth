@@ -191,3 +191,4 @@ requests that made it:
 - [ADR 0166: Keep Evidence Seen Again Once, and Count It](0166-keep-evidence-seen-again-once-and-count-it.md)
 - [ADR 0167: Work Out Pages, Links and Topics From Claims](0167-work-out-pages-links-and-topics-from-claims.md)
 - [ADR 0168: Extract a Citable Source From a Value a Tool Was Given](0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)
+- [ADR 0169: Run the Judge and the Weigher the Wiki Names](0169-run-the-judge-and-the-weigher-the-wiki-names.md)
