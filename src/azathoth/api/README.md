@@ -599,6 +599,11 @@ run, through the standard wiki tools.
 | `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
 | `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
 
+A `WikiPage`, a `WikiSubjectPage` and a `WikiTopic` say in `revision` the
+wiki's revision they were read at: the revision is read before and after,
+and the reading made again when the wiki changed between them, up to five
+times, after which it is a `ConflictError` (ADR 0170).
+
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
 remote asks `read_restricted` too when it is `restricted`. The same

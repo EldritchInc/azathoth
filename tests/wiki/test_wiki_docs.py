@@ -113,6 +113,7 @@ LATER_TABLES = frozenset(
         "wiki_judging_attempts",
         "wiki_weighing_attempts",
         "wiki_rejudgings",
+        "wiki_revision",
     }
 )
 """The wiki's tables later decisions added: ADR 0166's and ADR 0169's."""

@@ -6,12 +6,13 @@ so a remote asks `read_restricted` too when that is restricted. A
 submission made here is made outside any run, as the instance's caller.
 """
 
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
 
 from azathoth import api
+from azathoth.api.wiki import _consistent
 from azathoth.persistence.repositories import open_repositories
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import (
@@ -21,6 +22,7 @@ from azathoth.wiki import (
     Subject,
     Submission,
     WikiJudging,
+    WikiRepository,
     topic_scope,
 )
 from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, verdict
@@ -297,3 +299,63 @@ def test_a_page_of_nothing_kept_is_not_found_and_a_topic_is_walked_one_to_eight_
 
     with pytest.raises(api.InvalidArgumentError, match="depth"):
         instance.wiki.topic(SUBJECT, depth=9)
+
+
+# The revision read
+
+
+def test_a_reading_a_page_and_a_topic_each_say_the_revision_they_read(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+    revision = open_repositories(location).wiki.revision()
+    commutes = UUID("c1670000-0000-4000-8000-000000000301")
+
+    assert revision > 0
+    assert instance.wiki.read(SUBJECT).revision == revision
+    assert instance.wiki.page(SUBJECT).revision == revision
+    assert instance.wiki.topic(commutes).revision == revision
+
+    instance.wiki.submit(submission(content={"said": "Take Ocean Pkwy."}))
+
+    assert instance.wiki.read(SUBJECT).revision == revision + 1
+
+
+class Changing:
+    """A wiki whose revision is raised each time it is asked, as by writes while it is read."""
+
+    def __init__(
+        self,
+        settles: int | None = None,
+    ) -> None:
+        self.asked = 0
+        self.settles = settles
+
+    def revision(
+        self,
+    ) -> int:
+        """Return a revision raised each time, until it settles."""
+
+        self.asked += 1
+
+        return self.asked if self.settles is None else min(self.asked, self.settles)
+
+
+def test_a_reading_the_wiki_changed_under_is_made_again_at_one_revision() -> None:
+    read: list[int] = []
+
+    def reading(
+        revision: int,
+    ) -> int:
+        read.append(revision)
+
+        return revision
+
+    assert _consistent(cast(WikiRepository, Changing(settles=3)), reading) == 3
+    assert read == [1, 3]
+
+
+def test_a_wiki_that_changes_every_time_it_is_read_is_a_conflict() -> None:
+    with pytest.raises(api.ConflictError, match="changed each of the 5 times it was read"):
+        _consistent(cast(WikiRepository, Changing()), lambda revision: revision)

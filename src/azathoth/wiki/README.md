@@ -60,6 +60,11 @@ or removed but how often evidence was seen and each submission made:
 - `history(subject_id)` returns every claim accepted of a subject, with its
   end. `standing(subject_id, scope, at)` works out what stood then: the
   latest base claim standing, and a live overlay in its place.
+- `revision()` is the wiki's revision: 0 until something is kept, then
+  raised once by each write that changes what a reading returns, in the
+  same transaction, and kept in `wiki_revision`. A write that keeps nothing
+  new, such as a submission made again under its key or a weight already
+  kept, leaves it. Grants are kept apart and do not raise it (ADR 0170).
 
 # Seen Again
 

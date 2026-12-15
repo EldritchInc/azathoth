@@ -15,9 +15,10 @@ for a pass that would give its workflow restricted evidence. `azathoth
 wiki` asks these, here or on a remote.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Final, TypeVar
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -78,6 +79,7 @@ from azathoth.wiki import (
     WikiConflictError,
     WikiJudging,
     WikiJudgingError,
+    WikiRepository,
     WikiRole,
     WikiSubmissionError,
     WikiWorkflowSetting,
@@ -165,52 +167,59 @@ class Wiki:
             raise InvalidArgumentError("A time to read the wiki at names its time zone.")
 
         repositories = self._repositories()
-        reading = _access(repositories).read(
-            subject_id, scope=scope, step=None, reader=Reader.anyone(), at=at
-        )
 
-        subject = reading.subject or next(
-            (
-                introduced
+        def reading_at(
+            revision: int,
+        ) -> WikiPage:
+            reading = _access(repositories).read(
+                subject_id, scope=scope, step=None, reader=Reader.anyone(), at=at
+            )
+
+            subject = reading.subject or next(
+                (
+                    introduced
+                    for record in reading.submissions
+                    for introduced in record.submission.subjects
+                    if introduced.id == subject_id
+                ),
+                None,
+            )
+
+            if subject is None:
+                raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+
+            judging = WikiJudging(repositories.wiki)
+            reviews = tuple(
+                review
                 for record in reading.submissions
-                for introduced in record.submission.subjects
-                if introduced.id == subject_id
-            ),
-            None,
-        )
+                if (review := judging.review(record.id, reading.at)) is not None
+            )
 
-        if subject is None:
-            raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+            return WikiPage(
+                revision=revision,
+                subject=subject,
+                scope=reading.scope,
+                at=reading.at,
+                standing=reading.standing,
+                history=reading.history,
+                submissions=reading.submissions,
+                receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
+                under_review=reviews,
+                sensitivity=_label(
+                    item
+                    for record in (
+                        *(
+                            judged
+                            for shown in reading.submissions
+                            for judged in (shown, *judged_records(repositories.wiki, shown.id))
+                        ),
+                        *(made for review in reviews for made in _reviewed(repositories, review)),
+                    )
+                    for item in record.evidence
+                ),
+            )
 
-        judging = WikiJudging(repositories.wiki)
-        reviews = tuple(
-            review
-            for record in reading.submissions
-            if (review := judging.review(record.id, reading.at)) is not None
-        )
-
-        return WikiPage(
-            subject=subject,
-            scope=reading.scope,
-            at=reading.at,
-            standing=reading.standing,
-            history=reading.history,
-            submissions=reading.submissions,
-            receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
-            under_review=reviews,
-            sensitivity=_label(
-                item
-                for record in (
-                    *(
-                        judged
-                        for shown in reading.submissions
-                        for judged in (shown, *judged_records(repositories.wiki, shown.id))
-                    ),
-                    *(made for review in reviews for made in _reviewed(repositories, review)),
-                )
-                for item in record.evidence
-            ),
-        )
+        return _consistent(repositories.wiki, reading_at)
 
     def page(
         self,
@@ -236,32 +245,39 @@ class Wiki:
 
         when = _moment(at)
         repositories = self._repositories()
-        page = page_of(repositories.wiki, subject_id, reader=Reader.anyone(), at=when)
-        shown = (*page.links, *page.backlinks, *page.topics, *page.members)
 
-        if page.subject is None and not (page.claims or shown):
-            raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+        def page_at(
+            revision: int,
+        ) -> WikiSubjectPage:
+            page = page_of(repositories.wiki, subject_id, reader=Reader.anyone(), at=when)
+            shown = (*page.links, *page.backlinks, *page.topics, *page.members)
 
-        claims = [standing.claim for standing in page.claims if standing.claim is not None]
-        judging = WikiJudging(repositories.wiki)
-        reviews = tuple(
-            review
-            for submission_id in dict.fromkeys(
-                claim.submission_id for claim in (*claims, *(link.claim for link in shown))
+            if page.subject is None and not (page.claims or shown):
+                raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+
+            claims = [standing.claim for standing in page.claims if standing.claim is not None]
+            judging = WikiJudging(repositories.wiki)
+            reviews = tuple(
+                review
+                for submission_id in dict.fromkeys(
+                    claim.submission_id for claim in (*claims, *(link.claim for link in shown))
+                )
+                if (review := judging.review(submission_id, when)) is not None
             )
-            if (review := judging.review(submission_id, when)) is not None
-        )
 
-        return WikiSubjectPage(
-            page=page,
-            summary=render_summary(page),
-            under_review=reviews,
-            sensitivity=_shown(
-                repositories,
-                (*claims, *(link.claim for link in shown)),
-                tuple(made for review in reviews for made in _reviewed(repositories, review)),
-            ),
-        )
+            return WikiSubjectPage(
+                revision=revision,
+                page=page,
+                summary=render_summary(page),
+                under_review=reviews,
+                sensitivity=_shown(
+                    repositories,
+                    (*claims, *(link.claim for link in shown)),
+                    tuple(made for review in reviews for made in _reviewed(repositories, review)),
+                ),
+            )
+
+        return _consistent(repositories.wiki, page_at)
 
     def topic(
         self,
@@ -295,22 +311,29 @@ class Wiki:
         repositories = self._repositories()
         wiki = repositories.wiki
         reader = Reader.anyone()
-        page = page_of(wiki, topic_id, reader=reader, at=when)
 
-        if page.subject is None and not (page.claims or page.backlinks or page.members):
-            raise NotFoundError(f"The wiki keeps nothing of subject {topic_id}.")
+        def topic_at(
+            revision: int,
+        ) -> WikiTopic:
+            page = page_of(wiki, topic_id, reader=reader, at=when)
 
-        topics = reached_topics(wiki, topic_id, reader=reader, at=when, depth=depth)
-        members = reached_members(wiki, topic_id, reader=reader, at=when, depth=depth)
+            if page.subject is None and not (page.claims or page.backlinks or page.members):
+                raise NotFoundError(f"The wiki keeps nothing of subject {topic_id}.")
 
-        return WikiTopic(
-            subject_id=topic_id,
-            subject=page.subject,
-            at=when,
-            topics=topics,
-            members=members,
-            sensitivity=_shown(repositories, (reached.via for reached in (*topics, *members))),
-        )
+            topics = reached_topics(wiki, topic_id, reader=reader, at=when, depth=depth)
+            members = reached_members(wiki, topic_id, reader=reader, at=when, depth=depth)
+
+            return WikiTopic(
+                subject_id=topic_id,
+                subject=page.subject,
+                at=when,
+                revision=revision,
+                topics=topics,
+                members=members,
+                sensitivity=_shown(repositories, (reached.via for reached in (*topics, *members))),
+            )
+
+        return _consistent(wiki, topic_at)
 
     def receipt(
         self,
@@ -1241,6 +1264,38 @@ def _weighed_records(
                 given[record.id] = record
 
     return tuple(given.values())
+
+
+_READ_TRIES: Final = 5
+"""How often a reading is tried again when the wiki changes while it is read."""
+
+
+_Read = TypeVar("_Read")
+
+
+def _consistent(
+    wiki: WikiRepository,
+    read: Callable[[int], _Read],
+) -> _Read:
+    """Return a reading made while the wiki stayed at one revision, saying which.
+
+    The revision is read before and after; when the wiki changed between
+    them, the reading is made again.
+
+    Raises:
+        ConflictError: The wiki changed each time it was read.
+    """
+
+    for _ in range(_READ_TRIES):
+        revision = wiki.revision()
+        made = read(revision)
+
+        if wiki.revision() == revision:
+            return made
+
+    raise ConflictError(
+        f"The wiki changed each of the {_READ_TRIES} times it was read; read it again."
+    )
 
 
 def _reviewed(

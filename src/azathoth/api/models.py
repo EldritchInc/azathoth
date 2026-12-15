@@ -2944,6 +2944,8 @@ class WikiPage(ApiModel):
 
     scope: str = Field(description="The scope read; empty for the subject as a whole.")
 
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
+
     at: datetime = Field(description="When what stands was worked out.")
 
     standing: Standing = Field(
@@ -3009,6 +3011,8 @@ class WikiSubjectPage(ApiModel):
     page: SubjectPage
 
     summary: str = Field(description="The page in a few lines, written from its claims alone.")
+
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
 
     under_review: tuple[UnderReview, ...] = Field(
         default=(),
@@ -3137,6 +3141,8 @@ class WikiTopic(ApiModel):
     subject_id: UUID
 
     subject: Subject | None = Field(description="The subject, or None when it is not kept.")
+
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
 
     at: datetime = Field(description="When what stands was worked out.")
 

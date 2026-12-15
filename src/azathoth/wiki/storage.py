@@ -42,6 +42,7 @@ from azathoth.persistence import (
     Session,
     SQLiteDatabase,
     Table,
+    require_integer,
     require_text,
 )
 from azathoth.wiki.shapes import (
@@ -324,6 +325,18 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_revision",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_revision (
+                    id INTEGER NOT NULL PRIMARY KEY,
+                    revision INTEGER NOT NULL
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -338,7 +351,9 @@ use, in the order they were made, `wiki_judging_attempts` every judge run
 that came to no verdict, `wiki_weighing_attempts` every weigher run that
 came to no weight, and `wiki_rejudgings` every submission made again to be
 judged again, with the verdict that broke and the end that broke it, each
-submission judged again once (ADR 0169).
+submission judged again once (ADR 0169). `wiki_revision` holds one row, the
+wiki's revision, raised by every write that changes what a reading returns
+(ADR 0170).
 """
 
 
@@ -772,6 +787,18 @@ def _expired(
 class WikiRepository(Protocol):
     """Keep the wiki: subjects, submissions, verdicts, claims and their ends."""
 
+    def revision(
+        self,
+    ) -> int:
+        """Return the wiki's revision: 0 until something is kept, raised by every change since.
+
+        A subject kept, a submission kept or folded, a decision, a submission
+        made again, a weight kept and the ends of lapsed lifetimes each raise
+        it once. Grants are kept apart, and do not.
+        """
+
+        ...
+
     def add_subject(
         self,
         subject: Subject,
@@ -1039,6 +1066,19 @@ def _check_decision(
         raise WikiConflictError("A decision ends each claim once.")
 
 
+def _advance(
+    session: Session,
+) -> None:
+    """Raise the wiki's revision by one, in the transaction that changed it."""
+
+    session.execute(
+        """
+        INSERT INTO wiki_revision (id, revision) VALUES (1, 1)
+        ON CONFLICT (id) DO UPDATE SET revision = wiki_revision.revision + 1
+        """
+    )
+
+
 def _check_rejudging(
     record: SubmissionRecord,
     rejudging: Rejudging,
@@ -1071,6 +1111,14 @@ class InMemoryWikiRepository(_Reads):
         self._weights: dict[tuple[UUID, str, UUID, int, str, int], ClaimWeight] = {}
         self._seen: dict[str, EvidenceSighting] = {}
         self._rejudgings: dict[UUID, Rejudging] = {}
+        self._revision = 0
+
+    def revision(
+        self,
+    ) -> int:
+        """Return the wiki's revision."""
+
+        return self._revision
 
     def add_subject(
         self,
@@ -1082,6 +1130,7 @@ class InMemoryWikiRepository(_Reads):
             raise WikiConflictError(f"Subject {subject.id} is already kept.")
 
         self._subjects[subject.id] = subject
+        self._revision += 1
 
         return subject
 
@@ -1131,6 +1180,7 @@ class InMemoryWikiRepository(_Reads):
             self._submissions[record.id] = record
 
         _count(self._seen, record)
+        self._revision += 1
 
         if record.key is not None:
             self._keys[record.key] = folded.id
@@ -1237,6 +1287,7 @@ class InMemoryWikiRepository(_Reads):
         self._verdicts[verdict.submission_id] = verdict
         self._claims.update((record.id, record) for record in claims)
         self._ends.update((end.claim_id, end) for end in ends)
+        self._revision += 1
 
     def record_rejudging(
         self,
@@ -1264,6 +1315,7 @@ class InMemoryWikiRepository(_Reads):
 
         self._submissions[record.id] = record
         self._rejudgings[record.id] = rejudging
+        self._revision += 1
 
         return _refreshed(record, self._seen)
 
@@ -1308,7 +1360,11 @@ class InMemoryWikiRepository(_Reads):
         if weight.claim_id not in self._claims:
             raise WikiConflictError(f"Claim {weight.claim_id} is not kept.")
 
-        return self._weights.setdefault(weight.key, weight)
+        if weight.key not in self._weights:
+            self._weights[weight.key] = weight
+            self._revision += 1
+
+        return self._weights[weight.key]
 
     def weights(
         self,
@@ -1380,6 +1436,9 @@ class InMemoryWikiRepository(_Reads):
         )
         self._ends.update((end.claim_id, end) for end in expired)
 
+        if expired:
+            self._revision += 1
+
         return expired
 
 
@@ -1405,6 +1464,7 @@ class SqlWikiRepository(_Reads):
                     "INSERT INTO wiki_subjects (id, name, document) VALUES (?, ?, ?)",
                     (str(subject.id), subject.name, subject.model_dump_json()),
                 )
+                _advance(session)
         except IntegrityError as exc:
             raise WikiConflictError(f"Subject {subject.id} is already kept.") from exc
 
@@ -1516,6 +1576,7 @@ class SqlWikiRepository(_Reads):
                     )
 
             seen = _counted(session, WIKI_ROOT, record)
+            _advance(session)
 
             if record.key is not None:
                 _name(session, record.key, WIKI_ROOT, folded.id)
@@ -1677,6 +1738,19 @@ class SqlWikiRepository(_Reads):
                 )
 
             _insert_ends(session, ends)
+            _advance(session)
+
+    def revision(
+        self,
+    ) -> int:
+        """Return the wiki's revision."""
+
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone("SELECT revision FROM wiki_revision WHERE id = 1")
+
+        return (
+            0 if row is None else require_integer(row[0], "The wiki's revision was not a number.")
+        )
 
     def verdict(
         self,
@@ -1808,6 +1882,7 @@ class SqlWikiRepository(_Reads):
                     rejudging.model_dump_json(),
                 ),
             )
+            _advance(session)
             (stored,) = _loaded(session, WIKI_ROOT, (_referencing(record),))
 
         return stored
@@ -1910,6 +1985,7 @@ class SqlWikiRepository(_Reads):
                     weight.model_dump_json(),
                 ),
             )
+            _advance(session)
 
         return weight
 
@@ -1947,6 +2023,9 @@ class SqlWikiRepository(_Reads):
             )
             expired = _expired([_history(row) for row in rows], now)
             _insert_ends(session, expired)
+
+            if expired:
+                _advance(session)
 
         return expired
 
