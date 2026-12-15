@@ -20,15 +20,19 @@ from azathoth.cli.parsing.wiki import (
     WIKI_HISTORY_ACTION,
     WIKI_JUDGE_ACTION,
     WIKI_JUDGE_MODELS_ATTRIBUTE,
+    WIKI_LIMIT_ATTRIBUTE,
     WIKI_OUTPUT_ATTRIBUTE,
     WIKI_PAGE_ACTION,
     WIKI_PRINCIPAL_ATTRIBUTE,
     WIKI_RECEIPT_ACTION,
+    WIKI_RETRY_ATTRIBUTE,
     WIKI_REVOKE_ACTION,
     WIKI_ROLE_ACTION_ATTRIBUTE,
     WIKI_ROLE_CLEAR_ACTION,
+    WIKI_ROLE_RUN_ACTION,
     WIKI_ROLE_SET_ACTION,
     WIKI_ROLE_SHOW_ACTION,
+    WIKI_ROLE_WAITING_ACTION,
     WIKI_SCOPE_ATTRIBUTE,
     WIKI_SENSITIVITY_ATTRIBUTE,
     WIKI_SHOW_ACTION,
@@ -63,6 +67,8 @@ class WikiHandlers:
     workflow: Callable[[WikiRole, str], int]
     set_workflow: Callable[[WikiRole, UUID, tuple[str, ...], tuple[str, ...], str], int]
     clear_workflow: Callable[[WikiRole, str], int]
+    judge: Callable[[int | None, bool, str], int]
+    waiting: Callable[[int | None, bool, str], int]
 
 
 def dispatch_wiki_command(
@@ -161,6 +167,17 @@ def _dispatch_role(
 
     if action == WIKI_ROLE_CLEAR_ACTION:
         return handlers.clear_workflow(role, output)
+
+    if action in (WIKI_ROLE_RUN_ACTION, WIKI_ROLE_WAITING_ACTION) and role == WikiRole.JUDGE:
+        passed = (
+            cast(int | None, getattr(arguments, WIKI_LIMIT_ATTRIBUTE)),
+            cast(bool, getattr(arguments, WIKI_RETRY_ATTRIBUTE)),
+            output,
+        )
+
+        return (
+            handlers.judge(*passed) if action == WIKI_ROLE_RUN_ACTION else handlers.waiting(*passed)
+        )
 
     return None
 

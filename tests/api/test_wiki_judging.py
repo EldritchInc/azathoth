@@ -6,7 +6,8 @@ a `JudgeInput`, labelled as the submission's evidence, and allowed only
 the role's models. An answer that is a verdict is kept with its run; a run
 that fails, or answers with no verdict, is kept as an attempt, and that
 judge revision does not try that submission again unless asked to retry.
-A budget's refusal ends the pass.
+A budget's refusal ends the pass. A receipt lists the attempts, and
+`wiki.waiting` says what a pass would judge next, running nothing.
 """
 
 from collections.abc import Iterator
@@ -288,9 +289,13 @@ def test_an_answer_that_is_no_verdict_is_kept_as_an_attempt_and_not_tried_again(
 
     assert (attempt.submission_id, attempt.judge, attempt.attempt) == (waiting, judge, 1)
     assert attempt.outcome == JudgingAttemptOutcome.UNFIT
-    assert "names the kind it accepts" in attempt.message
+    assert attempt.message == "An acceptance names the kind it accepts."
     assert attempt.run_id is not None
-    assert judging.wiki.receipt(waiting).receipt.state == ReceiptState.WAITING
+
+    receipt = judging.wiki.receipt(waiting)
+
+    assert receipt.receipt.state == ReceiptState.WAITING
+    assert receipt.attempts == (attempt,)
 
     again = judging.wiki.judge()
 
@@ -299,6 +304,7 @@ def test_an_answer_that_is_no_verdict_is_kept_as_an_attempt_and_not_tried_again(
     retried = judging.wiki.judge(retry=True)
 
     assert [each.attempt for each in retried.failed] == [2]
+    assert [each.attempt for each in judging.wiki.receipt(waiting).attempts] == [1, 2]
 
 
 def test_a_failed_run_is_kept_as_an_attempt_saying_why(
@@ -406,3 +412,73 @@ def test_a_limit_is_at_least_1(
 
     with pytest.raises(api.InvalidArgumentError, match="at least 1"):
         judging.wiki.judge(limit=0)
+
+
+# What waits
+
+
+def test_what_waits_is_named_oldest_first_and_nothing_runs(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    judge = judged_by(judging, location, "accepting")
+    first = submitted(judging, "Take Neptune Ave.")
+    second = submitted(judging, "Ocean Pkwy in winter.", scope="winter")
+
+    shown = judging.wiki.waiting()
+
+    assert shown == api.WikiWaiting(
+        judge=judge, next=(first, second), skipped=(), waiting=2, sensitivity=None
+    )
+    assert judging.wiki.waiting(limit=1).next == (first,)
+    assert judging.wiki.receipt(first).receipt.state == ReceiptState.WAITING
+
+
+def test_what_a_judge_revision_could_not_judge_is_skipped_unless_retried(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    judged_by(judging, location, "unfit")
+    first = submitted(judging, "Take Neptune Ave.")
+    judging.wiki.judge()
+    second = submitted(judging, "Ocean Pkwy in winter.", scope="winter")
+
+    shown = judging.wiki.waiting()
+
+    assert (shown.next, shown.skipped, shown.waiting) == ((second,), (first,), 2)
+    assert judging.wiki.waiting(retry=True).next == (first, second)
+    assert judging.wiki.judge().skipped == (first,)
+
+
+def test_with_no_judge_in_production_everything_waiting_is_next(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    waiting = submitted(judging, "Take Neptune Ave.")
+
+    assert judging.wiki.waiting() == api.WikiWaiting(
+        judge=None, next=(waiting,), skipped=(), waiting=1, sensitivity=None
+    )
+
+    judged_by(judging, location, "accepting", promoted=False)
+
+    assert judging.wiki.waiting().judge is None
+
+
+def test_what_waits_names_the_most_sensitive_label_a_pass_would_judge(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    judged_by(judging, location, "accepting")
+    submitted(judging, "Take Neptune Ave.")
+    submitted(judging, "Ada takes Neptune Ave.", Sensitivity.RESTRICTED, scope="ada")
+
+    assert judging.wiki.waiting().sensitivity == Sensitivity.RESTRICTED
+    assert judging.wiki.waiting(limit=1).sensitivity is None
+
+
+def test_a_look_at_what_waits_takes_a_limit_of_at_least_1(
+    judging: api.Azathoth,
+) -> None:
+    with pytest.raises(api.InvalidArgumentError, match="at least 1"):
+        judging.wiki.waiting(limit=0)

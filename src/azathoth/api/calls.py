@@ -116,6 +116,16 @@ RESTRICTED_TOPIC: Final = Condition(
     when="for a topic of restricted evidence",
 )
 
+RESTRICTED_WAITING: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for waiting submissions of restricted evidence",
+)
+
+RESTRICTED_JUDGING: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a pass over restricted evidence",
+)
+
 RESTRICTED_RUN: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for a run of restricted input",
@@ -462,7 +472,18 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall(
         "wiki.clear_workflow", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_WORKFLOW_CLEARED,)
     ),
-    ServiceCall("wiki.judge", (Action.JUDGE_WIKI,), audit=(AuditEventKind.WIKI_VERDICT,)),
+    ServiceCall(
+        "wiki.judge",
+        (Action.JUDGE_WIKI,),
+        also=(RESTRICTED_JUDGING,),
+        audit=(AuditEventKind.WIKI_VERDICT, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.waiting",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_WAITING,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

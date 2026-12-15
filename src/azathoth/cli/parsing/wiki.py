@@ -1,4 +1,4 @@
-"""Wiki command-line parser construction (ADR 0165)."""
+"""Wiki command-line parser construction (ADRs 0165 and 0169)."""
 
 from __future__ import annotations
 
@@ -33,6 +33,8 @@ WIKI_ROLE_ACTION_ATTRIBUTE: Final = "wiki_role_action"
 WIKI_ROLE_SHOW_ACTION: Final = "show"
 WIKI_ROLE_SET_ACTION: Final = "set"
 WIKI_ROLE_CLEAR_ACTION: Final = "clear"
+WIKI_ROLE_RUN_ACTION: Final = "run"
+WIKI_ROLE_WAITING_ACTION: Final = "waiting"
 
 WIKI_SUBJECT_ATTRIBUTE: Final = "wiki_subject"
 WIKI_SCOPE_ATTRIBUTE: Final = "wiki_scope"
@@ -47,6 +49,8 @@ WIKI_DEPTH_ATTRIBUTE: Final = "wiki_depth"
 WIKI_WORKFLOW_ATTRIBUTE: Final = "wiki_workflow"
 WIKI_JUDGE_MODELS_ATTRIBUTE: Final = "wiki_judge_models"
 WIKI_DECISION_MODELS_ATTRIBUTE: Final = "wiki_decision_models"
+WIKI_LIMIT_ATTRIBUTE: Final = "wiki_limit"
+WIKI_RETRY_ATTRIBUTE: Final = "wiki_retry"
 
 WIKI_OUTPUT_FORMATS: Final = ("text", "json")
 """How a reading prints: as lines, or as the service API's value in JSON."""
@@ -116,12 +120,36 @@ def _granted(
     )
 
 
+def _pass(
+    parser: ArgumentParser,
+) -> None:
+    """Add what a judging pass, or a look at what it would judge, takes."""
+
+    parser.add_argument(
+        "--limit",
+        dest=WIKI_LIMIT_ATTRIBUTE,
+        type=int,
+        metavar="COUNT",
+        help="Judge at most this many submissions; every one waiting by default.",
+    )
+    parser.add_argument(
+        "--retry",
+        dest=WIKI_RETRY_ATTRIBUTE,
+        action="store_true",
+        help="Try again what this judge revision could not judge before.",
+    )
+    _output(parser)
+
+
 def _role(
     actions: _SubParsersAction[ArgumentParser],
     role: str,
     does: str,
-) -> None:
-    """Add the commands that show, set and clear the workflow named to one role (ADR 0169)."""
+) -> _SubParsersAction[ArgumentParser]:
+    """Add the commands that show, set and clear the workflow named to one role (ADR 0169).
+
+    Return the role's commands, for the ones only it has.
+    """
 
     named = actions.add_parser(
         role, help=f"Show, set or clear the workflow that {does} the wiki, and its models."
@@ -164,6 +192,8 @@ def _role(
             WIKI_ROLE_CLEAR_ACTION, help=f"Name no workflow that {does} the wiki."
         )
     )
+
+    return role_actions
 
 
 def add_wiki_parser(
@@ -274,7 +304,19 @@ def add_wiki_parser(
     _granted(
         actions.add_parser(WIKI_REVOKE_ACTION, help="Revoke a compartment granted a principal.")
     )
-    _role(actions, WIKI_JUDGE_ACTION, "judges")
+    judging = _role(actions, WIKI_JUDGE_ACTION, "judges")
+    _pass(
+        judging.add_parser(
+            WIKI_ROLE_RUN_ACTION,
+            help="Run the judge on what waits, oldest first, and keep its verdicts (ADR 0169).",
+        )
+    )
+    _pass(
+        judging.add_parser(
+            WIKI_ROLE_WAITING_ACTION,
+            help="Show what a pass of the judge would judge next, running nothing.",
+        )
+    )
     _role(actions, WIKI_WEIGHER_ACTION, "weighs")
 
 
@@ -291,6 +333,7 @@ __all__ = [
     "WIKI_HISTORY_ACTION",
     "WIKI_JUDGE_ACTION",
     "WIKI_JUDGE_MODELS_ATTRIBUTE",
+    "WIKI_LIMIT_ATTRIBUTE",
     "WIKI_OUTPUT_ATTRIBUTE",
     "WIKI_OUTPUT_FORMATS",
     "WIKI_PAGE_ACTION",
@@ -298,9 +341,12 @@ __all__ = [
     "WIKI_RECEIPT_ACTION",
     "WIKI_REVOKE_ACTION",
     "WIKI_ROLE_ACTION_ATTRIBUTE",
+    "WIKI_RETRY_ATTRIBUTE",
     "WIKI_ROLE_CLEAR_ACTION",
+    "WIKI_ROLE_RUN_ACTION",
     "WIKI_ROLE_SET_ACTION",
     "WIKI_ROLE_SHOW_ACTION",
+    "WIKI_ROLE_WAITING_ACTION",
     "WIKI_SCOPE_ATTRIBUTE",
     "WIKI_SENSITIVITY_ATTRIBUTE",
     "WIKI_SHOW_ACTION",

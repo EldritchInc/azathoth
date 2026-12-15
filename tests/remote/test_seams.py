@@ -233,7 +233,7 @@ def test_actions_are_named_as_messages_name_them() -> None:
         Action.READ_WIKI_EVIDENCE: "read wiki evidence",
         Action.SUBMIT_WIKI: "submit to the wiki",
         Action.GRANT_WIKI: "grant wiki compartments",
-        Action.JUDGE_WIKI: "name the wiki judge and weigher",
+        Action.JUDGE_WIKI: "name and run the wiki judge and weigher",
         Action.MANAGE_TOKENS: "manage tokens",
     }
 

@@ -225,7 +225,15 @@ azathoth
 │   │   │   ├── --judge-model <MODEL_IDENTIFIER>
 │   │   │   ├── --decision-model <MODEL_IDENTIFIER>
 │   │   │   └── --output text|json
-│   │   └── clear
+│   │   ├── clear
+│   │   │   └── --output text|json
+│   │   ├── run
+│   │   │   ├── --limit <COUNT>
+│   │   │   ├── --retry
+│   │   │   └── --output text|json
+│   │   └── waiting
+│   │       ├── --limit <COUNT>
+│   │       ├── --retry
 │   │       └── --output text|json
 │   └── weigher
 │       ├── show
@@ -4187,14 +4195,51 @@ Named by Eris Discordia at <TIME>
 
 `wiki judge clear` names none, and every naming before is kept.
 
-Given `--remote`, every wiki command but `submit`, `grant`, `revoke` and
-the `set` and `clear` of `judge` and `weigher` is the remote's
-`read_wiki_evidence` action, and a reading, a page, a topic or a receipt
-of restricted evidence its `read_restricted` action too; `submit` is its
-`submit_wiki` action, `grant` and `revoke` its `grant_wiki` action, and
-naming or clearing a judge or weigher its `judge_wiki` action. A remote
-submits as the principal it authenticated, so evidence that says it comes
-from the caller is attested.
+`wiki judge run` runs the judge's production revision on what waits,
+oldest first, one production run a submission, allowed only the judge's
+models, and keeps each verdict with its run:
+
+```text
+Judged: 1
+  <SUBMISSION_ID>: accepted, run <RUN_ID>
+No verdict: 1
+  <SUBMISSION_ID>: unfit, attempt 1, run <RUN_ID>: An acceptance names the kind it accepts.
+Still waiting: 1
+```
+
+A run that fails or answers with no verdict is kept as an attempt, and that
+judge revision does not try the submission again: the next pass lists it
+under `Skipped`, until `--retry` tries it again. A budget's refusal ends
+the pass, saying so under `Stopped`. `--limit <COUNT>` judges at most that
+many, and `--output json` prints the service API's `WikiJudgingPass`. A
+judge not in production, or one that asks a model the judge's role does
+not name, is refused, and nothing runs.
+
+`wiki judge waiting` takes the same options and says what a pass would run
+next, and what it would skip, running nothing:
+
+```text
+Judge: workflow <WORKFLOW_ID>, revision 1 in production
+Waiting: 2
+Next: 1
+  <SUBMISSION_ID>
+Skipped: 1, which this judge revision could not judge before; --retry tries them again
+  <SUBMISSION_ID>
+```
+
+`wiki receipt` lists the attempts that came to no verdict under
+`Attempts`, each with the judge revision, its run and why.
+
+Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
+`set` and `clear` of `judge` and `weigher`, and `judge run` is the remote's
+`read_wiki_evidence` action, and a reading, a page, a topic, a receipt or
+what waits, of restricted evidence, its `read_restricted` action too;
+`submit` is its `submit_wiki` action, `grant` and `revoke` its `grant_wiki`
+action, and naming, clearing or running a judge or weigher its `judge_wiki`
+action, with its `read_restricted` action too for a pass that would judge
+restricted evidence. A pass answers while the command waits, so `--limit`
+keeps one on a remote short. A remote submits as the principal it
+authenticated, so evidence that says it comes from the caller is attested.
 
 # Trace Model Usage
 

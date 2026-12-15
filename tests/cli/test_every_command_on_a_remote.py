@@ -109,6 +109,8 @@ ELSEWHERE: dict[str, str] = {
             "wiki judge show",
             "wiki judge set",
             "wiki judge clear",
+            "wiki judge run",
+            "wiki judge waiting",
             "wiki weigher show",
             "wiki weigher set",
             "wiki weigher clear",

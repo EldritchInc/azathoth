@@ -138,7 +138,7 @@ _DESCRIPTIONS: Final[Mapping[Action, str]] = {
     Action.SET_BUDGET: "set budgets",
     Action.SUBMIT_WIKI: "submit to the wiki",
     Action.GRANT_WIKI: "grant wiki compartments",
-    Action.JUDGE_WIKI: "name the wiki judge and weigher",
+    Action.JUDGE_WIKI: "name and run the wiki judge and weigher",
 }
 """The actions whose description is worded rather than read from their value."""
 

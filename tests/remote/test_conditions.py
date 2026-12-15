@@ -13,7 +13,10 @@ from azathoth.api.calls import SERVICE_CALLS
 from azathoth.remote import Action, Decision, Principal
 from azathoth.remote.conditions import CONDITION_CHECKS, condition_checks
 from azathoth.sensitivity import Sensitivity
+from azathoth.wiki import Submission
 from tests.remote.test_call_routes import ERIS, Asking, Served
+from tests.wiki.test_wiki_shapes import claim, evidence
+from tests.wiki.test_wiki_storage import ROUTE
 
 EXAMPLES = Path(__file__).parents[2] / "examples" / "tools"
 
@@ -358,3 +361,72 @@ def test_a_run_that_is_not_there_is_not_found_before_any_label_is_asked_about(
 
     assert (answer.status, answer.json()["code"]) == (404, "not_found")
     assert asked(served) == [Action.READ_RUNS]
+
+
+# Judging the wiki
+
+
+def submitted(
+    served: Served,
+    scope: str,
+    sensitivity: Sensitivity | None = None,
+) -> None:
+    """Submit a claim of the route in a scope through the remote, its evidence labelled."""
+
+    made = served.call(
+        "wiki.submit",
+        {
+            "submission": Submission(
+                subjects=(ROUTE,), claims=(claim(scope=scope),), evidence=(evidence(),)
+            ).model_dump(mode="json"),
+            "sensitivity": None if sensitivity is None else sensitivity.value,
+        },
+    )
+
+    assert made.status == 200, made.json()
+
+
+def test_a_pass_over_restricted_evidence_asks_to_read_restricted_data_before_anything_runs(
+    remote: Remote,
+) -> None:
+    submitted(remote.everything, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+    answer = served.call("wiki.judge", {})
+
+    assert answer.status == 403
+    assert answer.json()["error"] == "Eris may not read restricted data."
+    assert asked(served) == [Action.JUDGE_WIKI, Action.READ_RESTRICTED]
+
+    allowed = remote.served()
+    judged = allowed.call("wiki.judge", {})
+
+    assert (judged.status, judged.json()["error"]) == (404, "The wiki names no judge.")
+    assert asked(allowed) == [Action.JUDGE_WIKI, Action.READ_RESTRICTED]
+
+
+def test_a_pass_over_nothing_restricted_asks_only_to_judge(
+    remote: Remote,
+) -> None:
+    submitted(remote.everything, "winter")
+    submitted(remote.everything, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+    answer = served.call("wiki.judge", {"limit": 1})
+
+    assert (answer.status, answer.json()["code"]) == (404, "not_found")
+    assert asked(served) == [Action.JUDGE_WIKI]
+
+
+def test_what_waits_of_restricted_evidence_is_sent_only_to_who_may_read_it(
+    remote: Remote,
+) -> None:
+    submitted(remote.everything, "winter")
+    submitted(remote.everything, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+
+    assert served.call("wiki.waiting", {}).status == 403
+    assert served.call("wiki.waiting", {"limit": 1}).status == 200
+    assert asked(served) == [
+        Action.READ_WIKI_EVIDENCE,
+        Action.READ_RESTRICTED,
+        Action.READ_WIKI_EVIDENCE,
+    ]

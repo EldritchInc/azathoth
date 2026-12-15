@@ -17,6 +17,7 @@ from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
     ClaimHistory,
+    JudgeRevision,
     JudgingAttempt,
     ReachedSubject,
     Receipt,
@@ -2977,6 +2978,11 @@ class WikiReceipt(ApiModel):
         description="How often the submission was made; the same one made again is kept once.",
     )
 
+    attempts: tuple[JudgingAttempt, ...] = Field(
+        default=(),
+        description="The judge's runs on it that came to no verdict, in the order made (ADR 0169).",
+    )
+
 
 class WikiSubjectPage(ApiModel):
     """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
@@ -3036,6 +3042,28 @@ class WikiJudgingPass(ApiModel):
     )
 
     waiting: int = Field(ge=0, description="How many submissions still wait once it is done.")
+
+
+class WikiWaiting(ApiModel):
+    """What waits for the wiki's judge, as `azathoth wiki judge waiting` prints it (ADR 0169)."""
+
+    judge: JudgeRevision | None = Field(
+        description="The judge revision in production a pass would run, or None when none is.",
+    )
+
+    next: tuple[UUID, ...] = Field(
+        description="The submissions a pass would run next, oldest first, as many as asked.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="Submissions this judge revision could not judge before, not tried again.",
+    )
+
+    waiting: int = Field(ge=0, description="How many submissions wait, those skipped included.")
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence a pass would judge next, or None.",
+    )
 
 
 class WikiTopic(ApiModel):
@@ -3311,6 +3339,7 @@ __all__ = [
     "WikiJudged",
     "WikiJudgingPass",
     "WikiTopic",
+    "WikiWaiting",
     "WikiWorkflowRole",
     "parse_run_event",
     "SpendGroup",

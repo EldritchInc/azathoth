@@ -9,11 +9,13 @@ instance's judge; `submit_wiki` makes one. A subject's page and a
 topic are read the same way (ADR 0167). Granting a principal a
 compartment, or revoking it, is `grant_wiki`. Naming the workflow that
 judges the wiki, or weighs it, and the models its runs may use, is
-`judge_wiki` (ADR 0169), and so is running the judge on what waits.
-`azathoth wiki` asks these, here or on a remote.
+`judge_wiki` (ADR 0169), and so is running the judge on what waits; a
+remote asks `read_restricted` too for a pass that would judge restricted
+evidence. `azathoth wiki` asks these, here or on a remote.
 """
 
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -36,6 +38,7 @@ from azathoth.api.models import (
     WikiReceipt,
     WikiSubjectPage,
     WikiTopic,
+    WikiWaiting,
     WikiWorkflowRole,
 )
 from azathoth.api.running import CallerAccess, Runs
@@ -267,6 +270,9 @@ class Wiki:
     ) -> WikiReceipt:
         """Return where a submission stands, as `azathoth wiki receipt` prints it.
 
+        It lists the judge's runs on it that came to no verdict, each kept as
+        an attempt (ADR 0169).
+
         It is the `read_wiki_evidence` action, and for a receipt of
         restricted evidence the `read_restricted` action too (ADR 0165).
 
@@ -286,6 +292,7 @@ class Wiki:
             receipt=receipt,
             sensitivity=_label(record.evidence),
             times_submitted=record.times_submitted,
+            attempts=repositories.wiki_judging_attempts.attempts(submission_id),
         )
 
     def submit(
@@ -337,6 +344,7 @@ class Wiki:
             receipt=receipt,
             sensitivity=None if sensitivity is None else stored_sensitivity(sensitivity),
             times_submitted=record.times_submitted,
+            attempts=repositories.wiki_judging_attempts.attempts(receipt.submission_id),
         )
 
     def workflow(
@@ -481,13 +489,15 @@ class Wiki:
         verdict, is kept as an attempt, and this judge revision does not try
         that submission again unless `retry` is given. A budget's refusal is
         kept too, ends the pass, and keeps nothing from being tried again.
-        At most `limit` submissions are run, when it is given.
+        At most `limit` submissions are run, when it is given;
+        `wiki.waiting` names those a pass would run.
 
         Each run is invoked under a key naming the submission, the judge
         revision and the attempt, so a pass stopped part way through resumes
         that run when it is run again.
 
-        It is the `judge_wiki` action (ADR 0169).
+        It is the `judge_wiki` action, and for a pass over restricted
+        evidence the `read_restricted` action too (ADR 0169).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -501,9 +511,7 @@ class Wiki:
             ProviderUnavailableError: A provider could not be asked.
         """
 
-        if limit is not None and limit < 1:
-            raise InvalidArgumentError(f"A pass judges at least 1 submission, not {limit}.")
-
+        _limited(limit)
         repositories = self._repositories()
         setting = repositories.wiki_workflows.current(WikiRole.JUDGE)
 
@@ -513,23 +521,13 @@ class Wiki:
         judge = _production_judge(repositories, setting)
         models = RoleModels.of(setting)
         attempts = repositories.wiki_judging_attempts
+        planned = _plan(repositories, judge, limit=limit, retry=retry)
         judged: list[WikiJudged] = []
         failed: list[JudgingAttempt] = []
-        skipped: list[UUID] = []
         stopped: str | None = None
 
-        for record in repositories.wiki.waiting():
-            if limit is not None and len(judged) + len(failed) >= limit:
-                break
-
-            earlier = [kept for kept in attempts.attempts(record.id) if kept.judge == judge]
-
-            if not retry and any(kept.blocks(judge) for kept in earlier):
-                skipped.append(record.id)
-
-                continue
-
-            outcome = self._run_judge(repositories, record, judge, models, len(earlier) + 1)
+        for record, attempt in planned.next:
+            outcome = self._run_judge(repositories, record, judge, models, attempt)
 
             if isinstance(outcome, WikiJudged):
                 judged.append(outcome)
@@ -546,9 +544,45 @@ class Wiki:
         return WikiJudgingPass(
             judged=tuple(judged),
             failed=tuple(failed),
-            skipped=tuple(skipped),
+            skipped=planned.skipped,
             stopped=stopped,
             waiting=len(repositories.wiki.waiting()),
+        )
+
+    def waiting(
+        self,
+        *,
+        limit: int | None = None,
+        retry: bool = False,
+    ) -> WikiWaiting:
+        """Return what waits for the judge, as `azathoth wiki judge waiting` prints it.
+
+        It names the submissions a pass of the judge's production revision
+        would run next, oldest first, at most `limit` when it is given, and
+        those that revision could not judge before and would not try again
+        unless `retry` is given, with the most sensitive label of the
+        evidence it would judge. With no judge in production it names every
+        waiting submission next. Nothing is run.
+
+        It is the `read_wiki_evidence` action, and for waiting submissions of
+        restricted evidence the `read_restricted` action too (ADR 0169).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `limit` is below 1.
+        """
+
+        _limited(limit)
+        repositories = self._repositories()
+        judge = _judge_in_production(repositories)
+        planned = _plan(repositories, judge, limit=limit, retry=retry)
+
+        return WikiWaiting(
+            judge=judge,
+            next=tuple(record.id for record, _ in planned.next),
+            skipped=planned.skipped,
+            waiting=planned.waiting,
+            sensitivity=_label(item for record, _ in planned.next for item in record.evidence),
         )
 
     def _run_judge(
@@ -758,6 +792,89 @@ def _role(
     )
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """What a pass of one judge revision would run next, and what it would skip."""
+
+    next: tuple[tuple[SubmissionRecord, int], ...]
+    """Each submission it would run, oldest first, with which attempt of that revision it is."""
+
+    skipped: tuple[UUID, ...]
+    """Submissions that revision could not judge before, not tried again."""
+
+    waiting: int
+    """How many submissions wait."""
+
+
+def _limited(
+    limit: int | None,
+) -> None:
+    """Refuse a pass of fewer than one submission.
+
+    Raises:
+        InvalidArgumentError: `limit` is below 1.
+    """
+
+    if limit is not None and limit < 1:
+        raise InvalidArgumentError(f"A pass judges at least 1 submission, not {limit}.")
+
+
+def _plan(
+    repositories: Repositories,
+    judge: JudgeRevision | None,
+    *,
+    limit: int | None,
+    retry: bool,
+) -> _Plan:
+    """Return what a pass of a judge revision would run next, and skip, of what waits.
+
+    A submission that revision could not judge before is skipped unless
+    `retry` is given; with no judge revision, nothing is.
+    """
+
+    attempts = repositories.wiki_judging_attempts
+    waiting = repositories.wiki.waiting()
+    planned: list[tuple[SubmissionRecord, int]] = []
+    skipped: list[UUID] = []
+
+    for record in waiting:
+        if limit is not None and len(planned) >= limit:
+            break
+
+        earlier = (
+            [kept for kept in attempts.attempts(record.id) if kept.judge == judge]
+            if judge is not None
+            else []
+        )
+
+        if judge is not None and not retry and any(kept.blocks(judge) for kept in earlier):
+            skipped.append(record.id)
+
+            continue
+
+        planned.append((record, len(earlier) + 1))
+
+    return _Plan(next=tuple(planned), skipped=tuple(skipped), waiting=len(waiting))
+
+
+def _judge_in_production(
+    repositories: Repositories,
+) -> JudgeRevision | None:
+    """Return the revision of the judge's workflow in production, or None when there is none."""
+
+    setting = repositories.wiki_workflows.current(WikiRole.JUDGE)
+
+    if setting is None or setting.workflow_id is None:
+        return None
+
+    state = repositories.production_states.get(setting.workflow_id)
+
+    if state is None or state.specification_revision is None:
+        return None
+
+    return JudgeRevision(workflow_id=setting.workflow_id, revision=state.specification_revision)
+
+
 def _production_judge(
     repositories: Repositories,
     setting: WikiWorkflowSetting,
@@ -861,11 +978,11 @@ def _principal(
 def _first_error(
     error: ValidationError,
 ) -> str:
-    """Return what a validation error found first, in one line."""
+    """Return what a validation error found first, in one line, as the wiki says it."""
 
     first = error.errors()[0]
     where = ".".join(str(part) for part in first["loc"])
-    said = str(first["msg"]).splitlines()[0]
+    said = str(first["msg"]).splitlines()[0].removeprefix("Value error, ")
 
     return f"{where}: {said}" if where else said
 

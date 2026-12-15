@@ -596,6 +596,7 @@ run, through the standard wiki tools.
 | `wiki.set_workflow(role, workflow_id, *, judge_models, decision_models)` | Names a workflow and its models to a role. |
 | `wiki.clear_workflow(role)` | Names no workflow to a role; every naming is kept. |
 | `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
+| `wiki.waiting(*, limit=None, retry=False)` | A `WikiWaiting`: what a pass would judge next, running nothing. |
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -646,7 +647,17 @@ again unless `retry=True`; a budget's refusal is kept too and ends the
 pass. The `WikiJudgingPass` says what was judged, what failed, what was
 skipped, why it stopped, and how much still waits. A judge not in
 production, whose production revision does not fit, or that asks a model
-its role does not name, is a `ConflictError`, and nothing runs.
+its role does not name, is a `ConflictError`, and nothing runs. A
+`WikiReceipt` lists in `attempts` the judge's runs on its submission that
+came to no verdict.
+
+`wiki.waiting` says what a pass given the same `limit` and `retry` would
+run next, those it would skip, how many wait, and in `sensitivity` the most
+sensitive label of the evidence it would judge, running nothing. A remote
+asks `read_restricted` as well as `judge_wiki` for a pass that would judge
+restricted evidence, telling so from `wiki.waiting` before anything runs.
+A pass answers while the request waits, so `limit` keeps a pass on a remote
+short.
 
 ## Invocations
 
@@ -1026,7 +1037,8 @@ refused.
 | `wiki.workflow` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.set_workflow` | `judge_wiki` |  | `wiki_workflow_set` |
 | `wiki.clear_workflow` | `judge_wiki` |  | `wiki_workflow_cleared` |
-| `wiki.judge` | `judge_wiki` |  | `wiki_verdict` |
+| `wiki.judge` | `judge_wiki` | `read_restricted` for a pass over restricted evidence | `wiki_verdict`, `restricted_read` |
+| `wiki.waiting` | `read_wiki_evidence` | `read_restricted` for waiting submissions of restricted evidence | `wiki_read`, `restricted_read` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

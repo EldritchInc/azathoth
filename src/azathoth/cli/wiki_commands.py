@@ -5,8 +5,9 @@
 label; `submit` submits claims
 and their evidence outside any run, to wait for the instance's judge; and
 `grants`, `grant` and `revoke` list and change the compartments each
-principal's runs read. Each asks the service API's `wiki`, here or on a
-remote.
+principal's runs read. `judge run` runs the judge the wiki names on what
+waits, and `judge waiting` says what it would run (ADR 0169). Each asks the
+service API's `wiki`, here or on a remote.
 """
 
 import json
@@ -29,6 +30,8 @@ from azathoth.wiki import (
     ClaimHistory,
     ClaimRecord,
     CompartmentGrant,
+    JudgeRevision,
+    JudgingAttempt,
     Lifetime,
     LifetimeKind,
     ReachedSubject,
@@ -37,6 +40,13 @@ from azathoth.wiki import (
     VerdictDecision,
     WikiRole,
 )
+
+_VERDICTS: Final = {
+    VerdictDecision.ACCEPT: "accepted",
+    VerdictDecision.REJECT: "rejected",
+    VerdictDecision.INSUFFICIENT: "found insufficient",
+}
+"""How a judging pass says what its judge decided of a submission."""
 
 T = TypeVar("T")
 
@@ -257,6 +267,91 @@ def render_receipt(
 
         if verdict.missing:
             lines.append(f"Missing: {'; '.join(verdict.missing)}")
+
+    if shown.attempts:
+        lines.append("Attempts:")
+        lines.extend(f"  {_attempt(attempt)}" for attempt in shown.attempts)
+
+    if shown.sensitivity is not None:
+        lines.append(f"Sensitivity: {shown.sensitivity.value}")
+
+    return "\n".join(lines)
+
+
+def _judge(
+    judge: JudgeRevision,
+) -> str:
+    return f"workflow {judge.workflow_id}, revision {judge.revision}"
+
+
+def _attempt(
+    attempt: JudgingAttempt,
+) -> str:
+    """Return one judge run that came to no verdict, in one line, as a receipt lists it."""
+
+    run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+
+    return (
+        f"{attempt.attempt} {attempt.outcome.value} {attempt.at.isoformat()}, "
+        f"judge {_judge(attempt.judge)}{run}: {attempt.message}"
+    )
+
+
+def render_judging_pass(
+    passed: api.WikiJudgingPass,
+) -> str:
+    """Return what a pass of the judge did, as `azathoth wiki judge run` prints it."""
+
+    lines = [f"Judged: {len(passed.judged)}"]
+
+    for judged in passed.judged:
+        run = f", run {judged.run_id}" if judged.run_id is not None else ""
+        lines.append(f"  {judged.submission_id}: {_VERDICTS[judged.decision]}{run}")
+
+    if passed.failed:
+        lines.append(f"No verdict: {len(passed.failed)}")
+
+        for attempt in passed.failed:
+            run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+            lines.append(
+                f"  {attempt.submission_id}: {attempt.outcome.value}, attempt "
+                f"{attempt.attempt}{run}: {attempt.message}"
+            )
+
+    if passed.skipped:
+        lines.append(
+            f"Skipped: {len(passed.skipped)}, which this judge revision could not judge before; "
+            "--retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in passed.skipped)
+
+    if passed.stopped is not None:
+        lines.append(f"Stopped: {passed.stopped}")
+
+    lines.append(f"Still waiting: {passed.waiting}")
+
+    return "\n".join(lines)
+
+
+def render_waiting(
+    shown: api.WikiWaiting,
+) -> str:
+    """Return what a pass of the judge would judge next, as `azathoth wiki judge waiting` does."""
+
+    judge = (
+        f"Judge: {_judge(shown.judge)} in production"
+        if shown.judge is not None
+        else "Judge: none in production"
+    )
+    lines = [judge, f"Waiting: {shown.waiting}", f"Next: {len(shown.next)}"]
+    lines.extend(f"  {submission_id}" for submission_id in shown.next)
+
+    if shown.skipped:
+        lines.append(
+            f"Skipped: {len(shown.skipped)}, which this judge revision could not judge before; "
+            "--retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in shown.skipped)
 
     if shown.sensitivity is not None:
         lines.append(f"Sensitivity: {shown.sensitivity.value}")
@@ -632,6 +727,40 @@ def wiki_clear_workflow(
     return _role_printed(_asked(lambda wiki: wiki.clear_workflow(role)), output)
 
 
+def wiki_judge(
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Run the judge the wiki names on what waits, and print what it did."""
+
+    passed = _asked(lambda wiki: wiki.judge(limit=limit, retry=retry))
+
+    if passed is None:
+        return 1
+
+    print(_json(passed) if output == "json" else render_judging_pass(passed))
+
+    return 0
+
+
+def wiki_waiting(
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Print what a pass of the judge would judge next, running nothing."""
+
+    shown = _asked(lambda wiki: wiki.waiting(limit=limit, retry=retry))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_waiting(shown))
+
+    return 0
+
+
 def wiki_revoke(
     principal: str,
     compartment: str,
@@ -664,6 +793,8 @@ WIKI_HANDLERS = WikiHandlers(
     workflow=wiki_workflow,
     set_workflow=wiki_set_workflow,
     clear_workflow=wiki_clear_workflow,
+    judge=wiki_judge,
+    waiting=wiki_waiting,
 )
 """What each `azathoth wiki` command runs."""
 
@@ -672,16 +803,19 @@ __all__ = [
     "WIKI_HANDLERS",
     "render_grants",
     "render_history",
+    "render_judging_pass",
     "render_page",
     "render_receipt",
     "render_submissions",
     "render_subject_page",
     "render_submitted",
     "render_topic",
+    "render_waiting",
     "render_workflow_role",
     "wiki_grant",
     "wiki_grants",
     "wiki_history",
+    "wiki_judge",
     "wiki_clear_workflow",
     "wiki_page",
     "wiki_receipt",
@@ -692,5 +826,6 @@ __all__ = [
     "wiki_submit",
     "wiki_set_workflow",
     "wiki_topic",
+    "wiki_waiting",
     "wiki_workflow",
 ]

@@ -18,6 +18,7 @@ from azathoth import api
 from azathoth.persistence.repositories import open_repositories
 from azathoth.revisions import AUTHOR_VARIABLE
 from azathoth.wiki import Submission, WikiJudging, WikiRole
+from tests.api.test_invoke import promote
 from tests.api.test_runs import COUNT_WORKFLOW_ID, stock
 from tests.api.test_wiki import submission as introducing
 from tests.cli.test_catalog_on_a_remote import ALPHA
@@ -36,12 +37,13 @@ MISSING = "c1650000-0000-4000-8000-0000000009fe"
 def started(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-) -> Iterator[UUID]:
-    """Hold an accepted submission and a grant here, copy them to a remote, and name it `origin`.
+) -> Iterator[tuple[UUID, UUID]]:
+    """Hold an accepted submission, one waiting and a grant here, copy them to a remote `origin`.
 
-    The instance holds a judge, a weigher and the word count workflow; the providers here and at the
-    remote serve Alpha, Beta and Jev, and the portfolio authorizes Alpha and
-    Jev. Return the accepted submission's ID.
+    The instance holds a judge, in production, a weigher and the word count
+    workflow; the providers here and at the remote serve Alpha, Beta and
+    Jev, and the portfolio authorizes Alpha and Jev. Return the accepted
+    submission's ID and the waiting one's.
     """
 
     serve(monkeypatch)
@@ -61,6 +63,12 @@ def started(
         instance.remotes.add("origin", URL, token_variable=TOKEN_VARIABLE)
 
     WikiJudging(open_repositories(here).wiki).record_verdict(accepted, verdict(), judge=JUDGE)
+    promote(str(here), JUDGE_WORKFLOW_ID)
+
+    with api.open(here) as instance:
+        waiting = instance.wiki.submit(
+            Submission(claims=(claim(scope="spring"),), evidence=(evidence(),))
+        ).receipt.submission_id
 
     Path("submission.json").write_text(
         Submission(claims=(claim(scope="winter"),), evidence=(evidence(),)).model_dump_json(),
@@ -73,11 +81,12 @@ def started(
     monkeypatch.setenv(TOKEN_VARIABLE, "azr_origin")
     monkeypatch.setattr(httpx, "Client", Reaching(Served(there, principal=ERIS)))
 
-    yield accepted
+    yield accepted, waiting
 
 
 def script(
     accepted: UUID,
+    waiting: UUID,
 ) -> list[tuple[str, ...]]:
     """Return the script both sides run, each step one command."""
 
@@ -116,6 +125,14 @@ def script(
         ("wiki", "judge", "set", MISSING, *models),
         ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), *models),
         ("wiki", "judge", "show", "--output", "json"),
+        ("wiki", "judge", "waiting"),
+        ("wiki", "judge", "run", "--limit", "1"),
+        ("wiki", "judge", "run", "--limit", "0"),
+        ("wiki", "judge", "run", "--output", "json"),
+        ("wiki", "judge", "waiting", "--output", "json"),
+        ("wiki", "judge", "run"),
+        ("wiki", "receipt", str(waiting)),
+        ("wiki", "judge", "waiting", "--retry", "--limit", "1"),
         ("wiki", "weigher", "set", weigher, *models),
         ("wiki", "weigher", "show"),
         ("wiki", "weigher", "clear"),
@@ -126,10 +143,10 @@ def script(
 
 
 def test_every_wiki_command_says_the_same_here_and_on_a_remote(
-    started: UUID,
+    started: tuple[UUID, UUID],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    steps = script(started)
+    steps = script(*started)
     here = [said(capsys, *step) for step in steps]
     there = [said(capsys, *step, "--remote", "origin") for step in steps]
 
@@ -154,5 +171,6 @@ def test_every_wiki_command_says_the_same_here_and_on_a_remote(
         + ("--decision-model", JEV.identifier),
         ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), "--judge-model", ALPHA.identifier)
         + ("--decision-model", JEV.identifier),
+        ("wiki", "judge", "run", "--limit", "0"),
         ("wiki", "weigher", "clear"),
     ]
