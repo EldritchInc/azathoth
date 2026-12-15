@@ -438,6 +438,46 @@ def test_what_waits_of_restricted_evidence_is_sent_only_to_who_may_read_it(
     ]
 
 
+def accepted(
+    remote: Remote,
+    scope: str,
+    sensitivity: Sensitivity | None = None,
+) -> None:
+    """Submit a claim in a scope through the remote and accept it, so it stands."""
+
+    made = submitted(remote.everything, scope, sensitivity)
+    WikiJudging(open_repositories(str(remote.path)).wiki).record_verdict(
+        made, verdict(), judge=JUDGE
+    )
+
+
+def test_a_weighing_pass_over_restricted_evidence_asks_to_read_restricted_data_first(
+    remote: Remote,
+) -> None:
+    accepted(remote, "winter")
+    accepted(remote, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+
+    assert served.call("wiki.weigh", {}).status == 403
+    assert asked(served) == [Action.JUDGE_WIKI, Action.READ_RESTRICTED]
+
+    weighed = served.call("wiki.weigh", {"limit": 1})
+
+    assert (weighed.status, weighed.json()["error"]) == (404, "The wiki names no weigher.")
+    assert asked(served)[2:] == [Action.JUDGE_WIKI]
+
+
+def test_what_is_due_a_weight_of_restricted_evidence_is_sent_only_to_who_may_read_it(
+    remote: Remote,
+) -> None:
+    accepted(remote, "winter")
+    accepted(remote, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+
+    assert served.call("wiki.waiting", {"role": "weigher"}).status == 403
+    assert served.call("wiki.waiting", {"role": "weigher", "limit": 1}).status == 200
+
+
 def test_a_receipt_whose_reasons_rest_on_restricted_evidence_is_told_only_its_decision(
     remote: Remote,
 ) -> None:

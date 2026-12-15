@@ -6,8 +6,9 @@ label; `submit` submits claims
 and their evidence outside any run, to wait for the instance's judge; and
 `grants`, `grant` and `revoke` list and change the compartments each
 principal's runs read. `judge run` runs the judge the wiki names on what
-waits, and `judge waiting` says what it would run (ADR 0169). Each asks the
-service API's `wiki`, here or on a remote.
+waits, `weigher run` the weigher on the claims due a weight, and `waiting`
+says what either would run (ADR 0169). Each asks the service API's `wiki`,
+here or on a remote.
 """
 
 import json
@@ -30,7 +31,6 @@ from azathoth.wiki import (
     ClaimHistory,
     ClaimRecord,
     CompartmentGrant,
-    JudgeRevision,
     JudgingAttempt,
     Lifetime,
     LifetimeKind,
@@ -38,7 +38,9 @@ from azathoth.wiki import (
     Receipt,
     ReceiptState,
     VerdictDecision,
+    WeighingAttempt,
     WikiRole,
+    WorkflowRevision,
 )
 
 _VERDICTS: Final = {
@@ -283,7 +285,7 @@ def render_receipt(
 
 
 def _judge(
-    judge: JudgeRevision,
+    judge: WorkflowRevision,
 ) -> str:
     return f"workflow {judge.workflow_id}, revision {judge.revision}"
 
@@ -340,20 +342,23 @@ def render_judging_pass(
 def render_waiting(
     shown: api.WikiWaiting,
 ) -> str:
-    """Return what a pass of the judge would judge next, as `azathoth wiki judge waiting` does."""
+    """Return what a pass would run next, as `azathoth wiki judge waiting` prints it."""
 
-    judge = (
-        f"Judge: {_judge(shown.judge)} in production"
-        if shown.judge is not None
-        else "Judge: none in production"
+    noun = shown.role.value.capitalize()
+    workflow = (
+        f"{noun}: {_judge(shown.workflow)} in production"
+        if shown.workflow is not None
+        else f"{noun}: none in production"
     )
-    lines = [judge, f"Waiting: {shown.waiting}", f"Next: {len(shown.next)}"]
-    lines.extend(f"  {submission_id}" for submission_id in shown.next)
+    waits = "Waiting" if shown.role == WikiRole.JUDGE else "Due"
+    lines = [workflow, f"{waits}: {shown.waiting}", f"Next: {len(shown.next)}"]
+    lines.extend(f"  {waiting_id}" for waiting_id in shown.next)
 
     if shown.skipped:
+        does = "judge" if shown.role == WikiRole.JUDGE else "weigh"
         lines.append(
-            f"Skipped: {len(shown.skipped)}, which this judge revision could not judge before; "
-            "--retry tries them again"
+            f"Skipped: {len(shown.skipped)}, which this {shown.role.value} revision could not "
+            f"{does} before; --retry tries them again"
         )
         lines.extend(f"  {skipped}" for skipped in shown.skipped)
 
@@ -749,14 +754,75 @@ def wiki_judge(
     return 0
 
 
-def wiki_waiting(
+def render_weighing_pass(
+    passed: api.WikiWeighingPass,
+) -> str:
+    """Return what a pass of the weigher did, as `azathoth wiki weigher run` prints it."""
+
+    lines = [f"Weighed: {len(passed.weighed)}"]
+
+    for weighed in passed.weighed:
+        run = f", run {weighed.run_id}" if weighed.run_id is not None else ""
+        lines.append(f"  {weighed.claim_id}{run}")
+
+    if passed.failed:
+        lines.append(f"No weight: {len(passed.failed)}")
+        lines.extend(f"  {_weighing(attempt)}" for attempt in passed.failed)
+
+    if passed.skipped:
+        lines.append(
+            f"Skipped: {len(passed.skipped)}, which this weigher revision could not weigh "
+            "before; --retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in passed.skipped)
+
+    if passed.stopped is not None:
+        lines.append(f"Stopped: {passed.stopped}")
+
+    lines.append(f"Still due: {passed.due}")
+
+    return "\n".join(lines)
+
+
+def _weighing(
+    attempt: WeighingAttempt,
+) -> str:
+    """Return one weigher run that came to no weight, in one line."""
+
+    run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+
+    return (
+        f"{attempt.claim_id}: {attempt.outcome.value}, attempt {attempt.attempt}{run}: "
+        f"{attempt.message}"
+    )
+
+
+def wiki_weigh(
     limit: int | None,
     retry: bool,
     output: str,
 ) -> int:
-    """Print what a pass of the judge would judge next, running nothing."""
+    """Run the weigher the wiki names on the claims due a weight, and print what it did."""
 
-    shown = _asked(lambda wiki: wiki.waiting(limit=limit, retry=retry))
+    passed = _asked(lambda wiki: wiki.weigh(limit=limit, retry=retry))
+
+    if passed is None:
+        return 1
+
+    print(_json(passed) if output == "json" else render_weighing_pass(passed))
+
+    return 0
+
+
+def wiki_waiting(
+    role: WikiRole,
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Print what a pass of the judge or weigher would run next, running nothing."""
+
+    shown = _asked(lambda wiki: wiki.waiting(role=role, limit=limit, retry=retry))
 
     if shown is None:
         return 1
@@ -799,6 +865,7 @@ WIKI_HANDLERS = WikiHandlers(
     set_workflow=wiki_set_workflow,
     clear_workflow=wiki_clear_workflow,
     judge=wiki_judge,
+    weigh=wiki_weigh,
     waiting=wiki_waiting,
 )
 """What each `azathoth wiki` command runs."""
@@ -816,6 +883,7 @@ __all__ = [
     "render_submitted",
     "render_topic",
     "render_waiting",
+    "render_weighing_pass",
     "render_workflow_role",
     "wiki_grant",
     "wiki_grants",
@@ -832,5 +900,6 @@ __all__ = [
     "wiki_set_workflow",
     "wiki_topic",
     "wiki_waiting",
+    "wiki_weigh",
     "wiki_workflow",
 ]

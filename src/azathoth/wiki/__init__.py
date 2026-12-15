@@ -10,11 +10,16 @@ from azathoth.wiki.access import (
 )
 from azathoth.wiki.attempts import (
     InMemoryWikiJudgingAttempts,
+    InMemoryWikiWeighingAttempts,
     JudgingAttempt,
     JudgingAttemptOutcome,
     SQLiteWikiJudgingAttempts,
+    SQLiteWikiWeighingAttempts,
     SqlWikiJudgingAttempts,
+    SqlWikiWeighingAttempts,
+    WeighingAttempt,
     WikiJudgingAttempts,
+    WikiWeighingAttempts,
 )
 from azathoth.wiki.compartments import (
     CALLER_COMPARTMENT_PREFIX,
@@ -46,7 +51,7 @@ from azathoth.wiki.contracts import (
     weigh_input,
     write_schemas,
 )
-from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest
+from azathoth.wiki.judging import WikiJudging, WikiJudgingError, evidence_digest, times_seen
 from azathoth.wiki.pages import (
     MAX_TOPIC_DEPTH,
     PageLink,
@@ -124,11 +129,16 @@ from azathoth.wiki.storage import (
 
 __all__ = [
     "InMemoryWikiJudgingAttempts",
+    "InMemoryWikiWeighingAttempts",
     "JudgingAttempt",
     "JudgingAttemptOutcome",
     "SQLiteWikiJudgingAttempts",
+    "SQLiteWikiWeighingAttempts",
     "SqlWikiJudgingAttempts",
+    "SqlWikiWeighingAttempts",
     "WikiJudgingAttempts",
+    "WeighingAttempt",
+    "WikiWeighingAttempts",
     "CONTRACT_SCHEMAS",
     "EarlierSubmission",
     "JudgeInput",
@@ -219,6 +229,7 @@ __all__ = [
     "WikiJudging",
     "WikiJudgingError",
     "evidence_digest",
+    "times_seen",
     "CALLER_COMPARTMENT_PREFIX",
     "EVERYONE_COMPARTMENT",
     "CompartmentGrant",

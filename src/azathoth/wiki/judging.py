@@ -44,6 +44,14 @@ class WikiJudgingError(ValueError):
     """A verdict or a weight cannot be kept as it stands."""
 
 
+def times_seen(
+    evidence: tuple[RecordedEvidence, ...],
+) -> int:
+    """Return how often evidence was seen, every item's sightings added."""
+
+    return sum(item.seen.times for item in evidence)
+
+
 def evidence_digest(
     evidence: tuple[RecordedEvidence, ...],
 ) -> str:
@@ -242,12 +250,14 @@ class WikiJudging:
         reader: Reader | None = None,
         run_id: UUID | None = None,
         now: datetime | None = None,
+        seen: int | None = None,
     ) -> ClaimWeight:
         """Keep what a weigher made of a claim's evidence, weighed under its digest.
 
         For a reader, the evidence weighed is what that reader may see, and
         the weight is kept under the reader's view; otherwise it is all of
-        the claim's evidence, kept for every reader.
+        the claim's evidence, kept for every reader. `seen` is how often
+        that evidence had been seen when it was weighed.
 
         Raises:
             WikiJudgingError: The claim is not kept, or its evidence is no
@@ -270,6 +280,7 @@ class WikiJudging:
                 weight=weight,
                 weighed_at=now if now is not None else datetime.now(UTC),
                 run_id=run_id,
+                seen=seen,
             )
         )
 
@@ -300,4 +311,5 @@ __all__ = [
     "WikiJudging",
     "WikiJudgingError",
     "evidence_digest",
+    "times_seen",
 ]

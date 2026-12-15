@@ -40,8 +40,8 @@ def started(
 ) -> Iterator[tuple[UUID, UUID]]:
     """Hold an accepted submission, one waiting and a grant here, copy them to a remote `origin`.
 
-    The instance holds a judge, in production, a weigher and the word count
-    workflow; the providers here and at the remote serve Alpha, Beta and
+    The instance holds a judge and a weigher, both in production, and the
+    word count workflow; the providers here and at the remote serve Alpha, Beta and
     Jev, and the portfolio authorizes Alpha and Jev. Return the accepted
     submission's ID and the waiting one's.
     """
@@ -64,6 +64,7 @@ def started(
 
     WikiJudging(open_repositories(here).wiki).record_verdict(accepted, verdict(), judge=JUDGE)
     promote(str(here), JUDGE_WORKFLOW_ID)
+    promote(str(here), WEIGHER_WORKFLOW_ID)
 
     with api.open(here) as instance:
         waiting = instance.wiki.submit(
@@ -136,6 +137,11 @@ def script(
         ("wiki", "receipt", str(waiting)),
         ("wiki", "judge", "waiting", "--retry", "--limit", "1"),
         ("wiki", "weigher", "set", weigher, *models),
+        ("wiki", "weigher", "waiting"),
+        ("wiki", "weigher", "run", "--limit", "1"),
+        ("wiki", "weigher", "run", "--limit", "0"),
+        ("wiki", "weigher", "run", "--output", "json"),
+        ("wiki", "weigher", "waiting", "--retry", "--output", "json"),
         ("wiki", "weigher", "show"),
         ("wiki", "weigher", "clear"),
         ("wiki", "weigher", "clear"),
@@ -174,5 +180,6 @@ def test_every_wiki_command_says_the_same_here_and_on_a_remote(
         ("wiki", "judge", "set", str(COUNT_WORKFLOW_ID), "--judge-model", ALPHA.identifier)
         + ("--decision-model", JEV.identifier),
         ("wiki", "judge", "run", "--limit", "0"),
+        ("wiki", "weigher", "run", "--limit", "0"),
         ("wiki", "weigher", "clear"),
     ]

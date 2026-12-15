@@ -94,13 +94,16 @@ from azathoth.wiki import (
     SQLiteRunMemory,
     SQLiteWikiJudgingAttempts,
     SQLiteWikiRepository,
+    SQLiteWikiWeighingAttempts,
     SQLiteWikiWorkflows,
     SqlRunMemory,
     SqlWikiJudgingAttempts,
     SqlWikiRepository,
+    SqlWikiWeighingAttempts,
     SqlWikiWorkflows,
     WikiJudgingAttempts,
     WikiRepository,
+    WikiWeighingAttempts,
     WikiWorkflows,
 )
 from azathoth.workflows import (
@@ -411,6 +414,20 @@ class Repositories:
             SQLiteWikiJudgingAttempts(path)
             if path is not None
             else SqlWikiJudgingAttempts(self._database)
+        )
+
+    @cached_property
+    def wiki_weighing_attempts(
+        self,
+    ) -> WikiWeighingAttempts:
+        """Return the wiki weigher's attempts that came to no weight (ADR 0169)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteWikiWeighingAttempts(path)
+            if path is not None
+            else SqlWikiWeighingAttempts(self._database)
         )
 
     @cached_property

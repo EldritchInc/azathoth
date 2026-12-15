@@ -123,21 +123,22 @@ def _granted(
 
 def _pass(
     parser: ArgumentParser,
+    does: str,
 ) -> None:
-    """Add what a judging pass, or a look at what it would judge, takes."""
+    """Add what a pass, or a look at what it would do, takes."""
 
     parser.add_argument(
         "--limit",
         dest=WIKI_LIMIT_ATTRIBUTE,
         type=int,
         metavar="COUNT",
-        help="Judge at most this many submissions; every one waiting by default.",
+        help=f"{does.capitalize()} at most this many; every one by default.",
     )
     parser.add_argument(
         "--retry",
         dest=WIKI_RETRY_ATTRIBUTE,
         action="store_true",
-        help="Try again what this judge revision could not judge before.",
+        help="Try again what this revision could not do before.",
     )
     _output(parser)
 
@@ -316,15 +317,31 @@ def add_wiki_parser(
         judging.add_parser(
             WIKI_ROLE_RUN_ACTION,
             help="Run the judge on what waits, oldest first, and keep its verdicts (ADR 0169).",
-        )
+        ),
+        "judge",
     )
     _pass(
         judging.add_parser(
             WIKI_ROLE_WAITING_ACTION,
             help="Show what a pass of the judge would judge next, running nothing.",
-        )
+        ),
+        "judge",
     )
-    _role(actions, WIKI_WEIGHER_ACTION, "weighs")
+    weighing = _role(actions, WIKI_WEIGHER_ACTION, "weighs")
+    _pass(
+        weighing.add_parser(
+            WIKI_ROLE_RUN_ACTION,
+            help="Run the weigher on the claims due a weight and keep its weights (ADR 0169).",
+        ),
+        "weigh",
+    )
+    _pass(
+        weighing.add_parser(
+            WIKI_ROLE_WAITING_ACTION,
+            help="Show which claims a pass of the weigher would weigh next, running nothing.",
+        ),
+        "weigh",
+    )
 
 
 __all__ = [

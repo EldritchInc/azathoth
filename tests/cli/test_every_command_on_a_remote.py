@@ -114,6 +114,8 @@ ELSEWHERE: dict[str, str] = {
             "wiki weigher show",
             "wiki weigher set",
             "wiki weigher clear",
+            "wiki weigher run",
+            "wiki weigher waiting",
         ),
         "test_wiki_on_a_remote",
     ),

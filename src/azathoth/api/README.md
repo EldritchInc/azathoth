@@ -596,7 +596,8 @@ run, through the standard wiki tools.
 | `wiki.set_workflow(role, workflow_id, *, judge_models, decision_models)` | Names a workflow and its models to a role. |
 | `wiki.clear_workflow(role)` | Names no workflow to a role; every naming is kept. |
 | `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
-| `wiki.waiting(*, limit=None, retry=False)` | A `WikiWaiting`: what a pass would judge next, running nothing. |
+| `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
+| `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -663,13 +664,32 @@ as the submission's own evidence. `wiki.submit` always withholds it. A
 step reading a receipt through the standard wiki tools is shown it the same
 way unless it may see every item the judge was given.
 
-`wiki.waiting` says what a pass given the same `limit` and `retry` would
-run next, those it would skip, how many wait, and in `sensitivity` the most
-sensitive label of the evidence it would judge, running nothing. A remote
-asks `read_restricted` as well as `judge_wiki` for a pass that would judge
-restricted evidence, telling so from `wiki.waiting` before anything runs.
-A pass answers while the request waits, so `limit` keeps a pass on a remote
-short.
+`wiki.weigh` runs the weigher's production revision on each claim that
+stands and is due a weight, oldest first. A claim is due when that
+revision kept no weight of its evidence as it is, or when its evidence has
+been seen twice as often as when it was weighed, every item's sightings
+added. Each run is given the claim's `WeighInput`, labelled as the most
+sensitive of the evidence of the claim and of what stands in its scope,
+allowed only the models the weigher's role names, and invoked under a key
+naming the claim, the weigher revision, how often the evidence was seen
+and the attempt. Its weight is kept with its run, for every reader, beside
+any earlier one; the latest answers. A run that fails or answers with no
+weight is kept as a `WeighingAttempt`, and that weigher revision does not
+try the claim again unless `retry=True`; a budget's refusal is kept too and
+ends the pass. The `WikiWeighingPass` says what was weighed, what failed,
+what was skipped, why it stopped, and how many claims are still due. The
+weigher's refusals are the judge's, worded for the weigher; a wiki naming
+no weigher is a `NotFoundError`.
+
+`wiki.waiting` says what a pass of the judge, or given
+`role=WikiRole.WEIGHER` of the weigher, would run next with the same
+`limit` and `retry`, those it would skip, how many wait or are due, and in
+`sensitivity` the most sensitive label of the evidence it would give its
+workflow, running nothing. With no revision in production, everything
+waiting or due is next. A remote asks `read_restricted` as well as
+`judge_wiki` for a pass that would give its workflow restricted evidence,
+telling so from `wiki.waiting` before anything runs. A pass answers while
+the request waits, so `limit` keeps a pass on a remote short.
 
 ## Invocations
 
@@ -1050,7 +1070,8 @@ refused.
 | `wiki.set_workflow` | `judge_wiki` |  | `wiki_workflow_set` |
 | `wiki.clear_workflow` | `judge_wiki` |  | `wiki_workflow_cleared` |
 | `wiki.judge` | `judge_wiki` | `read_restricted` for a pass over restricted evidence | `wiki_verdict`, `restricted_read` |
-| `wiki.waiting` | `read_wiki_evidence` | `read_restricted` for waiting submissions of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.weigh` | `judge_wiki` | `read_restricted` for a weighing pass over restricted evidence | `wiki_weight`, `restricted_read` |
+| `wiki.waiting` | `read_wiki_evidence` | `read_restricted` for what waits of restricted evidence | `wiki_read`, `restricted_read` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

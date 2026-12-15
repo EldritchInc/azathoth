@@ -336,6 +336,7 @@ def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it()
         "wiki.set_workflow": (Action.JUDGE_WIKI,),
         "wiki.clear_workflow": (Action.JUDGE_WIKI,),
         "wiki.judge": (Action.JUDGE_WIKI,),
+        "wiki.weigh": (Action.JUDGE_WIKI,),
         "wiki.waiting": (Action.READ_WIKI_EVIDENCE,),
         "wiki.submit": (Action.SUBMIT_WIKI,),
         "wiki.grants": (Action.READ_WIKI_EVIDENCE,),
@@ -353,5 +354,6 @@ def test_the_wiki_is_read_audited_and_shown_restricted_only_to_who_may_read_it()
         "wiki.page",
         "wiki.topic",
         "wiki.judge",
+        "wiki.weigh",
         "wiki.waiting",
     }

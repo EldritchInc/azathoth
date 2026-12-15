@@ -1,10 +1,11 @@
-"""Tests for `azathoth wiki judge run` and `azathoth wiki judge waiting` (ADR 0169).
+"""Tests for `azathoth wiki judge` and `wiki weigher`, `run` and `waiting` (ADR 0169).
 
 `run` runs the judge the wiki names on what waits and prints what it did:
 the verdicts kept, the runs that came to no verdict, what this judge
-revision skipped, why it stopped and how much still waits. `waiting` says
-what a pass would run next, running nothing, and `wiki receipt` lists a
-submission's attempts, and withholds its verdict given `--no-reasons`.
+revision skipped, why it stopped and how much still waits. `wiki weigher
+run` does the same for the weigher and the claims due a weight. `waiting`
+says what a pass would run next, running nothing, and `wiki receipt` lists
+a submission's attempts, and withholds its verdict given `--no-reasons`.
 """
 
 import json
@@ -15,24 +16,32 @@ from uuid import UUID
 import pytest
 
 from azathoth import api
+from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import DeterministicLanguageModel, LanguageModelRegistry
-from azathoth.wiki import CONTRACT_SCHEMAS, WikiRole
+from azathoth.wiki import CONTRACT_SCHEMAS, WikiJudging, WikiRole
 from tests.api.test_check import document, fixed_to
 from tests.api.test_invoke import promote
 from tests.api.test_restricted_runs import context_step
 from tests.api.test_wiki_judging import ACCEPT, submitted
+from tests.api.test_wiki_weighing import WEIGHT
 from tests.cli.test_catalog_on_a_remote import ALPHA
 from tests.cli.test_wiki_workflow_commands import JEV, database, said
-from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID
+from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID, WEIGHER_WORKFLOW_ID
+from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, verdict
 
 __all__ = ["database"]
 
 ANSWERING_ID = UUID("c1680000-0000-4000-8000-000000000601")
 """A judge whose one step asks Alpha for its verdict."""
 
+WEIGHING_ID = UUID("c1680000-0000-4000-8000-000000000602")
+"""A weigher whose one step asks Alpha for its weight."""
 
-def answering_judge() -> dict[str, Any]:
-    """Return a judge workflow whose one step asks Alpha for its verdict as JSON."""
+
+def answering(
+    role: WikiRole = WikiRole.JUDGE,
+) -> dict[str, Any]:
+    """Return a workflow of the role whose one step asks Alpha for its answer as JSON."""
 
     step = context_step(fixed_to(ALPHA.identifier))
     specification = step["specification"]
@@ -40,12 +49,12 @@ def answering_judge() -> dict[str, Any]:
     assert isinstance(specification, dict)
 
     specification["output_format"] = "json"
-    judging: dict[str, Any] = document(step)
-    judging["metadata"]["id"] = str(ANSWERING_ID)
-    judging["input_schema"] = CONTRACT_SCHEMAS[WikiRole.JUDGE]["input"]
-    judging["output_schema"] = CONTRACT_SCHEMAS[WikiRole.JUDGE]["output"]
+    made: dict[str, Any] = document(step)
+    made["metadata"]["id"] = str(ANSWERING_ID if role == WikiRole.JUDGE else WEIGHING_ID)
+    made["input_schema"] = CONTRACT_SCHEMAS[role]["input"]
+    made["output_schema"] = CONTRACT_SCHEMAS[role]["output"]
 
-    return judging
+    return made
 
 
 @pytest.fixture
@@ -67,7 +76,7 @@ def judging(
     )
 
     with api.open(database) as instance:
-        instance.workflows.import_document(answering_judge())
+        instance.workflows.import_document(answering())
 
     return database
 
@@ -76,13 +85,15 @@ def named(
     capsys: pytest.CaptureFixture[str],
     database: Path,
     workflow_id: UUID,
+    *,
+    role: str = "judge",
 ) -> None:
-    """Name a workflow the judge, with Alpha and Jev, and promote it."""
+    """Name a workflow to a role, by default the judge, with Alpha and Jev, and promote it."""
 
     status, _, err = said(
         capsys,
         "wiki",
-        "judge",
+        role,
         "set",
         str(workflow_id),
         "--judge-model",
@@ -257,9 +268,134 @@ def test_what_waits_is_shown_and_nothing_runs(
     assert (shown.next, shown.skipped) == ((first, second), ())
 
 
-def test_the_weigher_has_no_pass_yet(
-    judging: Path,
+# Running the weigher
+
+
+@pytest.fixture
+def weighing(
+    database: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Path:
+    """Have Alpha answer a weight whatever it is asked, and hold a weigher asking it."""
+
+    monkeypatch.setattr(
+        "azathoth.api.instance.language_models",
+        lambda _settings, _models: LanguageModelRegistry(
+            {
+                ALPHA.identifier: DeterministicLanguageModel(
+                    provider=ALPHA.provider, model=ALPHA.model, response_text=WEIGHT
+                )
+            }
+        ),
+    )
+
+    with api.open(database) as instance:
+        instance.workflows.import_document(answering(WikiRole.WEIGHER))
+
+    return database
+
+
+def standing_on(
+    database: Path,
+    *saying: str,
+) -> list[UUID]:
+    """Submit and accept a claim on evidence saying each thing, each in a scope; return each."""
+
+    made = waiting_on(database, *saying)
+    wiki = open_repositories(str(database)).wiki
+    judging = WikiJudging(wiki)
+
+    for submission_id in made:
+        judging.record_verdict(submission_id, verdict(), judge=JUDGE)
+
+    by_submission = {
+        history.record.submission_id: history.record.id for history in wiki.history(SUBJECT)
+    }
+
+    return [by_submission[submission_id] for submission_id in made]
+
+
+def test_a_weighing_pass_prints_each_claim_weighed_with_its_run(
+    weighing: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with pytest.raises(SystemExit):
-        said(capsys, "wiki", "weigher", "run")
+    named(capsys, weighing, WEIGHING_ID, role="weigher")
+    first, second = standing_on(weighing, "Take Neptune Ave.", "Ocean Pkwy in winter.")
+
+    status, printed, err = said(capsys, "wiki", "weigher", "run")
+    lines = printed.splitlines()
+
+    assert (status, err) == (0, "")
+    assert lines[0] == "Weighed: 2"
+    assert lines[1].startswith(f"  {first}, run ")
+    assert lines[2].startswith(f"  {second}, run ")
+    assert lines[3:] == ["Still due: 0"]
+
+
+def test_a_weighing_limit_weighs_that_many_and_json_is_the_service_apis(
+    weighing: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    named(capsys, weighing, WEIGHING_ID, role="weigher")
+    first, _ = standing_on(weighing, "Take Neptune Ave.", "Ocean Pkwy in winter.")
+
+    status, printed, _ = said(capsys, "wiki", "weigher", "run", "--limit", "1", "--output", "json")
+    passed = api.WikiWeighingPass.model_validate(json.loads(printed))
+
+    assert status == 0
+    assert [each.claim_id for each in passed.weighed] == [first]
+    assert passed.due == 1
+
+
+def test_a_weigher_run_that_comes_to_no_weight_is_listed_and_skipped_after(
+    weighing: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    named(capsys, weighing, WEIGHER_WORKFLOW_ID, role="weigher")
+    (claim_id,) = standing_on(weighing, "Take Neptune Ave.")
+
+    lines = said(capsys, "wiki", "weigher", "run")[1].splitlines()
+
+    assert lines[:2] == ["Weighed: 0", "No weight: 1"]
+    assert lines[2].startswith(f"  {claim_id}: failed, attempt 1, run ")
+    assert lines[3:] == ["Still due: 1"]
+    assert said(capsys, "wiki", "weigher", "run")[1].splitlines() == [
+        "Weighed: 0",
+        "Skipped: 1, which this weigher revision could not weigh before; --retry tries them again",
+        f"  {claim_id}",
+        "Still due: 1",
+    ]
+
+
+def test_no_weighing_pass_runs_without_a_weigher(
+    weighing: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert said(capsys, "wiki", "weigher", "run") == (1, "", "The wiki names no weigher.\n")
+    assert said(capsys, "wiki", "weigher", "run", "--limit", "0")[2] == (
+        "A pass weighs at least 1 claim, not 0.\n"
+    )
+
+
+def test_what_is_due_a_weight_is_shown_and_nothing_runs(
+    weighing: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first, second = standing_on(weighing, "Take Neptune Ave.", "Ocean Pkwy in winter.")
+
+    assert said(capsys, "wiki", "weigher", "waiting")[1].splitlines() == [
+        "Weigher: none in production",
+        "Due: 2",
+        "Next: 2",
+        f"  {first}",
+        f"  {second}",
+    ]
+
+    named(capsys, weighing, WEIGHING_ID, role="weigher")
+    said(capsys, "wiki", "weigher", "run", "--limit", "1")
+
+    status, printed, _ = said(capsys, "wiki", "weigher", "waiting", "--output", "json")
+    shown = api.WikiWaiting.model_validate(json.loads(printed))
+
+    assert status == 0
+    assert (shown.role, shown.next, shown.waiting) == (WikiRole.WEIGHER, (second,), 1)

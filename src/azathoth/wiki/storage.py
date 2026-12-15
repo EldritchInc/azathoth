@@ -193,9 +193,10 @@ WIKI_TABLES: Final = (
                     workflow_id TEXT NOT NULL,
                     revision INTEGER NOT NULL,
                     view TEXT NOT NULL,
+                    seen INTEGER NOT NULL,
                     weighed_at TEXT NOT NULL,
                     document TEXT NOT NULL,
-                    PRIMARY KEY (claim_id, evidence_digest, workflow_id, revision, view)
+                    PRIMARY KEY (claim_id, evidence_digest, workflow_id, revision, view, seen)
                 )
             """,
         ),
@@ -294,6 +295,21 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_weighing_attempts",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_weighing_attempts (
+                    claim_id TEXT NOT NULL,
+                    position INTEGER NOT NULL,
+                    at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (claim_id, position)
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -304,8 +320,9 @@ tree's under its root run, with how often it was seen, and
 `wiki_submission_keys` the submission each step attempt's key answers with,
 the same submission made again being kept once (ADR 0166). `wiki_workflows`
 keeps every naming of the wiki's judge and weigher, and the models each may
-use, in the order they were made, and `wiki_judging_attempts` every judge
-run that came to no verdict (ADR 0169).
+use, in the order they were made, `wiki_judging_attempts` every judge run
+that came to no verdict, and `wiki_weighing_attempts` every weigher run
+that came to no weight (ADR 0169).
 """
 
 
@@ -567,7 +584,11 @@ class ClaimWeight(BaseModel):
     It is kept for the claim's evidence as it was weighed, by its digest,
     for the weigher's revision and for a reader's view (empty for every
     reader's); once the claim's evidence changes, it no longer answers for
-    the claim. What `weight` holds is the weigher's to say.
+    the claim. What `weight` holds is the weigher's to say. `seen` is how
+    often the evidence weighed had been seen then, every item's sightings
+    added, so a weighing pass weighs it again once it is seen twice as
+    often, and keeps that weight beside the earlier one; the latest answers
+    (ADR 0169).
     """
 
     model_config = _FROZEN
@@ -579,6 +600,7 @@ class ClaimWeight(BaseModel):
     weight: JsonValue
     weighed_at: AwareDatetime
     run_id: UUID | None = None
+    seen: int | None = Field(default=None, ge=1)
 
     @field_validator("weighed_at")
     @classmethod
@@ -593,8 +615,11 @@ class ClaimWeight(BaseModel):
     @property
     def key(
         self,
-    ) -> tuple[UUID, str, UUID, int, str]:
-        """Return what a weight is kept once under: claim, evidence, weigher and view."""
+    ) -> tuple[UUID, str, UUID, int, str, int]:
+        """Return what a weight is kept once under: claim, evidence, weigher, view and sightings.
+
+        A weight kept with no count of sightings is kept under 0.
+        """
 
         return (
             self.claim_id,
@@ -602,6 +627,7 @@ class ClaimWeight(BaseModel):
             self.weigher.workflow_id,
             self.weigher.revision,
             self.view,
+            0 if self.seen is None else self.seen,
         )
 
 
@@ -774,7 +800,10 @@ class WikiRepository(Protocol):
         self,
         weight: ClaimWeight,
     ) -> ClaimWeight:
-        """Keep a claim's weight, or return the one already kept for the same evidence and view.
+        """Keep a claim's weight, or return the one kept under the same key.
+
+        The key is the claim, the digest of its evidence, the weigher
+        revision, the reader's view and how often the evidence was seen.
 
         Raises:
             WikiConflictError: The claim is not kept.
@@ -923,7 +952,7 @@ class InMemoryWikiRepository(_Reads):
         self._verdicts: dict[UUID, VerdictRecord] = {}
         self._claims: dict[UUID, ClaimRecord] = {}
         self._ends: dict[UUID, ClaimEnd] = {}
-        self._weights: dict[tuple[UUID, str, UUID, int, str], ClaimWeight] = {}
+        self._weights: dict[tuple[UUID, str, UUID, int, str, int], ClaimWeight] = {}
         self._seen: dict[str, EvidenceSighting] = {}
 
     def add_subject(
@@ -1106,7 +1135,7 @@ class InMemoryWikiRepository(_Reads):
         self,
         weight: ClaimWeight,
     ) -> ClaimWeight:
-        """Keep a claim's weight, or return the one already kept for the same evidence and view."""
+        """Keep a claim's weight, or return the one kept under the same key."""
 
         if weight.claim_id not in self._claims:
             raise WikiConflictError(f"Claim {weight.claim_id} is not kept.")
@@ -1556,9 +1585,9 @@ class SqlWikiRepository(_Reads):
         self,
         weight: ClaimWeight,
     ) -> ClaimWeight:
-        """Keep a claim's weight, or return the one already kept for the same evidence and view."""
+        """Keep a claim's weight, or return the one kept under the same key."""
 
-        claim_id, digest, workflow_id, revision, view = weight.key
+        claim_id, digest, workflow_id, revision, view, seen = weight.key
 
         with self._database.transaction(lock="wiki_claim_weights") as session:
             if _absent(session, "SELECT id FROM wiki_claims WHERE id = ?", str(claim_id)):
@@ -1568,9 +1597,9 @@ class SqlWikiRepository(_Reads):
                 """
                 SELECT document FROM wiki_claim_weights
                 WHERE claim_id = ? AND evidence_digest = ? AND workflow_id = ?
-                    AND revision = ? AND view = ?
+                    AND revision = ? AND view = ? AND seen = ?
                 """,
-                (str(claim_id), digest, str(workflow_id), revision, view),
+                (str(claim_id), digest, str(workflow_id), revision, view, seen),
             )
 
             if kept is not None:
@@ -1584,10 +1613,11 @@ class SqlWikiRepository(_Reads):
                     workflow_id,
                     revision,
                     view,
+                    seen,
                     weighed_at,
                     document
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(claim_id),
@@ -1595,6 +1625,7 @@ class SqlWikiRepository(_Reads):
                     str(workflow_id),
                     revision,
                     view,
+                    seen,
                     weight.weighed_at.isoformat(),
                     weight.model_dump_json(),
                 ),

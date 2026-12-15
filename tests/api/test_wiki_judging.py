@@ -441,7 +441,12 @@ def test_what_waits_is_named_oldest_first_and_nothing_runs(
     shown = judging.wiki.waiting()
 
     assert shown == api.WikiWaiting(
-        judge=judge, next=(first, second), skipped=(), waiting=2, sensitivity=None
+        role=WikiRole.JUDGE,
+        workflow=judge,
+        next=(first, second),
+        skipped=(),
+        waiting=2,
+        sensitivity=None,
     )
     assert judging.wiki.waiting(limit=1).next == (first,)
     assert judging.wiki.receipt(first).receipt.state == ReceiptState.WAITING
@@ -470,12 +475,12 @@ def test_with_no_judge_in_production_everything_waiting_is_next(
     waiting = submitted(judging, "Take Neptune Ave.")
 
     assert judging.wiki.waiting() == api.WikiWaiting(
-        judge=None, next=(waiting,), skipped=(), waiting=1, sensitivity=None
+        role=WikiRole.JUDGE, workflow=None, next=(waiting,), skipped=(), waiting=1, sensitivity=None
     )
 
     judged_by(judging, location, "accepting", promoted=False)
 
-    assert judging.wiki.waiting().judge is None
+    assert judging.wiki.waiting().workflow is None
 
 
 def test_what_waits_names_the_most_sensitive_label_a_pass_would_judge(

@@ -69,7 +69,8 @@ class WikiHandlers:
     set_workflow: Callable[[WikiRole, UUID, tuple[str, ...], tuple[str, ...], str], int]
     clear_workflow: Callable[[WikiRole, str], int]
     judge: Callable[[int | None, bool, str], int]
-    waiting: Callable[[int | None, bool, str], int]
+    weigh: Callable[[int | None, bool, str], int]
+    waiting: Callable[[WikiRole, int | None, bool, str], int]
 
 
 def dispatch_wiki_command(
@@ -173,18 +174,18 @@ def _dispatch_role(
     if action == WIKI_ROLE_CLEAR_ACTION:
         return handlers.clear_workflow(role, output)
 
-    if action in (WIKI_ROLE_RUN_ACTION, WIKI_ROLE_WAITING_ACTION) and role == WikiRole.JUDGE:
-        passed = (
-            cast(int | None, getattr(arguments, WIKI_LIMIT_ATTRIBUTE)),
-            cast(bool, getattr(arguments, WIKI_RETRY_ATTRIBUTE)),
-            output,
-        )
+    if action not in (WIKI_ROLE_RUN_ACTION, WIKI_ROLE_WAITING_ACTION):
+        return None
 
-        return (
-            handlers.judge(*passed) if action == WIKI_ROLE_RUN_ACTION else handlers.waiting(*passed)
-        )
+    limit = cast(int | None, getattr(arguments, WIKI_LIMIT_ATTRIBUTE))
+    retry = cast(bool, getattr(arguments, WIKI_RETRY_ATTRIBUTE))
 
-    return None
+    if action == WIKI_ROLE_WAITING_ACTION:
+        return handlers.waiting(role, limit, retry, output)
+
+    run = handlers.judge if role == WikiRole.JUDGE else handlers.weigh
+
+    return run(limit, retry, output)
 
 
 __all__ = [

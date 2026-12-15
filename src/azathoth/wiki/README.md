@@ -130,6 +130,14 @@ as a `JudgingAttempt`: failed, unfit, or refused by a budget. A failed or
 unfit attempt keeps that judge revision from trying the submission again
 unless asked to retry.
 
+`wiki.weigh` runs the weigher the same way on each claim that stands and
+is due a weight: the weigher revision kept no weight of the claim's
+evidence as it is, or that evidence has been seen twice as often as when
+it was weighed, `times_seen` adding every item's sightings. The weight is
+kept with how often the evidence was seen then, in `ClaimWeight.seen`, and
+a run that comes to no weight is kept in `wiki_weighing_attempts` as a
+`WeighingAttempt`.
+
 # Who Writes Where
 
 A root run records who started it, its caller, as a `workflow.run.caller`
@@ -175,9 +183,9 @@ visible, and what stands is worked out from the claims that are.
   ```
 
 - `record_weight` keeps a weigher's result once per claim, evidence
-  digest, weigher revision and reader's view, in `wiki_claim_weights`;
-  `weight` returns it only while the claim's evidence is the evidence
-  weighed. `claim_evidence` and `evidence_digest` give a weigher what it
+  digest, weigher revision, reader's view and how often the evidence was
+  seen, in `wiki_claim_weights`; `weight` returns the latest only while the
+  claim's evidence is the evidence weighed. `claim_evidence` and `evidence_digest` give a weigher what it
   weighs.
 
 # Pages

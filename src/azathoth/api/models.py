@@ -17,7 +17,6 @@ from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
     ClaimHistory,
-    JudgeRevision,
     JudgingAttempt,
     ReachedSubject,
     Receipt,
@@ -26,8 +25,10 @@ from azathoth.wiki import (
     SubjectPage,
     SubmissionRecord,
     VerdictDecision,
+    WeighingAttempt,
     WikiRole,
     WikiWorkflowSetting,
+    WorkflowRevision,
 )
 
 ApiStability = Literal["provisional", "stable"]
@@ -3045,25 +3046,59 @@ class WikiJudgingPass(ApiModel):
 
 
 class WikiWaiting(ApiModel):
-    """What waits for the wiki's judge, as `azathoth wiki judge waiting` prints it (ADR 0169)."""
+    """What waits for the wiki's judge or weigher, as `azathoth wiki judge waiting` prints it.
 
-    judge: JudgeRevision | None = Field(
-        description="The judge revision in production a pass would run, or None when none is.",
+    For the judge, what waits is submissions; for the weigher, claims that
+    stand and are due a weight (ADR 0169).
+    """
+
+    role: WikiRole = Field(description="Whose pass it says of, the judge's or the weigher's.")
+
+    workflow: WorkflowRevision | None = Field(
+        description="The revision in production a pass would run, or None when none is.",
     )
 
     next: tuple[UUID, ...] = Field(
-        description="The submissions a pass would run next, oldest first, as many as asked.",
+        description="What a pass would run next, oldest first, as many as asked.",
     )
 
     skipped: tuple[UUID, ...] = Field(
-        description="Submissions this judge revision could not judge before, not tried again.",
+        description="What this revision could not do before, not tried again.",
     )
 
-    waiting: int = Field(ge=0, description="How many submissions wait, those skipped included.")
+    waiting: int = Field(ge=0, description="How many wait, those skipped included.")
 
     sensitivity: Sensitivity | None = Field(
-        description="The most sensitive label of the evidence a pass would judge next, or None.",
+        description="The most sensitive label of what a pass would give its workflow, or None.",
     )
+
+
+class WikiWeighed(ApiModel):
+    """A claim a weighing pass weighed, and the run that weighed it (ADR 0169)."""
+
+    claim_id: UUID
+    run_id: UUID | None = None
+
+
+class WikiWeighingPass(ApiModel):
+    """What one pass of the wiki's weigher did, as `azathoth wiki weigher run` prints it."""
+
+    weighed: tuple[WikiWeighed, ...] = Field(description="The claims weighed, in order.")
+
+    failed: tuple[WeighingAttempt, ...] = Field(
+        description="The runs that came to no weight, kept as attempts.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="Claims this weigher revision could not weigh before, not tried again.",
+    )
+
+    stopped: str | None = Field(
+        default=None,
+        description="Why the pass stopped before it was done: a budget's refusal.",
+    )
+
+    due: int = Field(ge=0, description="How many claims are still due a weight.")
 
 
 class WikiTopic(ApiModel):
@@ -3340,6 +3375,8 @@ __all__ = [
     "WikiJudgingPass",
     "WikiTopic",
     "WikiWaiting",
+    "WikiWeighed",
+    "WikiWeighingPass",
     "WikiWorkflowRole",
     "parse_run_event",
     "SpendGroup",

@@ -9,9 +9,10 @@ instance's judge; `submit_wiki` makes one. A subject's page and a
 topic are read the same way (ADR 0167). Granting a principal a
 compartment, or revoking it, is `grant_wiki`. Naming the workflow that
 judges the wiki, or weighs it, and the models its runs may use, is
-`judge_wiki` (ADR 0169), and so is running the judge on what waits; a
-remote asks `read_restricted` too for a pass that would judge restricted
-evidence. `azathoth wiki` asks these, here or on a remote.
+`judge_wiki` (ADR 0169), and so is running the judge on what waits, or
+the weigher on the claims due a weight; a remote asks `read_restricted` too
+for a pass that would give its workflow restricted evidence. `azathoth
+wiki` asks these, here or on a remote.
 """
 
 from collections.abc import Iterable
@@ -39,6 +40,8 @@ from azathoth.api.models import (
     WikiSubjectPage,
     WikiTopic,
     WikiWaiting,
+    WikiWeighed,
+    WikiWeighingPass,
     WikiWorkflowRole,
 )
 from azathoth.api.running import CallerAccess, Runs
@@ -54,6 +57,7 @@ from azathoth.providers import ModelModality
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import (
     MAX_TOPIC_DEPTH,
+    ClaimHistory,
     ClaimRecord,
     CompartmentGrant,
     JudgeOutput,
@@ -67,6 +71,8 @@ from azathoth.wiki import (
     Subject,
     Submission,
     SubmissionRecord,
+    WeighingAttempt,
+    WeighOutput,
     WikiAccess,
     WikiConflictError,
     WikiJudging,
@@ -74,7 +80,9 @@ from azathoth.wiki import (
     WikiRole,
     WikiSubmissionError,
     WikiWorkflowSetting,
+    WorkflowRevision,
     contract_violations,
+    evidence_digest,
     given_records,
     judge_input,
     judged_records,
@@ -83,6 +91,8 @@ from azathoth.wiki import (
     reached_topics,
     records_given,
     render_summary,
+    times_seen,
+    weigh_input,
 )
 from azathoth.workflows import PRODUCTION_RESULT_EMISSION
 
@@ -530,14 +540,14 @@ class Wiki:
             ProviderUnavailableError: A provider could not be asked.
         """
 
-        _limited(limit)
+        _limited(limit, WikiRole.JUDGE)
         repositories = self._repositories()
         setting = repositories.wiki_workflows.current(WikiRole.JUDGE)
 
         if setting is None or setting.workflow_id is None:
             raise NotFoundError("The wiki names no judge.")
 
-        judge = _production_judge(repositories, setting)
+        judge = _production_workflow(repositories, setting)
         models = RoleModels.of(setting)
         attempts = repositories.wiki_judging_attempts
         planned = _plan(repositories, judge, limit=limit, retry=retry)
@@ -571,19 +581,22 @@ class Wiki:
     def waiting(
         self,
         *,
+        role: WikiRole = WikiRole.JUDGE,
         limit: int | None = None,
         retry: bool = False,
     ) -> WikiWaiting:
-        """Return what waits for the judge, as `azathoth wiki judge waiting` prints it.
+        """Return what waits for the judge or weigher, as `azathoth wiki judge waiting` prints it.
 
-        It names the submissions a pass of the judge's production revision
-        would run next, oldest first, at most `limit` when it is given, and
-        those that revision could not judge before and would not try again
-        unless `retry` is given, with the most sensitive label of all the
-        evidence the judge would be given. With no judge in production it
-        names every waiting submission next. Nothing is run.
+        For the judge it names the submissions a pass of its production
+        revision would run next, oldest first; for the weigher, the claims
+        that stand and are due a weight, oldest first. At most `limit` are
+        named next when it is given, and those that revision could not do
+        before are skipped unless `retry` is given. It names the most
+        sensitive label of all the evidence the workflow would be given.
+        With no revision in production, every one waiting or due is next.
+        Nothing is run.
 
-        It is the `read_wiki_evidence` action, and for waiting submissions of
+        It is the `read_wiki_evidence` action, and for what waits of
         restricted evidence the `read_restricted` action too (ADR 0169).
 
         Raises:
@@ -591,14 +604,33 @@ class Wiki:
             InvalidArgumentError: `limit` is below 1.
         """
 
-        _limited(limit)
+        _limited(limit, role)
         repositories = self._repositories()
-        judge = _judge_in_production(repositories)
-        planned = _plan(repositories, judge, limit=limit, retry=retry)
+        workflow = _in_production(repositories, role)
         now = datetime.now(UTC)
 
+        if role == WikiRole.WEIGHER:
+            due = _due(repositories, workflow, limit=limit, retry=retry, at=now)
+
+            return WikiWaiting(
+                role=role,
+                workflow=workflow,
+                next=tuple(claim.history.record.id for claim in due.next),
+                skipped=due.skipped,
+                waiting=due.due,
+                sensitivity=_label(
+                    item
+                    for claim in due.next
+                    for given in _weighed_records(repositories, claim.history, at=now)
+                    for item in given.evidence
+                ),
+            )
+
+        planned = _plan(repositories, workflow, limit=limit, retry=retry)
+
         return WikiWaiting(
-            judge=judge,
+            role=role,
+            workflow=workflow,
             next=tuple(record.id for record, _ in planned.next),
             skipped=planned.skipped,
             waiting=planned.waiting,
@@ -609,6 +641,160 @@ class Wiki:
                 for item in given.evidence
             ),
         )
+
+    def weigh(
+        self,
+        *,
+        limit: int | None = None,
+        retry: bool = False,
+    ) -> WikiWeighingPass:
+        """Run the weigher the wiki names on the claims due a weight, as `wiki weigher run` does.
+
+        A claim that stands is due a weight when the weigher's production
+        revision has none of its evidence, or when that evidence has been
+        seen twice as often as when it was weighed. Each, oldest first, is
+        given to one production run of that revision as a `WeighInput`,
+        labelled as the most sensitive of the evidence it is given, and that
+        run, and any it starts, may use only the models the weigher's role
+        names. Its weight is kept with its run, for every reader. A run that
+        fails, or answers with no weight, is kept as an attempt, and this
+        weigher revision does not try that claim again unless `retry` is
+        given. A budget's refusal is kept too, ends the pass, and keeps
+        nothing from being tried again. At most `limit` claims are run, when
+        it is given; `wiki.waiting(role=WikiRole.WEIGHER)` names those a pass
+        would run.
+
+        Each run is invoked under a key naming the claim, the weigher
+        revision, how often its evidence was seen, and the attempt, so a pass
+        stopped part way through resumes that run when it is run again.
+
+        It is the `judge_wiki` action, and for a weighing pass over
+        restricted evidence the `read_restricted` action too (ADR 0169).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `limit` is below 1.
+            NotFoundError: The wiki names no weigher.
+            ConflictError: The weigher's workflow is not in production, its
+                production revision does not fit a weigher, or one of its
+                steps asks a model the weigher's role does not name.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used.
+            ProviderUnavailableError: A provider could not be asked.
+        """
+
+        _limited(limit, WikiRole.WEIGHER)
+        repositories = self._repositories()
+        setting = repositories.wiki_workflows.current(WikiRole.WEIGHER)
+
+        if setting is None or setting.workflow_id is None:
+            raise NotFoundError("The wiki names no weigher.")
+
+        weigher = _production_workflow(repositories, setting)
+        models = RoleModels.of(setting)
+        attempts = repositories.wiki_weighing_attempts
+        due = _due(repositories, weigher, limit=limit, retry=retry, at=datetime.now(UTC))
+        weighed: list[WikiWeighed] = []
+        failed: list[WeighingAttempt] = []
+        stopped: str | None = None
+
+        for claim in due.next:
+            outcome = self._run_weigher(repositories, claim, weigher, models)
+
+            if isinstance(outcome, WikiWeighed):
+                weighed.append(outcome)
+
+                continue
+
+            failed.append(attempts.record(outcome))
+
+            if outcome.outcome == JudgingAttemptOutcome.REFUSED:
+                stopped = outcome.message
+
+                break
+
+        return WikiWeighingPass(
+            weighed=tuple(weighed),
+            failed=tuple(failed),
+            skipped=due.skipped,
+            stopped=stopped,
+            due=_due(repositories, weigher, limit=None, retry=False, at=datetime.now(UTC)).due,
+        )
+
+    def _run_weigher(
+        self,
+        repositories: Repositories,
+        claim: "_DueClaim",
+        weigher: WorkflowRevision,
+        models: RoleModels,
+    ) -> WikiWeighed | WeighingAttempt:
+        """Run the weigher on one claim; return its weight, or the attempt that came to none."""
+
+        now = datetime.now(UTC)
+        claim_id = claim.history.record.id
+        given = weigh_input(repositories.wiki, claim_id, models, at=now)
+        labels = [
+            item.sensitivity
+            for each in _weighed_records(repositories, claim.history, at=now)
+            for item in each.evidence
+            if item.sensitivity is not None
+        ]
+        outcome = self._runs._invoke(
+            weigher.workflow_id,
+            input=given.model_dump(mode="json"),
+            sensitivity=most_sensitive(labels) if labels else None,
+            idempotency_key=(
+                f"wiki-weigh:{weigher.workflow_id}:{weigher.revision}:{claim_id}:"
+                f"{claim.seen}:{claim.attempt}"
+            ),
+            models=RunModels(language=models.judge_models, decision=models.decision_models),
+        )
+        run_id = _run_of(repositories, outcome.invocation_id)
+
+        def kept(kind: JudgingAttemptOutcome, message: str) -> WeighingAttempt:
+            return WeighingAttempt(
+                claim_id=claim_id,
+                weigher=weigher,
+                attempt=claim.attempt,
+                outcome=kind,
+                message=message,
+                invocation_id=outcome.invocation_id,
+                run_id=run_id,
+                at=now,
+            )
+
+        if outcome.status != "succeeded":
+            message = (
+                outcome.error.message
+                if outcome.error is not None
+                else f"The weigher's invocation was {outcome.status}."
+            )
+            refused = run_id is not None and _refused_by_budget(repositories, run_id)
+
+            return kept(
+                JudgingAttemptOutcome.REFUSED if refused else JudgingAttemptOutcome.FAILED,
+                message,
+            )
+
+        emitted = outcome.result if isinstance(outcome.result, dict) else {}
+
+        try:
+            answer = WeighOutput.model_validate(emitted.get(PRODUCTION_RESULT_EMISSION))
+            WikiJudging(repositories.wiki).record_weight(
+                claim_id,
+                answer.weight,
+                weigher=weigher,
+                evidence=given.evidence_digest,
+                run_id=run_id,
+                now=now,
+                seen=times_seen(given.evidence),
+            )
+        except ValidationError as exc:
+            return kept(JudgingAttemptOutcome.UNFIT, _first_error(exc))
+        except WikiJudgingError as exc:
+            return kept(JudgingAttemptOutcome.UNFIT, str(exc))
+
+        return WikiWeighed(claim_id=claim_id, run_id=run_id)
 
     def _run_judge(
         self,
@@ -839,14 +1025,18 @@ class _Plan:
 
 def _limited(
     limit: int | None,
+    role: WikiRole,
 ) -> None:
-    """Refuse a pass of fewer than one submission.
+    """Refuse a pass of fewer than one submission, or for the weigher one claim.
 
     Raises:
         InvalidArgumentError: `limit` is below 1.
     """
 
     if limit is not None and limit < 1:
+        if role == WikiRole.WEIGHER:
+            raise InvalidArgumentError(f"A pass weighs at least 1 claim, not {limit}.")
+
         raise InvalidArgumentError(f"A pass judges at least 1 submission, not {limit}.")
 
 
@@ -888,12 +1078,133 @@ def _plan(
     return _Plan(next=tuple(planned), skipped=tuple(skipped), waiting=len(waiting))
 
 
-def _judge_in_production(
-    repositories: Repositories,
-) -> JudgeRevision | None:
-    """Return the revision of the judge's workflow in production, or None when there is none."""
+@dataclass(frozen=True)
+class _DueClaim:
+    """A claim due a weight, and what a weigher revision would run on it."""
 
-    setting = repositories.wiki_workflows.current(WikiRole.JUDGE)
+    history: ClaimHistory
+    """The claim, as it stands."""
+
+    seen: int
+    """How often its evidence has been seen, every item's sightings added."""
+
+    attempt: int
+    """Which attempt of that weigher revision it would be."""
+
+
+@dataclass(frozen=True)
+class _Due:
+    """The claims a pass of one weigher revision would weigh next, and what it would skip."""
+
+    next: tuple[_DueClaim, ...]
+    skipped: tuple[UUID, ...]
+    due: int
+    """How many claims are due a weight, those skipped included."""
+
+
+def _due(
+    repositories: Repositories,
+    weigher: WorkflowRevision | None,
+    *,
+    limit: int | None,
+    retry: bool,
+    at: datetime,
+) -> _Due:
+    """Return the claims standing at a moment that a weigher revision would weigh next.
+
+    A claim is due when that revision kept no weight of its evidence as it
+    is, for every reader, or when its evidence has been seen twice as often
+    as when weighed; one it could not weigh before is skipped unless `retry`
+    is given. With no weigher revision, every claim that stands is due.
+    """
+
+    wiki = repositories.wiki
+    judging = WikiJudging(wiki)
+    attempts = repositories.wiki_weighing_attempts
+    standing = sorted(
+        (
+            history
+            for subject in wiki.subjects()
+            for history in wiki.history(subject.id)
+            if history.stands_at(at)
+        ),
+        key=lambda history: (history.record.accepted_at, str(history.record.id)),
+    )
+    planned: list[_DueClaim] = []
+    skipped: list[UUID] = []
+    due = 0
+
+    for history in standing:
+        claim_id = history.record.id
+        evidence = judging.claim_evidence(claim_id)
+        seen = times_seen(evidence)
+
+        if weigher is not None:
+            digest = evidence_digest(evidence)
+            kept = next(
+                (
+                    weight
+                    for weight in reversed(wiki.weights(claim_id))
+                    if (weight.evidence_digest, weight.weigher, weight.view)
+                    == (digest, weigher, "")
+                ),
+                None,
+            )
+
+            if kept is not None and (kept.seen is None or seen < 2 * kept.seen):
+                continue
+
+        due += 1
+        earlier = (
+            [made for made in attempts.attempts(claim_id) if made.weigher == weigher]
+            if weigher is not None
+            else []
+        )
+
+        if weigher is not None and not retry and any(made.blocks(weigher) for made in earlier):
+            skipped.append(claim_id)
+
+            continue
+
+        if limit is None or len(planned) < limit:
+            planned.append(_DueClaim(history=history, seen=seen, attempt=len(earlier) + 1))
+
+    return _Due(next=tuple(planned), skipped=tuple(skipped), due=due)
+
+
+def _weighed_records(
+    repositories: Repositories,
+    history: ClaimHistory,
+    *,
+    at: datetime,
+) -> tuple[SubmissionRecord, ...]:
+    """Return every submission whose evidence a weigher of a claim is given at a moment.
+
+    They are the claim's own and those that made what stands in its scope.
+    """
+
+    wiki = repositories.wiki
+    claim = history.record
+    stood = wiki.standing(claim.claim.subject_id, claim.claim.scope, at)
+    given: dict[UUID, SubmissionRecord] = {}
+
+    for made in (claim, stood.base, stood.overlay):
+        if made is not None and made.submission_id not in given:
+            record = wiki.submission(made.submission_id)
+
+            if record is not None:
+                given[record.id] = record
+
+    return tuple(given.values())
+
+
+def _in_production(
+    repositories: Repositories,
+    role: WikiRole,
+) -> WorkflowRevision | None:
+    """Return the revision of a role's workflow in production, or None when there is none."""
+
+    setting = repositories.wiki_workflows.current(role)
 
     if setting is None or setting.workflow_id is None:
         return None
@@ -903,36 +1214,37 @@ def _judge_in_production(
     if state is None or state.specification_revision is None:
         return None
 
-    return JudgeRevision(workflow_id=setting.workflow_id, revision=state.specification_revision)
+    return WorkflowRevision(workflow_id=setting.workflow_id, revision=state.specification_revision)
 
 
-def _production_judge(
+def _production_workflow(
     repositories: Repositories,
     setting: WikiWorkflowSetting,
-) -> JudgeRevision:
-    """Return the judge revision in production, once it fits and asks only its role's models.
+) -> WorkflowRevision:
+    """Return a role's revision in production, once it fits and asks only its role's models.
 
     Raises:
-        ConflictError: It is not in production, does not fit a judge, or one
-            of its steps asks a model the role does not name.
+        ConflictError: It is not in production, does not fit its role, or
+            one of its steps asks a model the role does not name.
     """
 
     workflow_id = setting.workflow_id
+    role = setting.role.value
 
     assert workflow_id is not None
 
     state = repositories.production_states.get(workflow_id)
 
     if state is None or state.specification_revision is None:
-        raise ConflictError(f"Judge workflow {workflow_id} is not in production.")
+        raise ConflictError(f"{role.capitalize()} workflow {workflow_id} is not in production.")
 
     revision = state.specification_revision
-    unfit = contract_violations(WikiRole.JUDGE, state.specification)
+    unfit = contract_violations(setting.role, state.specification)
 
     if unfit:
         raise ConflictError(
-            f"Judge revision {revision} of workflow {workflow_id} does not fit a judge: "
-            f"{'; '.join(unfit)}."
+            f"{role.capitalize()} revision {revision} of workflow {workflow_id} does not fit "
+            f"a {role}: {'; '.join(unfit)}."
         )
 
     substitutes = {
@@ -952,11 +1264,11 @@ def _production_judge(
         for selection in asked:
             if isinstance(selection, FixedModelSelection) and selection.identifier not in named:
                 raise ConflictError(
-                    f"Judge revision {revision} of workflow {workflow_id} asks "
-                    f"{selection.identifier}, which the judge's models do not name."
+                    f"{role.capitalize()} revision {revision} of workflow {workflow_id} asks "
+                    f"{selection.identifier}, which the {role}'s models do not name."
                 )
 
-    return JudgeRevision(workflow_id=workflow_id, revision=revision)
+    return WorkflowRevision(workflow_id=workflow_id, revision=revision)
 
 
 def _run_of(

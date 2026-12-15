@@ -118,7 +118,12 @@ RESTRICTED_TOPIC: Final = Condition(
 
 RESTRICTED_WAITING: Final = Condition(
     action=Action.READ_RESTRICTED,
-    when="for waiting submissions of restricted evidence",
+    when="for what waits of restricted evidence",
+)
+
+RESTRICTED_WEIGHING: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a weighing pass over restricted evidence",
 )
 
 RESTRICTED_JUDGING: Final = Condition(
@@ -477,6 +482,12 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         (Action.JUDGE_WIKI,),
         also=(RESTRICTED_JUDGING,),
         audit=(AuditEventKind.WIKI_VERDICT, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.weigh",
+        (Action.JUDGE_WIKI,),
+        also=(RESTRICTED_WEIGHING,),
+        audit=(AuditEventKind.WIKI_WEIGHT, AuditEventKind.RESTRICTED_READ),
     ),
     ServiceCall(
         "wiki.waiting",

@@ -243,7 +243,15 @@ azathoth
 │       │   ├── --judge-model <MODEL_IDENTIFIER>
 │       │   ├── --decision-model <MODEL_IDENTIFIER>
 │       │   └── --output text|json
-│       └── clear
+│       ├── clear
+│       │   └── --output text|json
+│       ├── run
+│       │   ├── --limit <COUNT>
+│       │   ├── --retry
+│       │   └── --output text|json
+│       └── waiting
+│           ├── --limit <COUNT>
+│           ├── --retry
 │           └── --output text|json
 │
 ├── judge
@@ -4231,6 +4239,26 @@ Skipped: 1, which this judge revision could not judge before; --retry tries them
 `wiki receipt` lists the attempts that came to no verdict under
 `Attempts`, each with the judge revision, its run and why.
 
+`wiki weigher run` runs the weigher's production revision on each claim
+that stands and is due a weight, oldest first: one with no weight of its
+evidence for that revision, or whose evidence has been seen twice as often
+as when it was weighed. Each run is given the claim, its evidence and what
+stands in its scope, allowed only the weigher's models, and its weight is
+kept with its run, beside any earlier one:
+
+```text
+Weighed: 1
+  <CLAIM_ID>, run <RUN_ID>
+No weight: 1
+  <CLAIM_ID>: failed, attempt 1, run <RUN_ID>: Production workflow execution failed.
+Still due: 1
+```
+
+It takes the judge's options and keeps attempts, skips and stops the same
+way, and `--output json` prints the service API's `WikiWeighingPass`.
+`wiki weigher waiting` says which claims a pass would weigh next, as `wiki
+judge waiting` does for submissions, under `Weigher:` and `Due:`.
+
 A verdict's reasons are worked out from everything its judge was given: the
 submission, what stood where it claims, and the earlier submissions of its
 subjects it refused, in every compartment. A receipt is labelled as the
@@ -4252,13 +4280,13 @@ same way unless it may see every item its judge was given, and `wiki
 submit` says what was decided of a submission made again, never why.
 
 Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
-`set` and `clear` of `judge` and `weigher`, and `judge run` is the remote's
+`set`, `clear` and `run` of `judge` and `weigher` is the remote's
 `read_wiki_evidence` action, and a reading, a page, a topic, a receipt or
 what waits, of restricted evidence, its `read_restricted` action too;
 `submit` is its `submit_wiki` action, `grant` and `revoke` its `grant_wiki`
 action, and naming, clearing or running a judge or weigher its `judge_wiki`
-action, with its `read_restricted` action too for a pass that would judge
-restricted evidence. A pass answers while the command waits, so `--limit`
+action, with its `read_restricted` action too for a pass that would give
+its workflow restricted evidence. A pass answers while the command waits, so `--limit`
 keeps one on a remote short. A remote submits as the principal it
 authenticated, so evidence that says it comes from the caller is attested.
 
