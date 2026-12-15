@@ -292,6 +292,22 @@ durable intent cannot be resolved into an executable candidate.
 A candidate retains workflow identity while binding individual workflow steps
 to executable strategies.
 
+Each step runs on the first model it may use, in the order it would try
+them, except that a step never runs on the model of a step it must differ
+from (ADR 0171). Steps are chosen in the workflow's order, each taking the
+first model no such step has taken; when that leaves a later step none, the
+earlier step takes its next model instead. A workflow whose first models
+already differ runs on them. When no choice gives each such step a model of
+its own, generation fails, saying what each could use:
+
+```text
+No models could be chosen so that each workflow step runs on a model other than the steps it must differ from: step <DRAFT_STEP_ID> may use provider-a/writer; step <CHECK_STEP_ID> may use provider-a/writer.
+```
+
+This holds for every candidate generated: runs, benchmarks, experiments,
+optimization's first candidate and child workflows run in process. A step
+tried alone has no step to differ from.
+
 `WorkflowCandidateSignature` provides deterministic executable candidate
 identity for empirical comparison.
 

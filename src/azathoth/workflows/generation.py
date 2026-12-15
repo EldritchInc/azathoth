@@ -1,14 +1,19 @@
 """Generate executable workflow candidates."""
 
+from collections.abc import Mapping
+from uuid import UUID
+
 from azathoth.prompting import (
     ContextDecisionStrategySpec,
     ContextPromptStrategySpec,
     generate_specification_candidates,
+    strategy_model,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
     ModelCatalog,
     ModelPortfolio,
+    same_model,
 )
 from azathoth.sensitivity import Sensitivity
 from azathoth.strategies import (
@@ -54,9 +59,18 @@ def generate_workflow_candidate(
     `sensitivity` is the label of the run the candidate is for: a context
     prompt step of a restricted run runs on the first model it may use that
     may receive restricted input, if it has one (ADR 0123).
+
+    Each step runs on the first model it may use, in that order, except that
+    a step never runs on the model of a step it must differ from (ADR 0171):
+    it takes the first model no such step has taken, and a step chosen
+    earlier gives up its first model when that leaves a later one none.
+
+    Raises:
+        WorkflowGenerationError: A step has nothing it could run as, or the
+            steps that must differ cannot each have a model of their own.
     """
 
-    executable_steps: list[WorkflowCandidateStep] = []
+    strategies_by_step: dict[UUID, tuple[Strategy, ...]] = {}
 
     for workflow_step in specification.steps:
         strategies = generate_step_strategies(
@@ -83,7 +97,13 @@ def generate_workflow_candidate(
                 f"workflow step {workflow_step.id}."
             )
 
-        strategy = strategies[0]
+        strategies_by_step[workflow_step.id] = strategies
+
+    chosen = _distinct_choice(specification, strategies_by_step)
+    executable_steps: list[WorkflowCandidateStep] = []
+
+    for workflow_step in specification.steps:
+        strategy = chosen.get(workflow_step.id, strategies_by_step[workflow_step.id][0])
 
         executable_steps.append(
             WorkflowCandidateStep(
@@ -108,6 +128,84 @@ def generate_workflow_candidate(
         steps=tuple(executable_steps),
         result=specification.result,
         revision=revision,
+    )
+
+
+def _differs(
+    strategy: Strategy,
+    others: list[Strategy],
+) -> bool:
+    """Return whether a strategy runs on a model none of the others runs on."""
+
+    model = strategy_model(strategy)
+
+    if model is None:
+        return True
+
+    return not any(
+        (other_model := strategy_model(other)) is not None and same_model(model, other_model)
+        for other in others
+    )
+
+
+def _distinct_choice(
+    specification: WorkflowSpecification,
+    strategies_by_step: Mapping[UUID, tuple[Strategy, ...]],
+) -> dict[UUID, Strategy]:
+    """Return the strategy of each step that must differ from another, each on a model of its own.
+
+    The steps are chosen in the workflow's order, each taking the first of
+    its strategies whose model no step it must differ from has taken; when
+    that leaves a later step none, the earlier one takes its next instead.
+    The first choice that works is the one a candidate uses, so a workflow
+    whose first models already differ runs on them (ADR 0171).
+
+    Raises:
+        WorkflowGenerationError: No choice gives each such step a model of
+            its own.
+    """
+
+    constrained = [step.id for step in specification.steps if specification.distinct_steps(step.id)]
+    chosen: dict[UUID, Strategy] = {}
+
+    def choose(position: int) -> bool:
+        if position == len(constrained):
+            return True
+
+        step_id = constrained[position]
+        taken = [
+            chosen[other] for other in specification.distinct_steps(step_id) if other in chosen
+        ]
+
+        for strategy in strategies_by_step[step_id]:
+            if not _differs(strategy, taken):
+                continue
+
+            chosen[step_id] = strategy
+
+            if choose(position + 1):
+                return True
+
+            del chosen[step_id]
+
+        return False
+
+    if choose(0):
+        return chosen
+
+    usable = "; ".join(
+        f"step {step_id} may use "
+        + ", ".join(
+            model
+            for model in (strategy_model(strategy) for strategy in strategies_by_step[step_id])
+            if model is not None
+        )
+        for step_id in constrained
+    )
+
+    raise WorkflowGenerationError(
+        "No models could be chosen so that each workflow step runs on a model other than "
+        f"the steps it must differ from: {usable}."
     )
 
 
