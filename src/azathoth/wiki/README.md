@@ -54,8 +54,9 @@ or removed but how often evidence was seen and each submission made:
   they introduce, and the ends they make, in one transaction. A
   submission is decided once.
 - A claim ends once: `superseded` by the claim that replaced it, `retired`
-  with a reason, or `expired` when its lifetime does; `record_expiries`
-  keeps each lapsed lifetime's end.
+  with a reason, `expired` when its lifetime does, or `rejudged` by the
+  submission that judged its own again; `record_expiries` keeps each lapsed
+  lifetime's end.
 - `history(subject_id)` returns every claim accepted of a subject, with its
   end. `standing(subject_id, scope, at)` works out what stood then: the
   latest base claim standing, and a live overlay in its place.
@@ -129,6 +130,21 @@ nothing. A run that comes to no verdict is kept in `wiki_judging_attempts`
 as a `JudgingAttempt`: failed, unfit, or refused by a budget. A failed or
 unfit attempt keeps that judge revision from trying the submission again
 unless asked to retry.
+
+A verdict rests on claims. When one stops standing, other than by running
+out its lifetime and not by that verdict's own decision, the verdict is
+broken. `WikiJudging.queue_rejudging`, which ends every judging pass, makes
+its submission again as a new submission, kept in `wiki_rejudgings` as a
+`Rejudging` naming the submission judged again, its verdict and the
+`ClaimEnd` that broke it. It is never folded into another, nor counted as
+evidence seen again, and each submission is judged again once; its judge is
+given the `Rejudging` as `JudgeInput.rejudges`. Deciding it ends the claims
+still standing of the submission it judges again, `rejudged` by it, unless
+the evidence is found insufficient. A verdict resting on a standing claim
+of a submission that is broken, or waits to be judged again, waits for it:
+once that one is decided, its claims end and break what rests on them, so
+re-judging runs down in dependency order. A verdict rests only on claims
+kept before it, so every walk ends.
 
 `wiki.weigh` runs the weigher the same way on each claim that stands and
 is due a weight: the weigher revision kept no weight of the claim's

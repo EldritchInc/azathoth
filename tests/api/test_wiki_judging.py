@@ -10,7 +10,9 @@ A budget's refusal ends the pass. A receipt lists the attempts, and
 `wiki.waiting` says what a pass would judge next, running nothing. A
 verdict's reasons rest on everything its judge was given, which labels the
 judge's run and the receipt; a receipt asked for without them shows the
-decision only.
+decision only. Once through, a pass makes again each submission whose
+verdict is broken, a claim it rested on having stopped standing, for the
+next pass to judge again.
 """
 
 from collections.abc import Iterator
@@ -32,11 +34,13 @@ from azathoth.providers import (
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import (
     CONTRACT_SCHEMAS,
+    ClaimEndKind,
     JudgeInput,
     JudgeRevision,
     JudgingAttemptOutcome,
     ReceiptState,
     Submission,
+    SubmissionKind,
     VerdictDecision,
     WikiJudging,
     WikiRole,
@@ -44,7 +48,7 @@ from azathoth.wiki import (
 from tests.api.test_check import StaticDirectory, document, fixed_to, identifier
 from tests.api.test_invoke import promote
 from tests.api.test_restricted_runs import context_step
-from tests.wiki.test_wiki_shapes import JUDGE, claim, evidence, verdict
+from tests.wiki.test_wiki_shapes import JUDGE, SUBJECT, claim, evidence, verdict
 from tests.wiki.test_wiki_storage import ROUTE
 
 ACCEPT = '{"decision": "accept", "kind": "new_fact"}'
@@ -425,6 +429,58 @@ def test_a_limit_is_at_least_1(
 
     with pytest.raises(api.InvalidArgumentError, match="at least 1"):
         judging.wiki.judge(limit=0)
+
+
+# Judging again
+
+
+def decided_directly(
+    location: str,
+    submission_id: UUID,
+    **changes: Any,
+) -> UUID:
+    """Accept a submission outside any pass, the verdict changed as asked; return its claim."""
+
+    wiki = open_repositories(location).wiki
+    WikiJudging(wiki).record_verdict(submission_id, verdict(**changes), judge=JUDGE)
+    (made,) = [
+        history.record.id
+        for history in wiki.history(SUBJECT)
+        if history.record.submission_id == submission_id
+    ]
+
+    return made
+
+
+def test_a_pass_makes_a_broken_verdict_again_and_the_next_pass_judges_it(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    base = decided_directly(location, submitted(judging, "Take Neptune Ave."))
+    leaning = submitted(judging, "Ocean Pkwy in winter.", scope="winter")
+    old = decided_directly(location, leaning, rests_on=(base,))
+    decided_directly(
+        location, submitted(judging, "Neptune Ave is closed."), kind=SubmissionKind.CORRECTION
+    )
+    judged_by(judging, location, "accepting")
+
+    passed = judging.wiki.judge()
+    (again,) = passed.rejudging
+
+    assert passed.judged == ()
+    assert (again.rejudges, again.broken_by.claim_id) == (leaning, base)
+    assert passed.waiting == 1
+
+    rejudged = judging.wiki.judge()
+
+    assert [each.submission_id for each in rejudged.judged] == [again.submission_id]
+    assert (rejudged.rejudging, rejudged.waiting) == ((), 0)
+
+    ended = open_repositories(location).wiki.claim(old)
+
+    assert ended is not None and ended.end is not None
+    assert (ended.end.kind, ended.end.by) == (ClaimEndKind.REJUDGED, again.submission_id)
+    assert judging.wiki.receipt(again.submission_id).receipt.state == ReceiptState.ACCEPTED
 
 
 # What waits

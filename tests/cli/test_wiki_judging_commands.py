@@ -18,7 +18,7 @@ import pytest
 from azathoth import api
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import DeterministicLanguageModel, LanguageModelRegistry
-from azathoth.wiki import CONTRACT_SCHEMAS, WikiJudging, WikiRole
+from azathoth.wiki import CONTRACT_SCHEMAS, SubmissionKind, WikiJudging, WikiRole
 from tests.api.test_check import document, fixed_to
 from tests.api.test_invoke import promote
 from tests.api.test_restricted_runs import context_step
@@ -180,6 +180,41 @@ def test_a_run_that_comes_to_no_verdict_is_listed_skipped_after_and_retried_when
     retried = said(capsys, "wiki", "judge", "run", "--retry")[1].splitlines()
 
     assert retried[2].startswith(f"  {waiting}: failed, attempt 2, run ")
+
+
+def test_a_pass_lists_what_it_made_again_to_be_judged_again(
+    judging: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with api.open(judging) as instance:
+        base = submitted(instance, "Take Neptune Ave.")
+        leaning = submitted(instance, "Ocean Pkwy in winter.", scope="winter")
+        correction = submitted(instance, "Neptune Ave is closed.")
+
+    wiki = open_repositories(str(judging)).wiki
+    decided = WikiJudging(wiki)
+    decided.record_verdict(base, verdict(), judge=JUDGE)
+    (base_claim,) = [
+        history.record.id
+        for history in wiki.history(SUBJECT)
+        if history.record.submission_id == base
+    ]
+    decided.record_verdict(leaning, verdict(rests_on=(base_claim,)), judge=JUDGE)
+    decided.record_verdict(correction, verdict(kind=SubmissionKind.CORRECTION), judge=JUDGE)
+    named(capsys, judging, ANSWERING_ID)
+
+    lines = said(capsys, "wiki", "judge", "run")[1].splitlines()
+
+    assert lines[:2] == ["Judged: 0", "To judge again: 1"]
+    assert lines[2].endswith(f" judges {leaning} again: claim {base_claim} superseded")
+    assert lines[3:] == ["Still waiting: 1"]
+
+    again = lines[2].split()[0]
+    judged = said(capsys, "wiki", "judge", "run")[1].splitlines()
+
+    assert judged[0] == "Judged: 1"
+    assert judged[1].startswith(f"  {again}: accepted, run ")
+    assert judged[2:] == ["Still waiting: 0"]
 
 
 def test_a_receipt_lists_the_attempts_that_came_to_no_verdict(

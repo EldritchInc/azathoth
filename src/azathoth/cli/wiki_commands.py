@@ -334,6 +334,14 @@ def render_judging_pass(
     if passed.stopped is not None:
         lines.append(f"Stopped: {passed.stopped}")
 
+    if passed.rejudging:
+        lines.append(f"To judge again: {len(passed.rejudging)}")
+        lines.extend(
+            f"  {again.submission_id} judges {again.rejudges} again: claim "
+            f"{again.broken_by.claim_id} {again.broken_by.kind.value}"
+            for again in passed.rejudging
+        )
+
     lines.append(f"Still waiting: {passed.waiting}")
 
     return "\n".join(lines)

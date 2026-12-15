@@ -310,6 +310,20 @@ WIKI_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="wiki_rejudgings",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                wiki_rejudgings (
+                    submission_id TEXT NOT NULL PRIMARY KEY,
+                    rejudges TEXT NOT NULL UNIQUE,
+                    at TEXT NOT NULL,
+                    document TEXT NOT NULL
+                )
+            """,
+        ),
+    ),
 )
 """The wiki's tables, first declared in schema version 11, so nothing is backfilled.
 
@@ -321,8 +335,10 @@ tree's under its root run, with how often it was seen, and
 the same submission made again being kept once (ADR 0166). `wiki_workflows`
 keeps every naming of the wiki's judge and weigher, and the models each may
 use, in the order they were made, `wiki_judging_attempts` every judge run
-that came to no verdict, and `wiki_weighing_attempts` every weigher run
-that came to no weight (ADR 0169).
+that came to no verdict, `wiki_weighing_attempts` every weigher run that
+came to no weight, and `wiki_rejudgings` every submission made again to be
+judged again, with the verdict that broke and the end that broke it, each
+submission judged again once (ADR 0169).
 """
 
 
@@ -514,6 +530,7 @@ class ClaimEndKind(StrEnum):
     SUPERSEDED = "superseded"
     RETIRED = "retired"
     EXPIRED = "expired"
+    REJUDGED = "rejudged"
 
 
 class ClaimEnd(BaseModel):
@@ -521,7 +538,8 @@ class ClaimEnd(BaseModel):
 
     A superseded claim names the claim that replaced it; a retired one says
     why, and may name the submission that retired it; an expired one ended
-    when its lifetime did.
+    when its lifetime did; a rejudged one names the submission that judged
+    its own again (ADR 0169).
     """
 
     model_config = _FROZEN
@@ -553,6 +571,53 @@ class ClaimEnd(BaseModel):
 
         if self.kind == ClaimEndKind.RETIRED and not self.reason.strip():
             raise ValueError("A retired claim says why.")
+
+        if self.kind == ClaimEndKind.REJUDGED and self.by is None:
+            raise ValueError("A rejudged claim names the submission that judged it again.")
+
+        return self
+
+
+class Rejudging(BaseModel):
+    """A submission made again to be judged again, and what broke its verdict (ADR 0169).
+
+    `submission_id` is the submission made again, `rejudges` the one judged
+    again, `verdict` that one's verdict, and `broken_by` the end of a claim
+    the verdict rested on: the event that made it.
+    """
+
+    model_config = _FROZEN
+
+    submission_id: UUID
+    rejudges: UUID
+    verdict: VerdictRecord
+    broken_by: ClaimEnd
+    at: AwareDatetime
+
+    @field_validator("at")
+    @classmethod
+    def in_utc(
+        cls,
+        at: datetime,
+    ) -> datetime:
+        """Keep when it was made as the same moment in UTC."""
+
+        return _utc(at)
+
+    @model_validator(mode="after")
+    def check_verdict(
+        self,
+    ) -> Self:
+        """Require the verdict of the submission judged again, resting on the claim that ended."""
+
+        if self.submission_id == self.rejudges:
+            raise ValueError("A submission is judged again as another submission.")
+
+        if self.verdict.submission_id != self.rejudges:
+            raise ValueError("A rejudging names the verdict of the submission it judges again.")
+
+        if self.broken_by.claim_id not in self.verdict.verdict.rests_on:
+            raise ValueError("A verdict is broken only by the end of a claim it rests on.")
 
         return self
 
@@ -788,6 +853,38 @@ class WikiRepository(Protocol):
 
         ...
 
+    def record_rejudging(
+        self,
+        record: SubmissionRecord,
+        rejudging: Rejudging,
+    ) -> SubmissionRecord:
+        """Keep a submission made again to be judged again, never folded nor counted as seen.
+
+        Raises:
+            WikiConflictError: The record is not the rejudging's, a
+                submission with its id is already kept, the submission judged
+                again is not kept or is undecided, or it is already judged
+                again.
+        """
+
+        ...
+
+    def rejudging(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return what a submission made again judges again, or None when it is no rejudging."""
+
+        ...
+
+    def rejudged(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return the rejudging of a submission, or None when it was not judged again."""
+
+        ...
+
     def claim(
         self,
         claim_id: UUID,
@@ -942,6 +1039,25 @@ def _check_decision(
         raise WikiConflictError("A decision ends each claim once.")
 
 
+def _check_rejudging(
+    record: SubmissionRecord,
+    rejudging: Rejudging,
+) -> None:
+    """Refuse a submission made again that is not the rejudging's, or is made under a key.
+
+    Raises:
+        WikiConflictError: It is.
+    """
+
+    if record.id != rejudging.submission_id:
+        raise WikiConflictError(
+            f"Submission {record.id} is kept as a rejudging of another, {rejudging.submission_id}."
+        )
+
+    if record.key is not None or record.resubmitted is not None:
+        raise WikiConflictError("A submission made again to be judged again has no key.")
+
+
 class InMemoryWikiRepository(_Reads):
     """Keep the wiki in memory, for one process."""
 
@@ -954,6 +1070,7 @@ class InMemoryWikiRepository(_Reads):
         self._ends: dict[UUID, ClaimEnd] = {}
         self._weights: dict[tuple[UUID, str, UUID, int, str, int], ClaimWeight] = {}
         self._seen: dict[str, EvidenceSighting] = {}
+        self._rejudgings: dict[UUID, Rejudging] = {}
 
     def add_subject(
         self,
@@ -1120,6 +1237,57 @@ class InMemoryWikiRepository(_Reads):
         self._verdicts[verdict.submission_id] = verdict
         self._claims.update((record.id, record) for record in claims)
         self._ends.update((end.claim_id, end) for end in ends)
+
+    def record_rejudging(
+        self,
+        record: SubmissionRecord,
+        rejudging: Rejudging,
+    ) -> SubmissionRecord:
+        """Keep a submission made again to be judged again."""
+
+        _check_rejudging(record, rejudging)
+
+        if record.id in self._submissions:
+            raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+        if rejudging.rejudges not in self._verdicts:
+            raise WikiConflictError(
+                f"Submission {rejudging.rejudges} is not kept or not decided; only a verdict is "
+                "judged again."
+            )
+
+        if rejudging.rejudges in self._rejudged:
+            raise WikiConflictError(
+                f"Submission {rejudging.rejudges} is already judged again, as "
+                f"{self._rejudged[rejudging.rejudges].submission_id}."
+            )
+
+        self._submissions[record.id] = record
+        self._rejudgings[record.id] = rejudging
+
+        return _refreshed(record, self._seen)
+
+    @property
+    def _rejudged(
+        self,
+    ) -> dict[UUID, Rejudging]:
+        return {kept.rejudges: kept for kept in self._rejudgings.values()}
+
+    def rejudging(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return what a submission made again judges again, or None."""
+
+        return self._rejudgings.get(submission_id)
+
+    def rejudged(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return the rejudging of a submission, or None."""
+
+        return self._rejudged.get(submission_id)
 
     def claim(
         self,
@@ -1561,6 +1729,118 @@ class SqlWikiRepository(_Reads):
             )
 
         return tuple(sorted((_history(row) for row in rows), key=_by_accepted))
+
+    def record_rejudging(
+        self,
+        record: SubmissionRecord,
+        rejudging: Rejudging,
+    ) -> SubmissionRecord:
+        """Keep a submission made again to be judged again, and what it judges again, together.
+
+        Its evidence is the evidence of the submission judged again, kept
+        already, and is not counted again.
+        """
+
+        _check_rejudging(record, rejudging)
+        rejudges = str(rejudging.rejudges)
+
+        with self._database.transaction(lock="wiki_submissions") as session:
+            if not _absent(session, "SELECT id FROM wiki_submissions WHERE id = ?", str(record.id)):
+                raise WikiConflictError(f"Submission {record.id} is already kept.")
+
+            if _absent(
+                session, "SELECT submission_id FROM wiki_verdicts WHERE submission_id = ?", rejudges
+            ):
+                raise WikiConflictError(
+                    f"Submission {rejudges} is not kept or not decided; only a verdict is judged "
+                    "again."
+                )
+
+            kept = session.fetchone(
+                "SELECT submission_id FROM wiki_rejudgings WHERE rejudges = ?", (rejudges,)
+            )
+
+            if kept is not None:
+                raise WikiConflictError(
+                    f"Submission {rejudges} is already judged again, as {_document(kept)}."
+                )
+
+            session.execute(
+                """
+                INSERT INTO wiki_submissions (
+                    id,
+                    identity,
+                    run_id,
+                    submitted_at,
+                    digest,
+                    document
+                )
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(record.id),
+                    submission_identity(record.submission, record.evidence, root_run_id=None),
+                    None,
+                    record.submitted_at.isoformat(),
+                    shape_digest(record.submission),
+                    _referencing(record),
+                ),
+            )
+
+            for subject_id in record.subject_ids:
+                session.execute(
+                    """
+                    INSERT INTO wiki_submission_subjects (submission_id, subject_id)
+                    VALUES (?, ?)
+                    """,
+                    (str(record.id), str(subject_id)),
+                )
+
+            session.execute(
+                """
+                INSERT INTO wiki_rejudgings (submission_id, rejudges, at, document)
+                VALUES (?, ?, ?, ?)
+                """,
+                (
+                    str(record.id),
+                    rejudges,
+                    rejudging.at.isoformat(),
+                    rejudging.model_dump_json(),
+                ),
+            )
+            (stored,) = _loaded(session, WIKI_ROOT, (_referencing(record),))
+
+        return stored
+
+    def rejudging(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return what a submission made again judges again, or None."""
+
+        return self._rejudging(
+            "SELECT document FROM wiki_rejudgings WHERE submission_id = ?", submission_id
+        )
+
+    def rejudged(
+        self,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        """Return the rejudging of a submission, or None."""
+
+        return self._rejudging(
+            "SELECT document FROM wiki_rejudgings WHERE rejudges = ?", submission_id
+        )
+
+    def _rejudging(
+        self,
+        query: str,
+        submission_id: UUID,
+    ) -> Rejudging | None:
+        with self._database.transaction(read_only=True) as session:
+            row = session.fetchone(query, (str(submission_id),))
+
+        return None if row is None else Rejudging.model_validate_json(_document(row))
 
     def claim(
         self,
@@ -2289,6 +2569,7 @@ __all__ = [
     "ClaimWeight",
     "InMemoryRunMemory",
     "InMemoryWikiRepository",
+    "Rejudging",
     "RunMemory",
     "SQLiteRunMemory",
     "SqlRunMemory",

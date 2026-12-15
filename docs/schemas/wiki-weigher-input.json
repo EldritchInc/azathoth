@@ -44,7 +44,7 @@
     },
     "ClaimEnd": {
       "additionalProperties": false,
-      "description": "When and why a claim stopped standing.\n\nA superseded claim names the claim that replaced it; a retired one says\nwhy, and may name the submission that retired it; an expired one ended\nwhen its lifetime did.",
+      "description": "When and why a claim stopped standing.\n\nA superseded claim names the claim that replaced it; a retired one says\nwhy, and may name the submission that retired it; an expired one ended\nwhen its lifetime did; a rejudged one names the submission that judged\nits own again (ADR 0169).",
       "properties": {
         "claim_id": {
           "format": "uuid",
@@ -92,7 +92,8 @@
       "enum": [
         "superseded",
         "retired",
-        "expired"
+        "expired",
+        "rejudged"
       ],
       "title": "ClaimEndKind",
       "type": "string"

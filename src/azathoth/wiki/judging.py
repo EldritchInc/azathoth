@@ -8,6 +8,18 @@ claim standing, which is kept, and an overlay stands in its place while it
 lives. Its subjects are kept with it. A submission refused by these rules is
 left waiting, and nothing of the verdict is kept.
 
+A verdict rests on claims. When one of them stops standing other than by
+running out its lifetime, the verdict is broken, and `queue_rejudging`
+makes its submission again, as a new submission naming the verdict and the
+end that broke it, to be judged again (ADR 0169). A verdict resting on a
+claim whose own submission waits to be judged again waits for it: when that
+one is decided, its claims end and break what rests on them in turn, so
+re-judging runs down in the order verdicts depend on each other. A verdict
+rests only on claims kept before it, so every walk ends. Deciding a
+submission made again ends the claims still standing of the one it judges
+again, unless the judge finds the evidence insufficient, which leaves them
+standing.
+
 A weight is a weighing workflow's result for a claim. It is kept as a cache
 for the claim's evidence as it was weighed, by digest, and answers for the
 claim only while that evidence is the claim's. A weight for a narrower
@@ -33,15 +45,46 @@ from azathoth.wiki.shapes import (
 from azathoth.wiki.storage import (
     ClaimEnd,
     ClaimEndKind,
+    ClaimHistory,
     ClaimRecord,
     ClaimWeight,
+    Rejudging,
+    SubmissionRecord,
     VerdictRecord,
+    WikiConflictError,
     WikiRepository,
 )
 
 
 class WikiJudgingError(ValueError):
     """A verdict or a weight cannot be kept as it stands."""
+
+
+def _by_submitted(
+    record: SubmissionRecord,
+) -> tuple[datetime, str]:
+    """Order submissions oldest first."""
+
+    return record.submitted_at, str(record.id)
+
+
+def _breaks(
+    end: ClaimEnd | None,
+    made: set[UUID],
+    at: datetime,
+) -> bool:
+    """Return whether a claim's end, by then, breaks a verdict that did not make it.
+
+    `made` holds the verdict's submission and the claims its acceptance kept.
+    A claim running out its lifetime breaks nothing.
+    """
+
+    return (
+        end is not None
+        and end.kind != ClaimEndKind.EXPIRED
+        and end.ended_at <= at
+        and end.by not in made
+    )
 
 
 def times_seen(
@@ -120,16 +163,24 @@ class WikiJudging:
             submission_id=submission_id, verdict=verdict, decided_at=moment, run_id=run_id
         )
 
+        ending = self._rejudged_ends(submission_id, verdict.decision, moment)
+
         if verdict.decision != VerdictDecision.ACCEPT:
-            self._wiki.record_decision(kept)
+            self._wiki.record_decision(kept, (), ending)
         else:
-            claims, ends = self._accepted(record.submission.kind, verdict, record.id, moment)
+            claims, ends = self._accepted(
+                record.submission.kind,
+                verdict,
+                record.id,
+                moment,
+                frozenset(end.claim_id for end in ending),
+            )
             introduced = tuple(
                 subject
                 for subject in record.submission.subjects
                 if self._wiki.subject(subject.id) is None
             )
-            self._wiki.record_decision(kept, claims, ends, introduced)
+            self._wiki.record_decision(kept, claims, [*ending, *ends], introduced)
 
         receipt = self._wiki.receipt(submission_id)
 
@@ -137,14 +188,186 @@ class WikiJudging:
 
         return receipt
 
+    def _rejudged_ends(
+        self,
+        submission_id: UUID,
+        decision: VerdictDecision,
+        now: datetime,
+    ) -> tuple[ClaimEnd, ...]:
+        """Return the ends a decision of a submission made again makes of the one it judges again.
+
+        Its claims still standing end, rejudged by the submission made again,
+        unless the decision finds the evidence insufficient; any other
+        submission ends none.
+        """
+
+        rejudging = self._wiki.rejudging(submission_id)
+
+        if rejudging is None or decision == VerdictDecision.INSUFFICIENT:
+            return ()
+
+        return tuple(
+            ClaimEnd(
+                claim_id=history.record.id,
+                kind=ClaimEndKind.REJUDGED,
+                ended_at=now,
+                by=submission_id,
+            )
+            for history in self._claims_of(rejudging.rejudges)
+            if history.stands_at(now)
+        )
+
+    def _claims_of(
+        self,
+        submission_id: UUID,
+    ) -> tuple[ClaimHistory, ...]:
+        """Return the claims a submission's acceptance kept, with their ends."""
+
+        record = self._wiki.submission(submission_id)
+
+        if record is None:
+            return ()
+
+        return tuple(
+            history
+            for subject_id in record.subject_ids
+            for history in self._wiki.history(subject_id)
+            if history.record.submission_id == submission_id
+        )
+
+    def queue_rejudging(
+        self,
+        now: datetime | None = None,
+    ) -> tuple[Rejudging, ...]:
+        """Make each submission whose verdict is broken again, to be judged again; return them.
+
+        A verdict is broken when a claim it rests on stopped standing other
+        than by running out its lifetime, and not by that verdict's own
+        decision. A submission already judged again is not made again, nor
+        is an acceptance none of whose claims still stands, and a verdict
+        resting on a standing claim whose submission is broken or waits to be
+        judged again waits for it. Those made again are oldest first, each
+        naming the verdict and the end that broke it; nothing is changed.
+        """
+
+        moment = now if now is not None else datetime.now(UTC)
+        wiki = self._wiki
+        claims: dict[UUID, ClaimHistory] = {}
+        records: dict[UUID, SubmissionRecord] = {}
+
+        for subject in wiki.subjects():
+            claims.update((history.record.id, history) for history in wiki.history(subject.id))
+            records.update((record.id, record) for record in wiki.submissions(subject.id))
+
+        own: dict[UUID, list[ClaimHistory]] = {}
+
+        for history in claims.values():
+            own.setdefault(history.record.submission_id, []).append(history)
+
+        verdicts: dict[UUID, VerdictRecord] = {}
+        pending: set[UUID] = set()
+        broken: dict[UUID, ClaimEnd] = {}
+
+        for record in sorted(records.values(), key=_by_submitted):
+            again = wiki.rejudged(record.id)
+
+            if again is not None:
+                if wiki.verdict(again.submission_id) is None:
+                    pending.add(record.id)
+
+                continue
+
+            decided = wiki.verdict(record.id)
+
+            if decided is None:
+                continue
+
+            verdicts[record.id] = decided
+            mine = own.get(record.id, [])
+
+            if decided.verdict.decision == VerdictDecision.ACCEPT and not any(
+                history.stands_at(moment) for history in mine
+            ):
+                continue
+
+            made = {history.record.id for history in mine} | {record.id}
+            end = next(
+                (
+                    claims[claim_id].end
+                    for claim_id in decided.verdict.rests_on
+                    if claim_id in claims and _breaks(claims[claim_id].end, made, moment)
+                ),
+                None,
+            )
+
+            if end is not None:
+                broken[record.id] = end
+
+        pending |= broken.keys()
+        waits: dict[UUID, bool] = {}
+
+        def waiting_on(
+            submission_id: UUID,
+        ) -> bool:
+            """Return whether a verdict rests on a standing claim of a broken or waiting one."""
+
+            if submission_id not in waits:
+                decided = verdicts.get(submission_id)
+                parents = (
+                    {
+                        claims[claim_id].record.submission_id
+                        for claim_id in decided.verdict.rests_on
+                        if claim_id in claims and claims[claim_id].stands_at(moment)
+                    }
+                    - {submission_id}
+                    if decided is not None
+                    else set()
+                )
+                waits[submission_id] = any(
+                    parent in pending or waiting_on(parent) for parent in parents
+                )
+
+            return waits[submission_id]
+
+        queued: list[Rejudging] = []
+
+        for submission_id, end in broken.items():
+            if waiting_on(submission_id):
+                continue
+
+            original = records[submission_id]
+            record = SubmissionRecord(
+                submission=original.submission, evidence=original.evidence, submitted_at=moment
+            )
+            rejudging = Rejudging(
+                submission_id=record.id,
+                rejudges=submission_id,
+                verdict=verdicts[submission_id],
+                broken_by=end,
+                at=moment,
+            )
+
+            try:
+                wiki.record_rejudging(record, rejudging)
+            except WikiConflictError:
+                continue
+
+            queued.append(rejudging)
+
+        return tuple(queued)
+
     def _accepted(
         self,
         declared: SubmissionKind | None,
         verdict: Verdict,
         submission_id: UUID,
         now: datetime,
+        ending: frozenset[UUID] = frozenset(),
     ) -> tuple[list[ClaimRecord], list[ClaimEnd]]:
         """Return the claims an acceptance keeps and the claims it ends.
+
+        A claim in `ending` ends with the decision, so it does not stand in
+        the way of what is accepted.
 
         Raises:
             WikiJudgingError: The acceptance is not of the kind declared, or
@@ -170,6 +393,9 @@ class WikiJudging:
 
         for proposed in record.submission.claims:
             base = self._wiki.standing(proposed.subject_id, proposed.scope, now).base
+
+            if base is not None and base.id in ending:
+                base = None
             place = f"subject {proposed.subject_id}" + (
                 f" in scope {proposed.scope!r}" if proposed.scope else ""
             )

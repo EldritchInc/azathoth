@@ -42,6 +42,62 @@
       "title": "Claim",
       "type": "object"
     },
+    "ClaimEnd": {
+      "additionalProperties": false,
+      "description": "When and why a claim stopped standing.\n\nA superseded claim names the claim that replaced it; a retired one says\nwhy, and may name the submission that retired it; an expired one ended\nwhen its lifetime did; a rejudged one names the submission that judged\nits own again (ADR 0169).",
+      "properties": {
+        "claim_id": {
+          "format": "uuid",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ClaimEndKind"
+        },
+        "ended_at": {
+          "format": "date-time",
+          "title": "Ended At",
+          "type": "string"
+        },
+        "by": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "By"
+        },
+        "reason": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim_id",
+        "kind",
+        "ended_at"
+      ],
+      "title": "ClaimEnd",
+      "type": "object"
+    },
+    "ClaimEndKind": {
+      "description": "Why a claim stopped standing.",
+      "enum": [
+        "superseded",
+        "retired",
+        "expired",
+        "rejudged"
+      ],
+      "title": "ClaimEndKind",
+      "type": "string"
+    },
     "ClaimRecord": {
       "additionalProperties": false,
       "description": "An accepted claim: the submission it came from, its kind, when, and what it covers.\n\nA correction covers the claim it replaced; an overlay covers the claim\nit stands in place of while it lasts.",
@@ -321,6 +377,42 @@
         "seen"
       ],
       "title": "RecordedEvidence",
+      "type": "object"
+    },
+    "Rejudging": {
+      "additionalProperties": false,
+      "description": "A submission made again to be judged again, and what broke its verdict (ADR 0169).\n\n`submission_id` is the submission made again, `rejudges` the one judged\nagain, `verdict` that one's verdict, and `broken_by` the end of a claim\nthe verdict rested on: the event that made it.",
+      "properties": {
+        "submission_id": {
+          "format": "uuid",
+          "title": "Submission Id",
+          "type": "string"
+        },
+        "rejudges": {
+          "format": "uuid",
+          "title": "Rejudges",
+          "type": "string"
+        },
+        "verdict": {
+          "$ref": "#/$defs/VerdictRecord"
+        },
+        "broken_by": {
+          "$ref": "#/$defs/ClaimEnd"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "submission_id",
+        "rejudges",
+        "verdict",
+        "broken_by",
+        "at"
+      ],
+      "title": "Rejudging",
       "type": "object"
     },
     "Resubmission": {
@@ -756,6 +848,18 @@
       },
       "title": "Earlier",
       "type": "array"
+    },
+    "rejudges": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rejudging"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For a submission made again to be judged again, the verdict that broke and the end of the claim that broke it; otherwise None."
     }
   },
   "required": [

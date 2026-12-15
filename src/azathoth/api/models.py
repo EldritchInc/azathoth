@@ -20,6 +20,7 @@ from azathoth.wiki import (
     JudgingAttempt,
     ReachedSubject,
     Receipt,
+    Rejudging,
     Standing,
     Subject,
     SubjectPage,
@@ -3040,6 +3041,12 @@ class WikiJudgingPass(ApiModel):
 
     stopped: str | None = Field(
         description="Why the pass stopped before it was through, or None.",
+    )
+
+    rejudging: tuple[Rejudging, ...] = Field(
+        default=(),
+        description="The submissions it made again to be judged again, their verdicts broken, "
+        "oldest first; they wait for the next pass.",
     )
 
     waiting: int = Field(ge=0, description="How many submissions still wait once it is done.")

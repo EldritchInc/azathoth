@@ -521,6 +521,13 @@ class Wiki:
         At most `limit` submissions are run, when it is given;
         `wiki.waiting` names those a pass would run.
 
+        Once through, the pass makes again each submission whose verdict is
+        broken, a claim it rested on having stopped standing, to be judged
+        again by the next pass, as `WikiJudging.queue_rejudging` does. A
+        verdict resting on a claim whose own submission waits to be judged
+        again waits for it, so re-judging runs down in dependency order, one
+        pass at a time.
+
         Each run is invoked under a key naming the submission, the judge
         revision and the attempt, so a pass stopped part way through resumes
         that run when it is run again.
@@ -570,11 +577,14 @@ class Wiki:
 
                 break
 
+        rejudging = WikiJudging(repositories.wiki).queue_rejudging(datetime.now(UTC))
+
         return WikiJudgingPass(
             judged=tuple(judged),
             failed=tuple(failed),
             skipped=planned.skipped,
             stopped=stopped,
+            rejudging=rejudging,
             waiting=len(repositories.wiki.waiting()),
         )
 

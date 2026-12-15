@@ -4218,7 +4218,18 @@ Still waiting: 1
 
 A run that fails or answers with no verdict is kept as an attempt, and that
 judge revision does not try the submission again: the next pass lists it
-under `Skipped`, until `--retry` tries it again. A budget's refusal ends
+under `Skipped`, until `--retry` tries it again. Once through, a pass makes
+again each submission whose verdict rested on a claim that has since
+stopped standing, for the next pass to judge again, and lists each under
+`To judge again`:
+
+```text
+To judge again: 1
+  <SUBMISSION_ID> judges <SUBMISSION_ID> again: claim <CLAIM_ID> superseded
+```
+
+Deciding it ends the claims of the submission it judges again, unless the
+evidence is found insufficient. A budget's refusal ends
 the pass, saying so under `Stopped`. `--limit <COUNT>` judges at most that
 many, and `--output json` prints the service API's `WikiJudgingPass`. A
 judge not in production, or one that asks a model the judge's role does

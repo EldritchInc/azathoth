@@ -652,6 +652,18 @@ its role does not name, is a `ConflictError`, and nothing runs. A
 `WikiReceipt` lists in `attempts` the judge's runs on its submission that
 came to no verdict.
 
+Once through, a pass makes again each submission whose verdict is broken:
+a claim the verdict rests on stopped standing, other than by running out
+its lifetime, and not by that verdict's own decision. Each is a new
+submission, waiting for the next pass, and the `WikiJudgingPass` lists it in
+`rejudging` as a `Rejudging` naming the submission judged again, its
+verdict, and the end of the claim that broke it; its judge is given that
+as `JudgeInput.rejudges`. Deciding it ends the claims still standing of
+the submission it judges again, as `rejudged` by it, unless the judge finds
+the evidence insufficient, which leaves them standing. A verdict resting on
+a claim whose own submission waits to be judged again waits for it, so
+re-judging runs down what rests on what, one pass at a time.
+
 A verdict's reasons are worked out from everything its judge was given, in
 every compartment: the submission, the submissions that made what stood
 where it claims, and the earlier refusals of its subjects, as

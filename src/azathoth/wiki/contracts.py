@@ -1,12 +1,14 @@
 """What the wiki's judge and weigher are given and must return (ADR 0169).
 
 A judge is given its role's models, the submission with its evidence as
-recorded and counted, what stands in each subject and scope it claims, and
-the earlier submissions of its subjects that were rejected or found
-insufficient. It returns a `JudgeOutput`, which becomes a verdict naming
-the judge revision that ran. A weigher is given its role's models, a claim
-and its end, the evidence it stands on with the digest a weight is kept
-under, and what stands in its scope; it returns a `WeighOutput`.
+recorded and counted, what stands in each subject and scope it claims, the
+earlier submissions of its subjects that were rejected or found
+insufficient, and, for a submission made again to be judged again, the
+verdict that broke and the end of the claim that broke it. It returns a
+`JudgeOutput`, which becomes a verdict naming the judge revision that ran.
+A weigher is given its role's models, a claim and its end, the evidence it
+stands on with the digest a weight is kept under, and what stands in its
+scope; it returns a `WeighOutput`.
 
 The schemas of each are published under `docs/schemas` and regenerated
 with `python -m azathoth.wiki docs/schemas`. A workflow fits a
@@ -44,6 +46,7 @@ from azathoth.wiki.shapes import (
 from azathoth.wiki.storage import (
     ClaimHistory,
     InMemoryWikiRepository,
+    Rejudging,
     Standing,
     SubmissionRecord,
     VerdictRecord,
@@ -99,6 +102,11 @@ class JudgeInput(BaseModel):
     earlier: tuple[EarlierSubmission, ...] = Field(
         description="Earlier submissions of its subjects rejected or found insufficient, oldest "
         "first.",
+    )
+    rejudges: Rejudging | None = Field(
+        default=None,
+        description="For a submission made again to be judged again, the verdict that broke and "
+        "the end of the claim that broke it; otherwise None.",
     )
 
 
@@ -191,7 +199,13 @@ def judge_input(
 
     standing, earlier = _gathered(wiki, record, at)
 
-    return JudgeInput(models=models, submission=record, standing=standing, earlier=earlier)
+    return JudgeInput(
+        models=models,
+        submission=record,
+        standing=standing,
+        earlier=earlier,
+        rejudges=wiki.rejudging(record.id),
+    )
 
 
 def _gathered(
@@ -398,7 +412,12 @@ def _example_wiki() -> tuple[WikiRepository, SubmissionRecord, SubmissionRecord]
     rejected = _submitted(wiki, "Take the boardwalk.", hours=1)
     judging.record_verdict(
         rejected.id,
-        Verdict(decision=VerdictDecision.REJECT, reason="No cars on the boardwalk.", judge=_JUDGE),
+        Verdict(
+            decision=VerdictDecision.REJECT,
+            reason="No cars on the boardwalk.",
+            judge=_JUDGE,
+            rests_on=(wiki.history(_ROUTE.id)[0].record.id,),
+        ),
         judge=_JUDGE,
         now=_GIVEN + timedelta(hours=1),
     )
@@ -431,11 +450,12 @@ def contract_examples(
     inputs: tuple[BaseModel, ...]
 
     if role == WikiRole.JUDGE:
-        inputs = (
+        given = (
             judge_input(wiki, first.id, _MODELS, at=_GIVEN),
             judge_input(wiki, waiting.id, _MODELS, at=at),
         )
         claim_id = wiki.history(_ROUTE.id)[0].record.id
+        inputs = (*given, _rejudged(wiki, at))
         outputs: tuple[BaseModel, ...] = (
             JudgeOutput(decision=VerdictDecision.ACCEPT, kind=SubmissionKind.NEW_FACT),
             JudgeOutput(
@@ -460,6 +480,28 @@ def contract_examples(
         tuple(each.model_dump(mode="json") for each in inputs),
         tuple(each.model_dump(mode="json") for each in outputs),
     )
+
+
+def _rejudged(
+    wiki: WikiRepository,
+    at: datetime,
+) -> JudgeInput:
+    """Accept a correction, and return what the judge of the refusal it breaks is given.
+
+    The refusal rested on the claim the correction supersedes.
+    """
+
+    judging = WikiJudging(wiki)
+    correction = _submitted(wiki, "Neptune Ave is closed.", hours=4, kind=SubmissionKind.CORRECTION)
+    judging.record_verdict(
+        correction.id,
+        Verdict(decision=VerdictDecision.ACCEPT, kind=SubmissionKind.CORRECTION, judge=_JUDGE),
+        judge=_JUDGE,
+        now=at,
+    )
+    (again,) = judging.queue_rejudging(at + timedelta(hours=1))
+
+    return judge_input(wiki, again.submission_id, _MODELS, at=at + timedelta(hours=1))
 
 
 _GIVEN_AS: Final = {WikiRole.JUDGE: "JudgeInput", WikiRole.WEIGHER: "WeighInput"}
