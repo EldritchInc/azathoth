@@ -92,15 +92,18 @@ from azathoth.wiki import (
     SqlCompartmentGrants,
     SQLiteCompartmentGrants,
     SQLiteRunMemory,
+    SQLiteWikiEmbeddings,
     SQLiteWikiJudgingAttempts,
     SQLiteWikiRepository,
     SQLiteWikiWeighingAttempts,
     SQLiteWikiWorkflows,
     SqlRunMemory,
+    SqlWikiEmbeddings,
     SqlWikiJudgingAttempts,
     SqlWikiRepository,
     SqlWikiWeighingAttempts,
     SqlWikiWorkflows,
+    WikiEmbeddings,
     WikiJudgingAttempts,
     WikiRepository,
     WikiWeighingAttempts,
@@ -429,6 +432,16 @@ class Repositories:
             if path is not None
             else SqlWikiWeighingAttempts(self._database)
         )
+
+    @cached_property
+    def wiki_embeddings(
+        self,
+    ) -> WikiEmbeddings:
+        """Return the wiki's embedding model and the vectors it gave (ADR 0170)."""
+
+        path = self._sqlite_path
+
+        return SQLiteWikiEmbeddings(path) if path is not None else SqlWikiEmbeddings(self._database)
 
     @cached_property
     def run_memory(

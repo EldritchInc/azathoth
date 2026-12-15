@@ -1,4 +1,4 @@
-"""Wiki command-line parser construction (ADRs 0165 and 0169)."""
+"""Wiki command-line parser construction (ADRs 0165, 0169 and 0170)."""
 
 from __future__ import annotations
 
@@ -27,6 +27,8 @@ WIKI_PAGE_ACTION: Final = "page"
 WIKI_TOPIC_ACTION: Final = "topic"
 WIKI_JUDGE_ACTION: Final = "judge"
 WIKI_WEIGHER_ACTION: Final = "weigher"
+WIKI_RECALL_ACTION: Final = "recall"
+WIKI_EMBEDDING_ACTION: Final = "embedding"
 
 WIKI_ROLE_ACTION_ATTRIBUTE: Final = "wiki_role_action"
 
@@ -35,6 +37,12 @@ WIKI_ROLE_SET_ACTION: Final = "set"
 WIKI_ROLE_CLEAR_ACTION: Final = "clear"
 WIKI_ROLE_RUN_ACTION: Final = "run"
 WIKI_ROLE_WAITING_ACTION: Final = "waiting"
+
+WIKI_EMBEDDING_ACTION_ATTRIBUTE: Final = "wiki_embedding_action"
+
+WIKI_EMBEDDING_SHOW_ACTION: Final = "show"
+WIKI_EMBEDDING_SET_ACTION: Final = "set"
+WIKI_EMBEDDING_CLEAR_ACTION: Final = "clear"
 
 WIKI_SUBJECT_ATTRIBUTE: Final = "wiki_subject"
 WIKI_SCOPE_ATTRIBUTE: Final = "wiki_scope"
@@ -52,6 +60,11 @@ WIKI_DECISION_MODELS_ATTRIBUTE: Final = "wiki_decision_models"
 WIKI_LIMIT_ATTRIBUTE: Final = "wiki_limit"
 WIKI_RETRY_ATTRIBUTE: Final = "wiki_retry"
 WIKI_REASONS_ATTRIBUTE: Final = "wiki_reasons"
+WIKI_ASKED_ATTRIBUTE: Final = "wiki_asked"
+WIKI_MODEL_ATTRIBUTE: Final = "wiki_model"
+
+WIKI_RECALL_LIMIT: Final = 10
+"""How many subjects `wiki recall` recalls when not told."""
 
 WIKI_OUTPUT_FORMATS: Final = ("text", "json")
 """How a reading prints: as lines, or as the service API's value in JSON."""
@@ -198,6 +211,43 @@ def _role(
     return role_actions
 
 
+def _embedding(
+    actions: _SubParsersAction[ArgumentParser],
+) -> None:
+    """Add the commands that show, set and clear the wiki's embedding model (ADR 0170)."""
+
+    embedding = actions.add_parser(
+        WIKI_EMBEDDING_ACTION,
+        help="Show, set or clear the embedding model the wiki recalls descriptions with.",
+    )
+    embedding_actions = embedding.add_subparsers(dest=WIKI_EMBEDDING_ACTION_ATTRIBUTE)
+
+    _output(
+        embedding_actions.add_parser(
+            WIKI_EMBEDDING_SHOW_ACTION,
+            help="Show the embedding model the wiki names, and every naming.",
+        )
+    )
+
+    setting = embedding_actions.add_parser(
+        WIKI_EMBEDDING_SET_ACTION,
+        help="Name the embedding model the wiki recalls descriptions with.",
+    )
+    setting.add_argument(
+        WIKI_MODEL_ATTRIBUTE,
+        metavar="MODEL",
+        help="An embedding model served and authorized, as provider/model.",
+    )
+    _output(setting)
+
+    _output(
+        embedding_actions.add_parser(
+            WIKI_EMBEDDING_CLEAR_ACTION,
+            help="Name no embedding model, so descriptions are recalled by shared words.",
+        )
+    )
+
+
 def add_wiki_parser(
     commands: _SubParsersAction[ArgumentParser],
 ) -> None:
@@ -233,6 +283,27 @@ def add_wiki_parser(
     _subject(page)
     _at(page)
     _output(page)
+
+    recall = actions.add_parser(
+        WIKI_RECALL_ACTION,
+        help="Recall subjects by a name or a description, and how far each claim may be "
+        "trusted (ADR 0170).",
+    )
+    recall.add_argument(
+        WIKI_ASKED_ATTRIBUTE,
+        metavar="ASKED",
+        help="A subject's name or alias, or words describing it.",
+    )
+    recall.add_argument(
+        "--limit",
+        dest=WIKI_LIMIT_ATTRIBUTE,
+        type=int,
+        default=WIKI_RECALL_LIMIT,
+        metavar="COUNT",
+        help=f"Recall at most this many subjects, 1 to 50; {WIKI_RECALL_LIMIT} by default.",
+    )
+    _at(recall)
+    _output(recall)
 
     topic = actions.add_parser(
         WIKI_TOPIC_ACTION,
@@ -342,27 +413,37 @@ def add_wiki_parser(
         ),
         "weigh",
     )
+    _embedding(actions)
 
 
 __all__ = [
     "WIKI_ACTION_ATTRIBUTE",
+    "WIKI_ASKED_ATTRIBUTE",
     "WIKI_AT_ATTRIBUTE",
     "WIKI_COMMAND",
     "WIKI_COMPARTMENT_ATTRIBUTE",
     "WIKI_DECISION_MODELS_ATTRIBUTE",
     "WIKI_DEPTH_ATTRIBUTE",
     "WIKI_DOCUMENT_ATTRIBUTE",
+    "WIKI_EMBEDDING_ACTION",
+    "WIKI_EMBEDDING_ACTION_ATTRIBUTE",
+    "WIKI_EMBEDDING_CLEAR_ACTION",
+    "WIKI_EMBEDDING_SET_ACTION",
+    "WIKI_EMBEDDING_SHOW_ACTION",
     "WIKI_GRANTS_ACTION",
     "WIKI_GRANT_ACTION",
     "WIKI_HISTORY_ACTION",
     "WIKI_JUDGE_ACTION",
     "WIKI_JUDGE_MODELS_ATTRIBUTE",
     "WIKI_LIMIT_ATTRIBUTE",
+    "WIKI_MODEL_ATTRIBUTE",
     "WIKI_OUTPUT_ATTRIBUTE",
     "WIKI_OUTPUT_FORMATS",
     "WIKI_PAGE_ACTION",
     "WIKI_PRINCIPAL_ATTRIBUTE",
     "WIKI_REASONS_ATTRIBUTE",
+    "WIKI_RECALL_ACTION",
+    "WIKI_RECALL_LIMIT",
     "WIKI_RECEIPT_ACTION",
     "WIKI_REVOKE_ACTION",
     "WIKI_ROLE_ACTION_ATTRIBUTE",

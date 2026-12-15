@@ -203,6 +203,10 @@ azathoth
 │   ├── page <SUBJECT_ID>
 │   │   ├── --at <TIME>
 │   │   └── --output text|json
+│   ├── recall <ASKED>
+│   │   ├── --limit <COUNT>
+│   │   ├── --at <TIME>
+│   │   └── --output text|json
 │   ├── topic <SUBJECT_ID>
 │   │   ├── --depth <LEVELS>
 │   │   ├── --at <TIME>
@@ -236,22 +240,29 @@ azathoth
 │   │       ├── --limit <COUNT>
 │   │       ├── --retry
 │   │       └── --output text|json
-│   └── weigher
+│   ├── weigher
+│   │   ├── show
+│   │   │   └── --output text|json
+│   │   ├── set <WORKFLOW_ID>
+│   │   │   ├── --judge-model <MODEL_IDENTIFIER>
+│   │   │   ├── --decision-model <MODEL_IDENTIFIER>
+│   │   │   └── --output text|json
+│   │   ├── clear
+│   │   │   └── --output text|json
+│   │   ├── run
+│   │   │   ├── --limit <COUNT>
+│   │   │   ├── --retry
+│   │   │   └── --output text|json
+│   │   └── waiting
+│   │       ├── --limit <COUNT>
+│   │       ├── --retry
+│   │       └── --output text|json
+│   └── embedding
 │       ├── show
 │       │   └── --output text|json
-│       ├── set <WORKFLOW_ID>
-│       │   ├── --judge-model <MODEL_IDENTIFIER>
-│       │   ├── --decision-model <MODEL_IDENTIFIER>
+│       ├── set <MODEL_IDENTIFIER>
 │       │   └── --output text|json
-│       ├── clear
-│       │   └── --output text|json
-│       ├── run
-│       │   ├── --limit <COUNT>
-│       │   ├── --retry
-│       │   └── --output text|json
-│       └── waiting
-│           ├── --limit <COUNT>
-│           ├── --retry
+│       └── clear
 │           └── --output text|json
 │
 ├── judge
@@ -526,6 +537,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 `init` opens the database that `AZATHOTH_DATABASE` names, or `azathoth.db`
@@ -556,6 +568,7 @@ Tool wiki_submit@1.0.0 is already installed (revision 1).
 Tool wiki_receipt@1.0.0 is already installed (revision 1).
 Tool wiki_read@1.0.0 is already installed (revision 1).
 Tool wiki_page@1.0.0 is already installed (revision 1).
+Tool wiki_recall@1.0.0 is already installed (revision 1).
 ```
 
 A database that cannot be opened, for example because the path is a
@@ -588,6 +601,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 It is the only command that creates a PostgreSQL schema. Several processes
@@ -4149,6 +4163,53 @@ Both take `--at <TIME>`, end with `Sensitivity: restricted` when they show
 restricted evidence, and print the service API's `WikiSubjectPage` or
 `WikiTopic` given `--output json`.
 
+`wiki recall <ASKED>` finds what the wiki knows by a name or a description
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
+Each subject whose name or alias is what was asked, case and spacing aside,
+is a match, those named so first. When none is, what was asked is a
+description, matched against each subject's name, aliases and
+page summary by the embedding model the wiki names, or by the words they
+share when it names none. Each match prints its summary and how far each
+claim may be trusted, as `wiki page` says it:
+
+```text
+Recall: "the park", by name or alias
+Searched: subject names, aliases
+Revision 4 at <TIME>
+Matches: 1
+  1. alias
+     Asser Levy Park
+       {"route": "Neptune Ave"}
+     Veracity:
+       <CLAIM_ID>: accepted; not weighed; evidence 1 document, seen 2 times; last seen <TIME>
+```
+
+A description's match says its score: the share of the description's words
+it holds, or how alike their vectors are. `--limit <COUNT>`, 1 to 50 and 10
+by default, caps how many are printed, and `Matches` then says the answer
+was cut at the limit. When the embedding model cannot be asked, the recall
+matches by shared words and `Searched` says why. Nothing found is an answer
+too, saying what was searched. It takes `--at <TIME>`, ends with
+`Sensitivity: restricted` when it shows restricted evidence, and prints the
+service API's `WikiRecall` given `--output json`.
+
+`wiki embedding show` says which embedding model the wiki recalls
+descriptions with, and every naming; `wiki embedding set <MODEL>` names one,
+which must be an embedding model served now and authorized by the
+portfolio; and `wiki embedding clear` names none, so descriptions are
+recalled by shared words. Each prints what is named after, and every naming
+is kept, by whom and when:
+
+```text
+Embedding model: openrouter/example/words, named by <AUTHOR> at <TIME>
+History:
+  <TIME> openrouter/example/words by <AUTHOR>
+```
+
+Clearing when none is named is refused, and `--output json` prints the
+service API's `WikiEmbeddingModel`. Vectors are kept once per text and
+model, so naming a model again reuses them.
+
 `wiki history <SUBJECT_ID>` lists every claim accepted of the subject, in
 any scope, with how it ended, if it has; `wiki submissions <SUBJECT_ID>`
 every submission naming it, and where each stands; and `wiki receipt
@@ -4251,6 +4312,17 @@ Skipped: 1, which this judge revision could not judge before; --retry tries them
 `wiki receipt` lists the attempts that came to no verdict under
 `Attempts`, each with the judge revision, its run and why.
 
+`wiki show` says under each claim standing how far it may be trusted, and
+`wiki page` says it of each claim on the page under `Veracity`: how it
+stands, the weigher's weight of it, the kinds of evidence it rests on and
+how often each was seen, naming no one, when that evidence was last given,
+and whether its lifetime ran out:
+
+```text
+  Claim <CLAIM_ID>: new_fact, accepted <TIME>, timeless (stated)
+  Veracity: accepted; weight {"trust": 3} (workflow <WORKFLOW_ID>, revision 1); evidence 1 document, seen 2 times; last seen <TIME>
+```
+
 What is under review is flagged with why: by `wiki show` under the claim,
 by `wiki page` under `Under review`, and by `wiki receipt`, which also
 names under `Judges Again` the submission a submission made again judges
@@ -4307,13 +4379,16 @@ same way unless it may see every item its judge was given, and `wiki
 submit` says what was decided of a submission made again, never why.
 
 Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
-`set`, `clear` and `run` of `judge` and `weigher` is the remote's
-`read_wiki_evidence` action, and a reading, a page, a topic, a receipt or
-what waits, of restricted evidence, its `read_restricted` action too;
-`submit` is its `submit_wiki` action, `grant` and `revoke` its `grant_wiki`
-action, and naming, clearing or running a judge or weigher its `judge_wiki`
-action, with its `read_restricted` action too for a pass that would give
-its workflow restricted evidence. A pass answers while the command waits, so `--limit`
+`set`, `clear` and `run` of `judge` and `weigher`, and the `set` and
+`clear` of `embedding` is the remote's `read_wiki_evidence` action, and a
+reading, a page, a topic, a recall, a receipt or what waits, of restricted
+evidence, its `read_restricted` action too; `submit` is its `submit_wiki`
+action, `grant` and `revoke` its `grant_wiki` action, and naming, clearing
+or running a judge or weigher, or naming or clearing the embedding model,
+its `judge_wiki` action, with its `read_restricted` action too for a pass
+that would give its workflow restricted evidence. A recall that would embed
+is its `run_workflow` action too, since embedding spends: a model is named,
+nothing is named as asked, and a text it would compare has no vector kept. A pass answers while the command waits, so `--limit`
 keeps one on a remote short. A remote submits as the principal it
 authenticated, so evidence that says it comes from the caller is attested.
 
@@ -5201,6 +5276,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 For each standard document, in that order, the command compares its content
@@ -5260,6 +5336,7 @@ Installed tool wiki_submit@1.0.0 revision 1.
 Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
+Installed tool wiki_recall@1.0.0 revision 1.
 ```
 
 # Trace Tool Usage

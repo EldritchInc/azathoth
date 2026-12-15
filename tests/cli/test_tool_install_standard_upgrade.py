@@ -235,7 +235,7 @@ UNDECLARED_IMPLEMENTATION_DIGESTS = {
     "segment_pdf": "b3435b5d6a6a2253f3406417d690e21c3244815159ecacf1d5ed11218deb36d8",
 }
 
-SINCE_1_7_2 = ("wiki_submit", "wiki_receipt", "wiki_read", "wiki_page")
+SINCE_1_7_2 = ("wiki_submit", "wiki_receipt", "wiki_read", "wiki_page", "wiki_recall")
 """The standard tools added after Azathoth 1.7.2, installed at their first revision (ADR 0165)."""
 
 IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop", "map_workflow": "map"}
@@ -279,6 +279,7 @@ UPGRADED = (
     "Installed tool wiki_receipt@1.0.0 revision 1.\n"
     "Installed tool wiki_read@1.0.0 revision 1.\n"
     "Installed tool wiki_page@1.0.0 revision 1.\n"
+    "Installed tool wiki_recall@1.0.0 revision 1.\n"
 )
 
 
@@ -600,6 +601,7 @@ def test_installing_again_after_the_upgrade_writes_nothing(
         "Tool wiki_receipt@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
+        "Tool wiki_recall@1.0.0 is already installed (revision 1).\n"
     )
 
 

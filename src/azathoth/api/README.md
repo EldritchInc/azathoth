@@ -588,6 +588,10 @@ run, through the standard wiki tools.
 | `wiki.receipt(submission_id, *, reasons=True)` | A `WikiReceipt`: where one submission stands. |
 | `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
 | `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
+| `wiki.recall(asked, *, limit=10, at=None)` | A `WikiRecall`: the subjects named, aliased or described as asked, each with its page and each claim's veracity. |
+| `wiki.embedding()` | A `WikiEmbeddingModel`: the embedding model recall uses, and every naming. |
+| `wiki.set_embedding(model)` | Names the embedding model recall uses. |
+| `wiki.clear_embedding()` | Names no embedding model; every naming and vector is kept. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
@@ -598,6 +602,37 @@ run, through the standard wiki tools.
 | `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
 | `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
 | `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
+
+`wiki.recall` asks the wiki what it knows by a name or a description: each
+subject whose name or alias is what was asked, case and spacing aside,
+those named so first, with its page and each claim's veracity, read in
+every compartment. When nothing is named so, what was asked is matched as
+a description: by the embedding model `wiki.set_embedding` names, served
+and authorized, its vectors kept once per text, or by shared words when
+none is named. When the model cannot be asked, by budget or provider, the
+recall falls back to shared words and its `searched` says why. Embeddings
+spend, so a remote asks `run_workflow` too for a recall that would embed:
+a model is named, nothing is named as asked, and a text it would compare
+has no vector kept, telling so before the recall runs, embedding nothing.
+The `WikiRecall` holds the `RecallAnswer`, which says what was searched,
+the revision read and whether it is complete or was cut at `limit`, and
+the most sensitive label of the evidence of the claims shown. Asking by
+nothing, or by more than 1,000 characters, or a `limit` outside 1 to 50,
+is an `InvalidArgumentError`. On a remote it is `read_wiki_evidence`, with
+`read_restricted` too for a recall of restricted evidence
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
+
+A `WikiPage` gives each claim in its history a `Veracity`, and a
+`WikiSubjectPage` each claim it shows: how it stands (`accepted`,
+`under_review` or `ended`), the weight of it by the weigher in production,
+the kinds of evidence it rests on and how often each was seen, naming no
+one, when that evidence was last given, and whether its lifetime ran out
+(ADR 0170).
+
+A `WikiPage`, a `WikiSubjectPage` and a `WikiTopic` say in `revision` the
+wiki's revision they were read at: the revision is read before and after,
+and the reading made again when the wiki changed between them, up to five
+times, after which it is a `ConflictError` (ADR 0170).
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -1090,6 +1125,10 @@ refused.
 | `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.page` | `read_wiki_evidence` | `read_restricted` for a page of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.topic` | `read_wiki_evidence` | `read_restricted` for a topic of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence; `run_workflow` when the recall would embed with the wiki's embedding model | `wiki_read`, `restricted_read` |
+| `wiki.embedding` | `read_wiki_evidence` | | `wiki_read` |
+| `wiki.set_embedding` | `judge_wiki` | | `wiki_embedding_set` |
+| `wiki.clear_embedding` | `judge_wiki` | | `wiki_embedding_cleared` |
 | `wiki.submit` | `submit_wiki` |  | `wiki_submitted` |
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |

@@ -1,4 +1,4 @@
-"""Wiki command dispatch for the Azathoth CLI (ADRs 0165 and 0169)."""
+"""Wiki command dispatch for the Azathoth CLI (ADRs 0165, 0169 and 0170)."""
 
 from argparse import Namespace
 from collections.abc import Callable
@@ -10,21 +10,29 @@ from uuid import UUID
 
 from azathoth.cli.parsing.wiki import (
     WIKI_ACTION_ATTRIBUTE,
+    WIKI_ASKED_ATTRIBUTE,
     WIKI_AT_ATTRIBUTE,
     WIKI_COMPARTMENT_ATTRIBUTE,
     WIKI_DECISION_MODELS_ATTRIBUTE,
     WIKI_DEPTH_ATTRIBUTE,
     WIKI_DOCUMENT_ATTRIBUTE,
+    WIKI_EMBEDDING_ACTION,
+    WIKI_EMBEDDING_ACTION_ATTRIBUTE,
+    WIKI_EMBEDDING_CLEAR_ACTION,
+    WIKI_EMBEDDING_SET_ACTION,
+    WIKI_EMBEDDING_SHOW_ACTION,
     WIKI_GRANT_ACTION,
     WIKI_GRANTS_ACTION,
     WIKI_HISTORY_ACTION,
     WIKI_JUDGE_ACTION,
     WIKI_JUDGE_MODELS_ATTRIBUTE,
     WIKI_LIMIT_ATTRIBUTE,
+    WIKI_MODEL_ATTRIBUTE,
     WIKI_OUTPUT_ATTRIBUTE,
     WIKI_PAGE_ACTION,
     WIKI_PRINCIPAL_ATTRIBUTE,
     WIKI_REASONS_ATTRIBUTE,
+    WIKI_RECALL_ACTION,
     WIKI_RECEIPT_ACTION,
     WIKI_RETRY_ATTRIBUTE,
     WIKI_REVOKE_ACTION,
@@ -71,6 +79,10 @@ class WikiHandlers:
     judge: Callable[[int | None, bool, str], int]
     weigh: Callable[[int | None, bool, str], int]
     waiting: Callable[[WikiRole, int | None, bool, str], int]
+    recall: Callable[[str, int, datetime | None, str], int]
+    embedding: Callable[[str], int]
+    set_embedding: Callable[[str, str], int]
+    clear_embedding: Callable[[str], int]
 
 
 def dispatch_wiki_command(
@@ -97,6 +109,14 @@ def dispatch_wiki_command(
     if action == WIKI_PAGE_ACTION:
         return handlers.page(
             cast(UUID, getattr(arguments, WIKI_SUBJECT_ATTRIBUTE)),
+            cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
+            output,
+        )
+
+    if action == WIKI_RECALL_ACTION:
+        return handlers.recall(
+            cast(str, getattr(arguments, WIKI_ASKED_ATTRIBUTE)),
+            cast(int, getattr(arguments, WIKI_LIMIT_ATTRIBUTE)),
             cast(datetime | None, getattr(arguments, WIKI_AT_ATTRIBUTE)),
             output,
         )
@@ -145,6 +165,30 @@ def dispatch_wiki_command(
 
     if action in (WIKI_JUDGE_ACTION, WIKI_WEIGHER_ACTION):
         return _dispatch_role(arguments, WikiRole(action), output, handlers)
+
+    if action == WIKI_EMBEDDING_ACTION:
+        return _dispatch_embedding(arguments, output, handlers)
+
+    return None
+
+
+def _dispatch_embedding(
+    arguments: Namespace,
+    output: str,
+    handlers: WikiHandlers,
+) -> int | None:
+    """Dispatch one command of `wiki embedding`; None when it names no action."""
+
+    action = cast(str | None, getattr(arguments, WIKI_EMBEDDING_ACTION_ATTRIBUTE, None))
+
+    if action == WIKI_EMBEDDING_SHOW_ACTION:
+        return handlers.embedding(output)
+
+    if action == WIKI_EMBEDDING_SET_ACTION:
+        return handlers.set_embedding(cast(str, getattr(arguments, WIKI_MODEL_ATTRIBUTE)), output)
+
+    if action == WIKI_EMBEDDING_CLEAR_ACTION:
+        return handlers.clear_embedding(output)
 
     return None
 

@@ -7,7 +7,9 @@ and their evidence outside any run, to wait for the instance's judge; and
 `grants`, `grant` and `revoke` list and change the compartments each
 principal's runs read. `judge run` runs the judge the wiki names on what
 waits, `weigher run` the weigher on the claims due a weight, and `waiting`
-says what either would run (ADR 0169). Each asks the service API's `wiki`,
+says what either would run (ADR 0169). `recall` finds subjects by a name
+or a description, and `embedding show`, `set` and `clear` name the model it
+recalls descriptions with (ADR 0170). Each asks the service API's `wiki`,
 here or on a remote.
 """
 
@@ -34,15 +36,21 @@ from azathoth.wiki import (
     JudgingAttempt,
     Lifetime,
     LifetimeKind,
+    Matched,
     ReachedSubject,
+    RecallMatch,
+    RecallMethod,
     Receipt,
     ReceiptState,
     ReviewState,
     UnderReview,
+    Veracity,
     VerdictDecision,
     WeighingAttempt,
+    WikiEmbeddingSetting,
     WikiRole,
     WorkflowRevision,
+    render_summary,
 )
 
 _VERDICTS: Final = {
@@ -157,6 +165,46 @@ def _reviewed(
     return [f"  Under review: {_why(review)}" for review in reviews if claim_id in review.claims]
 
 
+def _veracity(
+    veracity: Veracity,
+) -> str:
+    """Return how far a claim may be trusted, in one line."""
+
+    standing = veracity.standing.value.replace("_", " ")
+    weight = (
+        "not weighed"
+        if veracity.weighed_by is None
+        else f"weight {_value(veracity.confidence)} ({_judge(veracity.weighed_by)})"
+    )
+    evidence = "; ".join(
+        f"{seen.items} {seen.kind}{' attested' if seen.attested else ''}, "
+        f"seen {seen.times_seen} time{'' if seen.times_seen == 1 else 's'}"
+        for seen in veracity.evidence
+    )
+    said = [standing, weight, f"evidence {evidence or 'none the reader may see'}"]
+
+    if veracity.last_seen is not None:
+        said.append(f"last seen {veracity.last_seen.isoformat()}")
+
+    if veracity.lapsed:
+        said.append("lifetime run out")
+
+    return "; ".join(said)
+
+
+def _trusted(
+    claim_id: UUID,
+    veracities: tuple[Veracity, ...],
+) -> list[str]:
+    """Return the line saying how far a claim may be trusted, or none."""
+
+    return [
+        f"  Veracity: {_veracity(veracity)}"
+        for veracity in veracities
+        if veracity.claim_id == claim_id
+    ]
+
+
 def render_page(
     page: api.WikiPage,
 ) -> str:
@@ -179,6 +227,7 @@ def render_page(
         covering = "" if standing.covers is None else f", in place of {standing.covers}"
         lines.append(f"  Claim {standing.id}: {_claim(standing, page)}{covering}")
         lines.extend(_reviewed(standing.id, page.under_review))
+        lines.extend(_trusted(standing.id, page.veracity))
 
         base = page.standing.base
 
@@ -186,6 +235,7 @@ def render_page(
             lines.append(f"Underneath: {_value(base.claim.value)}")
             lines.append(f"  Claim {base.id}: {_claim(base, page)}")
             lines.extend(_reviewed(base.id, page.under_review))
+            lines.extend(_trusted(base.id, page.veracity))
 
     lines.append(f"Submissions: {_states(page.receipts)}")
 
@@ -434,10 +484,15 @@ def render_subject_page(
 ) -> str:
     """Return a subject's page, as `azathoth wiki page` prints it: its summary.
 
-    The claims under review follow it, each with why.
+    How far each claim shown may be trusted follows it, then the claims
+    under review, each with why.
     """
 
     lines = [shown.summary]
+
+    if shown.veracity:
+        lines.append("Veracity:")
+        lines.extend(f"  {veracity.claim_id}: {_veracity(veracity)}" for veracity in shown.veracity)
 
     if shown.under_review:
         lines.append("Under review:")
@@ -527,6 +582,92 @@ def render_grants(
     )
 
 
+_RECALLED_BY: Final = {
+    RecallMethod.NAME: "name or alias",
+    RecallMethod.TEXT: "shared words",
+    RecallMethod.EMBEDDINGS: "embeddings",
+}
+"""How `azathoth wiki recall` says a recall searched."""
+
+
+def _match(
+    position: int,
+    match: RecallMatch,
+) -> list[str]:
+    """Return one subject a recall found: how, its summary, and how far each claim is trusted."""
+
+    how = match.matched.value
+
+    if match.matched == Matched.DESCRIPTION and match.score is not None:
+        how = f"{how}, score {match.score:.2f}"
+
+    lines = [f"  {position}. {how}"]
+    lines.extend(f"     {line}" for line in render_summary(match.page).splitlines())
+
+    if match.veracity:
+        lines.append("     Veracity:")
+        lines.extend(
+            f"       {veracity.claim_id}: {_veracity(veracity)}" for veracity in match.veracity
+        )
+
+    return lines
+
+
+def render_recall(
+    shown: api.WikiRecall,
+) -> str:
+    """Return what a recall found, as `azathoth wiki recall` prints it.
+
+    It says what was asked, how and what was searched, and the revision read,
+    then each match in order, best first.
+    """
+
+    answer = shown.answer
+    found = str(len(answer.matches)) if answer.matches else "none"
+    lines = [
+        f"Recall: {json.dumps(answer.asked)}, by {_RECALLED_BY[answer.method]}",
+        f"Searched: {', '.join(answer.searched)}",
+        f"Revision {answer.revision} at {answer.at.isoformat()}",
+        f"Matches: {found}{'' if answer.complete else ', cut at the limit'}",
+    ]
+
+    for position, match in enumerate(answer.matches, start=1):
+        lines.extend(_match(position, match))
+
+    return _sensitive(lines, shown.sensitivity)
+
+
+def _naming(
+    setting: WikiEmbeddingSetting,
+) -> str:
+    """Return one naming or clearing of the embedding model, in one line."""
+
+    named = setting.model if setting.model is not None else "cleared"
+    by = f" by {setting.set_by}" if setting.set_by is not None else ""
+
+    return f"{setting.set_at.isoformat()} {named}{by}"
+
+
+def render_embedding(
+    shown: api.WikiEmbeddingModel,
+) -> str:
+    """Return the wiki's embedding model, as `azathoth wiki embedding show` prints it."""
+
+    setting = shown.setting
+
+    if setting is None or setting.model is None:
+        lines = ["The wiki names no embedding model; it recalls descriptions by shared words."]
+    else:
+        by = f"by {setting.set_by} at" if setting.set_by is not None else "at"
+        lines = [f"Embedding model: {setting.model}, named {by} {setting.set_at.isoformat()}"]
+
+    if shown.history:
+        lines.append("History:")
+        lines.extend(f"  {_naming(each)}" for each in shown.history)
+
+    return "\n".join(lines)
+
+
 def _json(
     value: object,
 ) -> str:
@@ -601,6 +742,63 @@ def wiki_page(
     print(_json(shown) if output == "json" else render_subject_page(shown))
 
     return 0
+
+
+def wiki_recall(
+    asked: str,
+    limit: int,
+    at: datetime | None,
+    output: str,
+) -> int:
+    """Print the subjects named or described as asked, best first."""
+
+    shown = _asked(lambda wiki: wiki.recall(asked, limit=limit, at=at))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_recall(shown))
+
+    return 0
+
+
+def _embedding_printed(
+    shown: api.WikiEmbeddingModel | None,
+    output: str,
+) -> int:
+    """Print the wiki's embedding model, or return 1 when it was refused."""
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_embedding(shown))
+
+    return 0
+
+
+def wiki_embedding(
+    output: str,
+) -> int:
+    """Print the embedding model the wiki recalls descriptions with, and every naming."""
+
+    return _embedding_printed(_asked(lambda wiki: wiki.embedding()), output)
+
+
+def wiki_set_embedding(
+    model: str,
+    output: str,
+) -> int:
+    """Name the embedding model the wiki recalls descriptions with, and print it."""
+
+    return _embedding_printed(_asked(lambda wiki: wiki.set_embedding(model)), output)
+
+
+def wiki_clear_embedding(
+    output: str,
+) -> int:
+    """Name no embedding model, and print what is named."""
+
+    return _embedding_printed(_asked(lambda wiki: wiki.clear_embedding()), output)
 
 
 def wiki_topic(
@@ -931,16 +1129,22 @@ WIKI_HANDLERS = WikiHandlers(
     judge=wiki_judge,
     weigh=wiki_weigh,
     waiting=wiki_waiting,
+    recall=wiki_recall,
+    embedding=wiki_embedding,
+    set_embedding=wiki_set_embedding,
+    clear_embedding=wiki_clear_embedding,
 )
 """What each `azathoth wiki` command runs."""
 
 
 __all__ = [
     "WIKI_HANDLERS",
+    "render_embedding",
     "render_grants",
     "render_history",
     "render_judging_pass",
     "render_page",
+    "render_recall",
     "render_receipt",
     "render_submissions",
     "render_subject_page",
@@ -953,14 +1157,18 @@ __all__ = [
     "wiki_grants",
     "wiki_history",
     "wiki_judge",
+    "wiki_clear_embedding",
     "wiki_clear_workflow",
+    "wiki_embedding",
     "wiki_page",
+    "wiki_recall",
     "wiki_receipt",
     "wiki_revoke",
     "wiki_show",
     "wiki_subjects",
     "wiki_submissions",
     "wiki_submit",
+    "wiki_set_embedding",
     "wiki_set_workflow",
     "wiki_topic",
     "wiki_waiting",

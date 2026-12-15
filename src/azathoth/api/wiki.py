@@ -15,9 +15,10 @@ for a pass that would give its workflow restricted evidence. `azathoth
 wiki` asks these, here or on a remote.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Final, TypeVar
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -25,17 +26,22 @@ from pydantic import ValidationError
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.catalog import Models
+from azathoth.api.errors import BudgetExceededError as BudgetExceededApiError
 from azathoth.api.errors import (
     ConflictError,
     InvalidArgumentError,
     InvalidAuthorError,
     ModelNotAuthorizedError,
     NotFoundError,
+    ProviderConfigurationError,
+    ProviderUnavailableError,
 )
 from azathoth.api.models import (
+    WikiEmbeddingModel,
     WikiJudged,
     WikiJudgingPass,
     WikiPage,
+    WikiRecall,
     WikiReceipt,
     WikiSubjectPage,
     WikiTopic,
@@ -65,6 +71,7 @@ from azathoth.wiki import (
     JudgingAttempt,
     JudgingAttemptOutcome,
     Reader,
+    RecallAnswer,
     Receipt,
     RecordedEvidence,
     RoleModels,
@@ -76,8 +83,10 @@ from azathoth.wiki import (
     WeighOutput,
     WikiAccess,
     WikiConflictError,
+    WikiEmbeddingSetting,
     WikiJudging,
     WikiJudgingError,
+    WikiRepository,
     WikiRole,
     WikiSubmissionError,
     WikiWorkflowSetting,
@@ -90,10 +99,12 @@ from azathoth.wiki import (
     page_of,
     reached_members,
     reached_topics,
+    recall,
     records_given,
     render_summary,
     times_seen,
     weigh_input,
+    would_embed,
 )
 from azathoth.workflows import PRODUCTION_RESULT_EMISSION
 
@@ -165,52 +176,67 @@ class Wiki:
             raise InvalidArgumentError("A time to read the wiki at names its time zone.")
 
         repositories = self._repositories()
-        reading = _access(repositories).read(
-            subject_id, scope=scope, step=None, reader=Reader.anyone(), at=at
-        )
 
-        subject = reading.subject or next(
-            (
-                introduced
+        def reading_at(
+            revision: int,
+        ) -> WikiPage:
+            reading = _access(repositories).read(
+                subject_id, scope=scope, step=None, reader=Reader.anyone(), at=at
+            )
+
+            subject = reading.subject or next(
+                (
+                    introduced
+                    for record in reading.submissions
+                    for introduced in record.submission.subjects
+                    if introduced.id == subject_id
+                ),
+                None,
+            )
+
+            if subject is None:
+                raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+
+            judging = WikiJudging(repositories.wiki)
+            reviews = tuple(
+                review
                 for record in reading.submissions
-                for introduced in record.submission.subjects
-                if introduced.id == subject_id
-            ),
-            None,
-        )
+                if (review := judging.review(record.id, reading.at)) is not None
+            )
 
-        if subject is None:
-            raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+            weigher = _in_production(repositories, WikiRole.WEIGHER)
 
-        judging = WikiJudging(repositories.wiki)
-        reviews = tuple(
-            review
-            for record in reading.submissions
-            if (review := judging.review(record.id, reading.at)) is not None
-        )
+            return WikiPage(
+                revision=revision,
+                veracity=tuple(
+                    judging.veracity(
+                        entry.record.id, at=reading.at, weigher=weigher, reader=Reader.anyone()
+                    )
+                    for entry in reading.history
+                ),
+                subject=subject,
+                scope=reading.scope,
+                at=reading.at,
+                standing=reading.standing,
+                history=reading.history,
+                submissions=reading.submissions,
+                receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
+                under_review=reviews,
+                sensitivity=_label(
+                    item
+                    for record in (
+                        *(
+                            judged
+                            for shown in reading.submissions
+                            for judged in (shown, *judged_records(repositories.wiki, shown.id))
+                        ),
+                        *(made for review in reviews for made in _reviewed(repositories, review)),
+                    )
+                    for item in record.evidence
+                ),
+            )
 
-        return WikiPage(
-            subject=subject,
-            scope=reading.scope,
-            at=reading.at,
-            standing=reading.standing,
-            history=reading.history,
-            submissions=reading.submissions,
-            receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
-            under_review=reviews,
-            sensitivity=_label(
-                item
-                for record in (
-                    *(
-                        judged
-                        for shown in reading.submissions
-                        for judged in (shown, *judged_records(repositories.wiki, shown.id))
-                    ),
-                    *(made for review in reviews for made in _reviewed(repositories, review)),
-                )
-                for item in record.evidence
-            ),
-        )
+        return _consistent(repositories.wiki, reading_at)
 
     def page(
         self,
@@ -236,32 +262,47 @@ class Wiki:
 
         when = _moment(at)
         repositories = self._repositories()
-        page = page_of(repositories.wiki, subject_id, reader=Reader.anyone(), at=when)
-        shown = (*page.links, *page.backlinks, *page.topics, *page.members)
 
-        if page.subject is None and not (page.claims or shown):
-            raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+        def page_at(
+            revision: int,
+        ) -> WikiSubjectPage:
+            page = page_of(repositories.wiki, subject_id, reader=Reader.anyone(), at=when)
+            shown = (*page.links, *page.backlinks, *page.topics, *page.members)
 
-        claims = [standing.claim for standing in page.claims if standing.claim is not None]
-        judging = WikiJudging(repositories.wiki)
-        reviews = tuple(
-            review
-            for submission_id in dict.fromkeys(
-                claim.submission_id for claim in (*claims, *(link.claim for link in shown))
+            if page.subject is None and not (page.claims or shown):
+                raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
+
+            claims = [standing.claim for standing in page.claims if standing.claim is not None]
+            judging = WikiJudging(repositories.wiki)
+            reviews = tuple(
+                review
+                for submission_id in dict.fromkeys(
+                    claim.submission_id for claim in (*claims, *(link.claim for link in shown))
+                )
+                if (review := judging.review(submission_id, when)) is not None
             )
-            if (review := judging.review(submission_id, when)) is not None
-        )
 
-        return WikiSubjectPage(
-            page=page,
-            summary=render_summary(page),
-            under_review=reviews,
-            sensitivity=_shown(
-                repositories,
-                (*claims, *(link.claim for link in shown)),
-                tuple(made for review in reviews for made in _reviewed(repositories, review)),
-            ),
-        )
+            weigher = _in_production(repositories, WikiRole.WEIGHER)
+
+            return WikiSubjectPage(
+                revision=revision,
+                veracity=tuple(
+                    judging.veracity(claim_id, at=when, weigher=weigher, reader=Reader.anyone())
+                    for claim_id in dict.fromkeys(
+                        claim.id for claim in (*claims, *(link.claim for link in shown))
+                    )
+                ),
+                page=page,
+                summary=render_summary(page),
+                under_review=reviews,
+                sensitivity=_shown(
+                    repositories,
+                    (*claims, *(link.claim for link in shown)),
+                    tuple(made for review in reviews for made in _reviewed(repositories, review)),
+                ),
+            )
+
+        return _consistent(repositories.wiki, page_at)
 
     def topic(
         self,
@@ -295,22 +336,247 @@ class Wiki:
         repositories = self._repositories()
         wiki = repositories.wiki
         reader = Reader.anyone()
-        page = page_of(wiki, topic_id, reader=reader, at=when)
 
-        if page.subject is None and not (page.claims or page.backlinks or page.members):
-            raise NotFoundError(f"The wiki keeps nothing of subject {topic_id}.")
+        def topic_at(
+            revision: int,
+        ) -> WikiTopic:
+            page = page_of(wiki, topic_id, reader=reader, at=when)
 
-        topics = reached_topics(wiki, topic_id, reader=reader, at=when, depth=depth)
-        members = reached_members(wiki, topic_id, reader=reader, at=when, depth=depth)
+            if page.subject is None and not (page.claims or page.backlinks or page.members):
+                raise NotFoundError(f"The wiki keeps nothing of subject {topic_id}.")
 
-        return WikiTopic(
-            subject_id=topic_id,
-            subject=page.subject,
-            at=when,
-            topics=topics,
-            members=members,
-            sensitivity=_shown(repositories, (reached.via for reached in (*topics, *members))),
+            topics = reached_topics(wiki, topic_id, reader=reader, at=when, depth=depth)
+            members = reached_members(wiki, topic_id, reader=reader, at=when, depth=depth)
+
+            return WikiTopic(
+                subject_id=topic_id,
+                subject=page.subject,
+                at=when,
+                revision=revision,
+                topics=topics,
+                members=members,
+                sensitivity=_shown(repositories, (reached.via for reached in (*topics, *members))),
+            )
+
+        return _consistent(wiki, topic_at)
+
+    def recall(
+        self,
+        asked: str,
+        *,
+        limit: int = 10,
+        at: datetime | None = None,
+    ) -> WikiRecall:
+        """Return what the wiki knows of what was asked, as `azathoth wiki recall` prints it.
+
+        Each subject whose name or alias is what was asked is a match, those
+        named so first. When none is, what was asked is a description,
+        matched by the embedding model the wiki names, its vectors kept in
+        `wiki_embeddings`, or by shared words when none is named or it could
+        not be asked, which the answer's `searched` then says. Each match
+        comes with its page and each claim's veracity at `at`, now when it
+        is not given, its confidence the weigher in production's weight. At
+        most `limit` are returned; the answer says whether it is complete.
+        Every compartment is read, of any label, and the label is the most
+        sensitive of the evidence of the claims shown (ADR 0170).
+
+        It is the `read_wiki_evidence` action, for a recall of restricted
+        evidence the `read_restricted` action too, and, since embeddings
+        spend, when the recall would embed with the wiki's embedding model
+        the `run_workflow` action too: when a model is named, nothing the
+        reader may see is named as asked, and a text it would compare has
+        no vector kept.
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `asked` is empty or too long, `limit` is
+                below 1 or above `MAX_RECALLED`, or `at` names no time zone.
+        """
+
+        when = _moment(at)
+        repositories = self._repositories()
+        weigher = _in_production(repositories, WikiRole.WEIGHER)
+        named = repositories.wiki_embeddings.current()
+        embedder = (
+            None
+            if named is None or named.model is None
+            else _ModelEmbedder(model=named.model, models=self._models)
         )
+
+        def recalled(
+            revision: int,
+        ) -> WikiRecall:
+            def answered(
+                by: _ModelEmbedder | None,
+            ) -> RecallAnswer:
+                try:
+                    return recall(
+                        repositories.wiki,
+                        asked,
+                        reader=Reader.anyone(),
+                        at=when,
+                        weigher=weigher,
+                        limit=limit,
+                        embedder=by,
+                        cache=repositories.wiki_embeddings,
+                    )
+                except ValueError as exc:
+                    raise InvalidArgumentError(str(exc)) from exc
+
+            if embedder is None:
+                answer = answered(None)
+            else:
+                try:
+                    answer = answered(embedder)
+                except _EMBEDDING_FAILURES as exc:
+                    fallen = answered(None)
+                    answer = fallen.model_copy(
+                        update={"searched": (*fallen.searched, f"not by {embedder.model}: {exc}")}
+                    )
+
+            return WikiRecall(
+                answer=answer.model_copy(update={"revision": revision}),
+                sensitivity=_shown(
+                    repositories,
+                    (
+                        claim
+                        for match in answer.matches
+                        for claim in (
+                            *(
+                                standing.claim
+                                for standing in match.page.claims
+                                if standing.claim is not None
+                            ),
+                            *(
+                                link.claim
+                                for link in (
+                                    *match.page.links,
+                                    *match.page.topics,
+                                    *match.page.members,
+                                )
+                            ),
+                        )
+                    ),
+                ),
+            )
+
+        return _consistent(repositories.wiki, recalled)
+
+    def _would_embed(
+        self,
+        asked: str,
+        *,
+        at: datetime | None = None,
+    ) -> bool:
+        """Return whether `recall` would ask the wiki's embedding model, embedding nothing.
+
+        It would when a model is named, nothing is named or aliased as asked,
+        and a text it would compare has no vector kept for the model. A
+        remote tells from it, before a recall runs, whether to ask
+        `run_workflow` too (ADR 0170); it is no call of the service API.
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `at` names no time zone.
+        """
+
+        when = _moment(at)
+        repositories = self._repositories()
+        named = repositories.wiki_embeddings.current()
+
+        if named is None or named.model is None:
+            return False
+
+        return would_embed(
+            repositories.wiki,
+            asked,
+            reader=Reader.anyone(),
+            at=when,
+            model=named.model,
+            cache=repositories.wiki_embeddings,
+        )
+
+    def embedding(
+        self,
+    ) -> WikiEmbeddingModel:
+        """Return the embedding model the wiki recalls descriptions with, and every naming.
+
+        It is the `read_wiki_evidence` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return _embedding(self._repositories())
+
+    def set_embedding(
+        self,
+        model: str,
+    ) -> WikiEmbeddingModel:
+        """Name the embedding model the wiki recalls descriptions with.
+
+        It must be an embedding model served now and authorized by the
+        portfolio. Who names it, as the author the instance records, and
+        when, are recorded; every earlier naming is kept.
+
+        It is the `judge_wiki` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: The model is not named by provider, or is
+                not an embedding model.
+            NotFoundError: No configured provider serves the model.
+            ModelNotAuthorizedError: The portfolio does not authorize it.
+            ProviderConfigurationError: A provider is configured in a way
+                that cannot be used.
+            ProviderUnavailableError: A provider could not be asked.
+        """
+
+        try:
+            asked = WikiEmbeddingSetting(
+                model=model, set_by=_recorded_author(self._author), set_at=datetime.now(UTC)
+            )
+        except ValidationError as exc:
+            raise InvalidArgumentError(_first_error(exc)) from exc
+
+        if ModelModality.EMBEDDINGS.value not in self._models.get(model).output_modalities:
+            raise InvalidArgumentError(f"Model {model!r} is not an embedding model.")
+
+        repositories = self._repositories()
+
+        if repositories.portfolio.get(model) is None:
+            raise ModelNotAuthorizedError(f"Model {model!r} is not authorized.")
+
+        repositories.wiki_embeddings.record(asked)
+
+        return _embedding(repositories)
+
+    def clear_embedding(
+        self,
+    ) -> WikiEmbeddingModel:
+        """Name no embedding model, so descriptions are recalled by shared words.
+
+        Every naming before is kept, and so are the vectors.
+
+        It is the `judge_wiki` action (ADR 0170).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The wiki names none.
+        """
+
+        repositories = self._repositories()
+
+        if repositories.wiki_embeddings.current() is None:
+            raise NotFoundError("The wiki names no embedding model.")
+
+        repositories.wiki_embeddings.record(
+            WikiEmbeddingSetting(
+                model=None, set_by=_recorded_author(self._author), set_at=datetime.now(UTC)
+            )
+        )
+
+        return _embedding(repositories)
 
     def receipt(
         self,
@@ -1005,7 +1271,20 @@ def _access(
 ) -> WikiAccess:
     """Return the wiki the repositories keep, with the trees' memory and the grants."""
 
-    return WikiAccess(repositories.wiki, repositories.run_memory, repositories.wiki_grants)
+    return access_of(repositories)
+
+
+def access_of(
+    repositories: Repositories,
+) -> WikiAccess:
+    """Return what reaches the wiki of these repositories, its weigher the one in production."""
+
+    return WikiAccess(
+        repositories.wiki,
+        repositories.run_memory,
+        repositories.wiki_grants,
+        weigher=lambda: _in_production(repositories, WikiRole.WEIGHER),
+    )
 
 
 def _receipt(
@@ -1030,6 +1309,45 @@ def _recorded_author(
         return str(author())
     except InvalidAuthorError:
         return None
+
+
+def _embedding(
+    repositories: Repositories,
+) -> WikiEmbeddingModel:
+    """Return the embedding model the wiki names now, and every naming."""
+
+    embeddings = repositories.wiki_embeddings
+
+    return WikiEmbeddingModel(setting=embeddings.current(), history=embeddings.history())
+
+
+@dataclass(frozen=True)
+class _ModelEmbedder:
+    """An embedding model a recall asks through the instance's providers, as `models.embed` does.
+
+    What it spends is written to the spend ledger, and budgets apply.
+    """
+
+    model: str
+    models: Models
+
+    def embed(
+        self,
+        texts: tuple[str, ...],
+    ) -> tuple[tuple[float, ...], ...]:
+        """Return one vector per text, in their order."""
+
+        return self.models.embed(self.model, texts).vectors
+
+
+_EMBEDDING_FAILURES: Final = (
+    BudgetExceededApiError,
+    InvalidArgumentError,
+    NotFoundError,
+    ProviderConfigurationError,
+    ProviderUnavailableError,
+)
+"""Why a recall could not ask its embedding model, and fell back to shared words."""
 
 
 def _role(
@@ -1243,6 +1561,38 @@ def _weighed_records(
     return tuple(given.values())
 
 
+_READ_TRIES: Final = 5
+"""How often a reading is tried again when the wiki changes while it is read."""
+
+
+_Read = TypeVar("_Read")
+
+
+def _consistent(
+    wiki: WikiRepository,
+    read: Callable[[int], _Read],
+) -> _Read:
+    """Return a reading made while the wiki stayed at one revision, saying which.
+
+    The revision is read before and after; when the wiki changed between
+    them, the reading is made again.
+
+    Raises:
+        ConflictError: The wiki changed each time it was read.
+    """
+
+    for _ in range(_READ_TRIES):
+        revision = wiki.revision()
+        made = read(revision)
+
+        if wiki.revision() == revision:
+            return made
+
+    raise ConflictError(
+        f"The wiki changed each of the {_READ_TRIES} times it was read; read it again."
+    )
+
+
 def _reviewed(
     repositories: Repositories,
     review: UnderReview,
@@ -1449,4 +1799,5 @@ def _label(
 
 __all__ = [
     "Wiki",
+    "access_of",
 ]

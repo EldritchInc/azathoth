@@ -60,6 +60,11 @@ or removed but how often evidence was seen and each submission made:
 - `history(subject_id)` returns every claim accepted of a subject, with its
   end. `standing(subject_id, scope, at)` works out what stood then: the
   latest base claim standing, and a live overlay in its place.
+- `revision()` is the wiki's revision: 0 until something is kept, then
+  raised once by each write that changes what a reading returns, in the
+  same transaction, and kept in `wiki_revision`. A write that keeps nothing
+  new, such as a submission made again under its key or a weight already
+  kept, leaves it. Grants are kept apart and do not raise it (ADR 0170).
 
 # Seen Again
 
@@ -146,6 +151,14 @@ of a submission that is broken, or waits to be judged again, waits for it:
 once that one is decided, its claims end and break what rests on them, so
 re-judging runs down in dependency order. A verdict rests only on claims
 kept before it, so every walk ends.
+
+`WikiJudging.veracity` says how far a reader may trust a claim at a moment,
+as a `Veracity` (ADR 0170): how it stands, `accepted`, `under_review` or
+`ended`; the named weigher's weight of it for the reader's view while its
+evidence is the evidence weighed, and which revision gave it; the kinds of
+evidence the reader may see that it rests on, attested or not, how many
+items and how often each was seen, naming no one; when that evidence was
+last given; and when its lifetime ends, and whether it has run out.
 
 `WikiJudging.review` says why a decided submission is under review, as an
 `UnderReview`: `broken` while its verdict is broken and it waits to be made
@@ -254,10 +267,38 @@ A step reads a page as its run through `wiki_page`; `WikiAccess.page`
 reads accepted claims only, so what a tree not started for production
 submitted is never on a page.
 
+# Recalling
+
+`recall` asks the wiki what it knows by a name or a description, as a
+reader may see it
+([ADR 0170](../../../docs/adrs/0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)).
+Each subject whose name or alias is what was asked, case and spacing aside,
+is a `RecallMatch`, those named so first, topics among them: its page as
+the reader is shown it, and each claim's `Veracity`. When nothing is named so, what was asked is a description,
+matched against each subject's name, aliases and page summary as the
+reader is shown them: by an `Embedder`'s vectors, best first and no less
+alike than `MIN_SIMILARITY`, or by the share of its words each holds. The
+answer's `method` says which, and each match's `score` how well it
+matched. `WikiEmbeddings` keeps every naming of the embedding model in
+`wiki_embedding_settings`, and each text's vector once per model in
+`wiki_embeddings`; `embedded` embeds only the texts not kept yet. A subject
+is matched only when something of it is visible to the reader, so a reader
+learns nothing of one it may not see, not even that it is kept.
+`visible_subject` says whether it is. A `RecallAnswer` says how it searched
+and what, the wiki's revision it read, and whether it is complete or was
+cut at its limit, 1 to `MAX_RECALLED` subjects; nothing found is an answer
+too.
+
+`would_embed` says, before a recall runs, whether it would embed: only a
+description some of whose texts have no vector kept for the model. A step
+recalls as its run through `wiki_recall`; `WikiAccess.recall` gives each
+claim the weight of the weigher its `weigher` names, and embeds nothing,
+so it matches a description by shared words.
+
 # Reaching the Wiki
 
 A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`,
-`wiki_read` and `wiki_page`, on the `wiki` runtime. An operator reads it,
+`wiki_read`, `wiki_page` and `wiki_recall`, on the `wiki` runtime. An operator reads it,
 its pages and its topics in every compartment, submits outside any run and
 grants compartments through the service API's `wiki`, or `azathoth wiki`,
 here or on a remote.

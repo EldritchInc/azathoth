@@ -138,6 +138,9 @@ VERSION_11_TABLE_NAMES = (
     "wiki_judging_attempts",
     "wiki_weighing_attempts",
     "wiki_rejudgings",
+    "wiki_revision",
+    "wiki_embedding_settings",
+    "wiki_embeddings",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)

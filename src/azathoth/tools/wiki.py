@@ -1,10 +1,11 @@
 """Wiki tools: a step submits to, asks after and reads the wiki, in process (ADR 0165).
 
 A wiki implementation names one of the engine's operations: `submit`,
-`receipt`, `read` or `page` (ADR 0167). It runs only in a step of a run, as that step, so what
-it writes goes where the step's tree writes, keyed by the step's attempt,
-and as the tree's caller. The wiki used is the one made current inside
-`providing_wiki`; otherwise, the one Azathoth's own environment configures.
+`receipt`, `read`, `page` (ADR 0167) or `recall` (ADR 0170). It runs only in
+a step of a run, as that step, so what it writes goes where the step's tree
+writes, keyed by the step's attempt, and as the tree's caller. The wiki used
+is the one made current inside `providing_wiki`; otherwise, the one
+Azathoth's own environment configures.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from azathoth.tools.exceptions import ToolExecutionError, UnsupportedToolRuntime
 from azathoth.tools.implementation import (
     WIKI_PAGE_OPERATION,
     WIKI_READ_OPERATION,
+    WIKI_RECALL_OPERATION,
     WIKI_RECEIPT_OPERATION,
     WIKI_SUBMIT_OPERATION,
     WIKI_TOOL_RUNTIME,
@@ -188,6 +190,29 @@ class WikiToolExecutor:
                 "page": page.model_dump(mode="json", exclude_none=True),
                 "summary": render_summary(page),
             }
+
+        if implementation.entrypoint == WIKI_RECALL_OPERATION:
+            asked = inputs.get("asked")
+            limit = inputs.get("limit", 10)
+
+            if not isinstance(asked, str):
+                raise ToolExecutionError(
+                    f"Tool implementation {implementation.id} was given asked {asked!r}; what "
+                    "a recall asks by is text."
+                )
+
+            if isinstance(limit, bool) or not isinstance(limit, int):
+                raise ToolExecutionError(
+                    f"Tool implementation {implementation.id} was given limit {limit!r}; a "
+                    "limit is a whole number."
+                )
+
+            try:
+                answer = await asyncio.to_thread(access.recall, asked, step=step, limit=limit)
+            except ValueError as exc:
+                raise ToolExecutionError(str(exc)) from exc
+
+            return {"answer": answer.model_dump(mode="json", exclude_none=True)}
 
         raise ToolExecutionError(
             f"Tool implementation {implementation.id} names operation "

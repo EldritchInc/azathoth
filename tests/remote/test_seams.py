@@ -322,6 +322,8 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "wiki_workflow_cleared",
         "wiki_verdict",
         "wiki_weight",
+        "wiki_embedding_set",
+        "wiki_embedding_cleared",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -381,6 +383,8 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.WIKI_WORKFLOW_CLEARED: Action.JUDGE_WIKI,
         AuditEventKind.WIKI_VERDICT: Action.JUDGE_WIKI,
         AuditEventKind.WIKI_WEIGHT: Action.JUDGE_WIKI,
+        AuditEventKind.WIKI_EMBEDDING_SET: Action.JUDGE_WIKI,
+        AuditEventKind.WIKI_EMBEDDING_CLEARED: Action.JUDGE_WIKI,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 

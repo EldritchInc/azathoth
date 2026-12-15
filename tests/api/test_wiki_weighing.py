@@ -18,12 +18,14 @@ from uuid import UUID
 import pytest
 
 from azathoth import api
+from azathoth.api.wiki import access_of
 from azathoth.context import RunModels, run_models
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import LanguageModelRegistry, ModelPricing
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import (
     CONTRACT_SCHEMAS,
+    ClaimStanding,
     JudgingAttemptOutcome,
     WeighInput,
     WikiJudging,
@@ -216,6 +218,23 @@ def test_a_weigher_run_is_given_its_input_and_may_use_only_its_roles_models(
 
     assert given.claim.record.id == claim_id
     assert given.models.judge_models == (identifier(MODELS["weighing"][0]),)
+
+
+def test_a_steps_recall_gives_the_weight_of_the_weigher_in_production(
+    weighing: api.Azathoth,
+    location: str,
+) -> None:
+    standing(weighing, location, "Take Neptune Ave.")
+    access = access_of(open_repositories(location))
+
+    (before,) = access.recall("The way home from NetCost", step=None).matches[0].veracity
+
+    weigher = weighed_by(weighing, location, "weighing")
+    weighing.wiki.weigh()
+    (after,) = access.recall("The way home from NetCost", step=None).matches[0].veracity
+
+    assert (before.confidence, before.weighed_by) == (None, None)
+    assert (after.confidence, after.weighed_by) == ({"trust": 3}, weigher)
 
 
 def test_a_limit_weighs_that_many_and_says_how_many_are_still_due(
@@ -426,3 +445,29 @@ def test_what_is_due_names_the_most_sensitive_label_a_pass_would_weigh(
 
     assert weighing.wiki.waiting(role=WikiRole.WEIGHER).sensitivity == Sensitivity.RESTRICTED
     assert weighing.wiki.waiting(role=WikiRole.WEIGHER, limit=1).sensitivity is None
+
+
+# What readers are told
+
+
+def test_readings_and_pages_carry_each_claims_veracity_with_the_weighers_weight(
+    weighing: api.Azathoth,
+    location: str,
+) -> None:
+    weigher = weighed_by(weighing, location, "weighing")
+    claim_id = standing(weighing, location, "Take Neptune Ave.")
+
+    (before,) = weighing.wiki.read(SUBJECT).veracity
+
+    assert (before.claim_id, before.standing, before.weighed_by) == (
+        claim_id,
+        ClaimStanding.ACCEPTED,
+        None,
+    )
+
+    weighing.wiki.weigh()
+    (read,) = weighing.wiki.read(SUBJECT).veracity
+    (paged,) = weighing.wiki.page(SUBJECT).veracity
+
+    assert (read.confidence, read.weighed_by) == ({"trust": 3}, weigher)
+    assert paged == read

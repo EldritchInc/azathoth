@@ -19,6 +19,7 @@ from azathoth.wiki import (
     ClaimHistory,
     JudgingAttempt,
     ReachedSubject,
+    RecallAnswer,
     Receipt,
     Rejudging,
     Standing,
@@ -26,8 +27,10 @@ from azathoth.wiki import (
     SubjectPage,
     SubmissionRecord,
     UnderReview,
+    Veracity,
     VerdictDecision,
     WeighingAttempt,
+    WikiEmbeddingSetting,
     WikiRole,
     WikiWorkflowSetting,
     WorkflowRevision,
@@ -2944,6 +2947,8 @@ class WikiPage(ApiModel):
 
     scope: str = Field(description="The scope read; empty for the subject as a whole.")
 
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
+
     at: datetime = Field(description="When what stands was worked out.")
 
     standing: Standing = Field(
@@ -2966,6 +2971,12 @@ class WikiPage(ApiModel):
         default=(),
         description="The submissions shown that are under review, in the same order, and why "
         "(ADR 0169).",
+    )
+
+    veracity: tuple[Veracity, ...] = Field(
+        default=(),
+        description="How far each claim in its history may be trusted, in the same order "
+        "(ADR 0170).",
     )
 
     sensitivity: Sensitivity | None = Field(
@@ -3003,6 +3014,28 @@ class WikiReceipt(ApiModel):
     )
 
 
+class WikiEmbeddingModel(ApiModel):
+    """The embedding model the wiki recalls descriptions with, and every naming (ADR 0170)."""
+
+    setting: WikiEmbeddingSetting | None = Field(
+        description="The model named now, or None when none is.",
+    )
+
+    history: tuple[WikiEmbeddingSetting, ...] = Field(
+        description="Every naming and clearing, in the order they were made.",
+    )
+
+
+class WikiRecall(ApiModel):
+    """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
+
+    answer: RecallAnswer
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence shown, or None when internal.",
+    )
+
+
 class WikiSubjectPage(ApiModel):
     """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
 
@@ -3010,10 +3043,17 @@ class WikiSubjectPage(ApiModel):
 
     summary: str = Field(description="The page in a few lines, written from its claims alone.")
 
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
+
     under_review: tuple[UnderReview, ...] = Field(
         default=(),
         description="The submissions of the claims shown that are under review, and why "
         "(ADR 0169).",
+    )
+
+    veracity: tuple[Veracity, ...] = Field(
+        default=(),
+        description="How far each claim shown may be trusted, each once (ADR 0170).",
     )
 
     sensitivity: Sensitivity | None = Field(
@@ -3137,6 +3177,8 @@ class WikiTopic(ApiModel):
     subject_id: UUID
 
     subject: Subject | None = Field(description="The subject, or None when it is not kept.")
+
+    revision: int = Field(ge=0, description="The wiki's revision it was read at (ADR 0170).")
 
     at: datetime = Field(description="When what stands was worked out.")
 
@@ -3400,6 +3442,8 @@ __all__ = [
     "WorkflowSummary",
     "WikiPage",
     "WikiReceipt",
+    "WikiEmbeddingModel",
+    "WikiRecall",
     "WikiSubjectPage",
     "WikiJudged",
     "WikiJudgingPass",

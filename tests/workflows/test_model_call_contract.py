@@ -83,6 +83,7 @@ MODEL_CALLS = {
 """Every call that asks a model: where it is, what it asks, and of what."""
 
 NOT_MODEL_CALLS = {
+    ("azathoth/api/wiki.py", "_ModelEmbedder.embed", "embed", "self.models"),
     ("azathoth/cli/embeddings.py", "embed_texts", "embed", "instance.models"),
     ("azathoth/remote/listings.py", "visible", "decide", "policy"),
     (
@@ -92,8 +93,10 @@ NOT_MODEL_CALLS = {
         "self.seams.policy",
     ),
     ("azathoth/remote/service.py", "action_permissions", "decide", "policy"),
+    ("azathoth/wiki/embeddings.py", "embedded", "embed", "embedder"),
 }
-"""Calls by the same names that ask no model: the API's own embed, and policies."""
+"""Calls by the same names that ask no model themselves: the API's own embed, the wiki's
+recall reaching it, and policies."""
 
 WORKFLOW_ID = UUID("c1640000-0000-4000-8000-000000000001")
 
