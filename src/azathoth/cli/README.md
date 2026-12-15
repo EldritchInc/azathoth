@@ -203,6 +203,10 @@ azathoth
 │   ├── page <SUBJECT_ID>
 │   │   ├── --at <TIME>
 │   │   └── --output text|json
+│   ├── recall <ASKED>
+│   │   ├── --limit <COUNT>
+│   │   ├── --at <TIME>
+│   │   └── --output text|json
 │   ├── topic <SUBJECT_ID>
 │   │   ├── --depth <LEVELS>
 │   │   ├── --at <TIME>
@@ -236,22 +240,29 @@ azathoth
 │   │       ├── --limit <COUNT>
 │   │       ├── --retry
 │   │       └── --output text|json
-│   └── weigher
+│   ├── weigher
+│   │   ├── show
+│   │   │   └── --output text|json
+│   │   ├── set <WORKFLOW_ID>
+│   │   │   ├── --judge-model <MODEL_IDENTIFIER>
+│   │   │   ├── --decision-model <MODEL_IDENTIFIER>
+│   │   │   └── --output text|json
+│   │   ├── clear
+│   │   │   └── --output text|json
+│   │   ├── run
+│   │   │   ├── --limit <COUNT>
+│   │   │   ├── --retry
+│   │   │   └── --output text|json
+│   │   └── waiting
+│   │       ├── --limit <COUNT>
+│   │       ├── --retry
+│   │       └── --output text|json
+│   └── embedding
 │       ├── show
 │       │   └── --output text|json
-│       ├── set <WORKFLOW_ID>
-│       │   ├── --judge-model <MODEL_IDENTIFIER>
-│       │   ├── --decision-model <MODEL_IDENTIFIER>
+│       ├── set <MODEL_IDENTIFIER>
 │       │   └── --output text|json
-│       ├── clear
-│       │   └── --output text|json
-│       ├── run
-│       │   ├── --limit <COUNT>
-│       │   ├── --retry
-│       │   └── --output text|json
-│       └── waiting
-│           ├── --limit <COUNT>
-│           ├── --retry
+│       └── clear
 │           └── --output text|json
 │
 ├── judge
@@ -4152,6 +4163,52 @@ Both take `--at <TIME>`, end with `Sensitivity: restricted` when they show
 restricted evidence, and print the service API's `WikiSubjectPage` or
 `WikiTopic` given `--output json`.
 
+`wiki recall <ASKED>` finds what the wiki knows by a name or a description
+(ADR 0170). Each subject whose name or alias is what was asked, case and
+spacing aside, is a match, those named so first. When none is, what was
+asked is a description, matched against each subject's name, aliases and
+page summary by the embedding model the wiki names, or by the words they
+share when it names none. Each match prints its summary and how far each
+claim may be trusted, as `wiki page` says it:
+
+```text
+Recall: "the park", by name or alias
+Searched: subject names, aliases
+Revision 4 at <TIME>
+Matches: 1
+  1. alias
+     Asser Levy Park
+       {"route": "Neptune Ave"}
+     Veracity:
+       <CLAIM_ID>: accepted; not weighed; evidence 1 document, seen 2 times; last seen <TIME>
+```
+
+A description's match says its score: the share of the description's words
+it holds, or how alike their vectors are. `--limit <COUNT>`, 1 to 50 and 10
+by default, caps how many are printed, and `Matches` then says the answer
+was cut at the limit. When the embedding model cannot be asked, the recall
+matches by shared words and `Searched` says why. Nothing found is an answer
+too, saying what was searched. It takes `--at <TIME>`, ends with
+`Sensitivity: restricted` when it shows restricted evidence, and prints the
+service API's `WikiRecall` given `--output json`.
+
+`wiki embedding show` says which embedding model the wiki recalls
+descriptions with, and every naming; `wiki embedding set <MODEL>` names one,
+which must be an embedding model served now and authorized by the
+portfolio; and `wiki embedding clear` names none, so descriptions are
+recalled by shared words. Each prints what is named after, and every naming
+is kept, by whom and when:
+
+```text
+Embedding model: openrouter/example/words, named by <AUTHOR> at <TIME>
+History:
+  <TIME> openrouter/example/words by <AUTHOR>
+```
+
+Clearing when none is named is refused, and `--output json` prints the
+service API's `WikiEmbeddingModel`. Vectors are kept once per text and
+model, so naming a model again reuses them.
+
 `wiki history <SUBJECT_ID>` lists every claim accepted of the subject, in
 any scope, with how it ended, if it has; `wiki submissions <SUBJECT_ID>`
 every submission naming it, and where each stands; and `wiki receipt
@@ -4321,13 +4378,16 @@ same way unless it may see every item its judge was given, and `wiki
 submit` says what was decided of a submission made again, never why.
 
 Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
-`set`, `clear` and `run` of `judge` and `weigher` is the remote's
-`read_wiki_evidence` action, and a reading, a page, a topic, a receipt or
-what waits, of restricted evidence, its `read_restricted` action too;
-`submit` is its `submit_wiki` action, `grant` and `revoke` its `grant_wiki`
-action, and naming, clearing or running a judge or weigher its `judge_wiki`
-action, with its `read_restricted` action too for a pass that would give
-its workflow restricted evidence. A pass answers while the command waits, so `--limit`
+`set`, `clear` and `run` of `judge` and `weigher`, and the `set` and
+`clear` of `embedding` is the remote's `read_wiki_evidence` action, and a
+reading, a page, a topic, a recall, a receipt or what waits, of restricted
+evidence, its `read_restricted` action too; `submit` is its `submit_wiki`
+action, `grant` and `revoke` its `grant_wiki` action, and naming, clearing
+or running a judge or weigher, or naming or clearing the embedding model,
+its `judge_wiki` action, with its `read_restricted` action too for a pass
+that would give its workflow restricted evidence. A recall that would embed
+is its `run_workflow` action too, since embedding spends: a model is named,
+nothing is named as asked, and a text it would compare has no vector kept. A pass answers while the command waits, so `--limit`
 keeps one on a remote short. A remote submits as the principal it
 authenticated, so evidence that says it comes from the caller is attested.
 

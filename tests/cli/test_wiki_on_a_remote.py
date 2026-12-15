@@ -1,4 +1,4 @@
-"""Tests that `azathoth wiki` says the same here and on a remote (ADRs 0140, 0165 and 0169).
+"""Tests that `azathoth wiki` says the same here and on a remote (ADRs 0140, 0165, 0169, 0170).
 
 A script of wiki commands runs twice from one start, here over one database
 and on a remote serving a copy of it, and each step must print the same
@@ -24,7 +24,8 @@ from tests.api.test_wiki import submission as introducing
 from tests.cli.test_catalog_on_a_remote import ALPHA
 from tests.cli.test_every_command_on_a_remote import TOKEN_VARIABLE, URL, comparable, said
 from tests.cli.test_remote_option import Reaching
-from tests.cli.test_wiki_workflow_commands import JEV, serve
+from tests.cli.test_wiki_recall_commands import WORDS, serve
+from tests.cli.test_wiki_workflow_commands import JEV
 from tests.cli.test_workflow_run import configure_database
 from tests.remote.test_call_routes import ERIS, Served
 from tests.wiki.test_wiki_contracts import JUDGE_WORKFLOW_ID, WEIGHER_WORKFLOW_ID, fitting_workflow
@@ -41,9 +42,10 @@ def started(
     """Hold an accepted submission, one waiting and a grant here, copy them to a remote `origin`.
 
     The instance holds a judge and a weigher, both in production, and the
-    word count workflow; the providers here and at the remote serve Alpha, Beta and
-    Jev, and the portfolio authorizes Alpha and Jev. Return the accepted
-    submission's ID and the waiting one's.
+    word count workflow; the providers here and at the remote serve Alpha,
+    Beta, Jev and the Words embedding model, and the portfolio authorizes
+    Alpha, Jev and Words. Return the accepted submission's ID and the
+    waiting one's.
     """
 
     serve(monkeypatch)
@@ -60,6 +62,7 @@ def started(
         instance.workflows.import_document(fitting_workflow(WikiRole.WEIGHER))
         instance.portfolio.add(ALPHA.identifier)
         instance.portfolio.add(JEV.identifier)
+        instance.portfolio.add(WORDS.identifier)
         instance.remotes.add("origin", URL, token_variable=TOKEN_VARIABLE)
 
     WikiJudging(open_repositories(here).wiki).record_verdict(accepted, verdict(), judge=JUDGE)
@@ -108,6 +111,17 @@ def script(
         ("wiki", "page", MISSING),
         ("wiki", "topic", subject, "--depth", "2"),
         ("wiki", "topic", subject, "--depth", "9"),
+        ("wiki", "recall", "The way home from NetCost"),
+        ("wiki", "recall", "Neptune Ave", "--at", "2026-12-08T13:00:00Z", "--output", "json"),
+        ("wiki", "recall", "Coney Island", "--limit", "1"),
+        ("wiki", "recall", "Neptune Ave", "--limit", "0"),
+        ("wiki", "embedding", "show"),
+        ("wiki", "embedding", "set", WORDS.identifier),
+        ("wiki", "embedding", "set", ALPHA.identifier),
+        ("wiki", "embedding", "show", "--output", "json"),
+        ("wiki", "embedding", "clear"),
+        ("wiki", "embedding", "clear"),
+        ("wiki", "embedding", "show"),
         ("wiki", "receipt", str(accepted)),
         ("wiki", "receipt", str(accepted), "--output", "json"),
         ("wiki", "receipt", str(accepted), "--no-reasons"),
@@ -169,6 +183,9 @@ def test_every_wiki_command_says_the_same_here_and_on_a_remote(
         ("wiki", "show", MISSING),
         ("wiki", "page", MISSING),
         ("wiki", "topic", str(SUBJECT), "--depth", "9"),
+        ("wiki", "recall", "Neptune Ave", "--limit", "0"),
+        ("wiki", "embedding", "set", ALPHA.identifier),
+        ("wiki", "embedding", "clear"),
         ("wiki", "receipt", MISSING),
         ("wiki", "submit", "bad.json"),
         ("wiki", "grant", "Alice", ""),
