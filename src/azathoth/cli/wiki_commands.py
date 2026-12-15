@@ -39,6 +39,7 @@ from azathoth.wiki import (
     ReceiptState,
     ReviewState,
     UnderReview,
+    Veracity,
     VerdictDecision,
     WeighingAttempt,
     WikiRole,
@@ -157,6 +158,46 @@ def _reviewed(
     return [f"  Under review: {_why(review)}" for review in reviews if claim_id in review.claims]
 
 
+def _veracity(
+    veracity: Veracity,
+) -> str:
+    """Return how far a claim may be trusted, in one line."""
+
+    standing = veracity.standing.value.replace("_", " ")
+    weight = (
+        "not weighed"
+        if veracity.weighed_by is None
+        else f"weight {_value(veracity.confidence)} ({_judge(veracity.weighed_by)})"
+    )
+    evidence = "; ".join(
+        f"{seen.items} {seen.kind}{' attested' if seen.attested else ''}, "
+        f"seen {seen.times_seen} time{'' if seen.times_seen == 1 else 's'}"
+        for seen in veracity.evidence
+    )
+    said = [standing, weight, f"evidence {evidence or 'none the reader may see'}"]
+
+    if veracity.last_seen is not None:
+        said.append(f"last seen {veracity.last_seen.isoformat()}")
+
+    if veracity.lapsed:
+        said.append("lifetime run out")
+
+    return "; ".join(said)
+
+
+def _trusted(
+    claim_id: UUID,
+    veracities: tuple[Veracity, ...],
+) -> list[str]:
+    """Return the line saying how far a claim may be trusted, or none."""
+
+    return [
+        f"  Veracity: {_veracity(veracity)}"
+        for veracity in veracities
+        if veracity.claim_id == claim_id
+    ]
+
+
 def render_page(
     page: api.WikiPage,
 ) -> str:
@@ -179,6 +220,7 @@ def render_page(
         covering = "" if standing.covers is None else f", in place of {standing.covers}"
         lines.append(f"  Claim {standing.id}: {_claim(standing, page)}{covering}")
         lines.extend(_reviewed(standing.id, page.under_review))
+        lines.extend(_trusted(standing.id, page.veracity))
 
         base = page.standing.base
 
@@ -186,6 +228,7 @@ def render_page(
             lines.append(f"Underneath: {_value(base.claim.value)}")
             lines.append(f"  Claim {base.id}: {_claim(base, page)}")
             lines.extend(_reviewed(base.id, page.under_review))
+            lines.extend(_trusted(base.id, page.veracity))
 
     lines.append(f"Submissions: {_states(page.receipts)}")
 
@@ -434,10 +477,15 @@ def render_subject_page(
 ) -> str:
     """Return a subject's page, as `azathoth wiki page` prints it: its summary.
 
-    The claims under review follow it, each with why.
+    How far each claim shown may be trusted follows it, then the claims
+    under review, each with why.
     """
 
     lines = [shown.summary]
+
+    if shown.veracity:
+        lines.append("Veracity:")
+        lines.extend(f"  {veracity.claim_id}: {_veracity(veracity)}" for veracity in shown.veracity)
 
     if shown.under_review:
         lines.append("Under review:")

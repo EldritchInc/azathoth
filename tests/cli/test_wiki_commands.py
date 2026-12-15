@@ -167,8 +167,12 @@ def test_what_stands_its_history_and_the_submissions_are_shown_once_accepted(
         'At: <TIME>\nStands: {"route": "Neptune Ave"}\n'
         f"  Claim {covering}: overlay, accepted <TIME>, short-lived until <TIME> (stated), "
         f"in place of {base}\n"
+        "  Veracity: accepted; not weighed; evidence 1 document, seen 2 times; "
+        "last seen <TIME>\n"
         'Underneath: {"route": "Neptune Ave"}\n'
         f"  Claim {base}: new_fact, accepted <TIME>, timeless (stated)\n"
+        "  Veracity: accepted; not weighed; evidence 1 document, seen 2 times; "
+        "last seen <TIME>\n"
         "Submissions: 2 accepted\n",
         "",
     )
@@ -319,6 +323,8 @@ def test_a_submission_made_again_says_how_often(
     )
     assert said(capsys, "wiki", "show", str(SUBJECT))[1].endswith(
         f"  Claim {base}: new_fact, accepted <TIME>, timeless (stated), made 3 times\n"
+        "  Veracity: accepted; not weighed; evidence 1 document, seen 3 times; "
+        "last seen <TIME>\n"
         "Submissions: 1 accepted\n"
     )
     assert (
@@ -404,12 +410,19 @@ def test_a_page_and_a_topic_are_printed_from_their_claims(
         ),
     )
     decide(database, first, accepting())
+    made = [entry.record.id for entry in open_repositories(database).wiki.history(SUBJECT)]
+    trusted = "accepted; not weighed; evidence 1 document, seen 1 time; last seen <TIME>"
+    status, printed, err = said(capsys, "wiki", "page", str(SUBJECT))
+    lines = printed.splitlines()
 
-    assert said(capsys, "wiki", "page", str(SUBJECT)) == (
-        0,
-        'The way home from NetCost\n  {"route": "Neptune Ave"}\nTopics: Commutes\n',
-        "",
-    )
+    assert (status, err) == (0, "")
+    assert lines[:4] == [
+        "The way home from NetCost",
+        '  {"route": "Neptune Ave"}',
+        "Topics: Commutes",
+        "Veracity:",
+    ]
+    assert sorted(lines[4:]) == sorted(f"  {claim_id}: {trusted}" for claim_id in made)
     assert said(capsys, "wiki", "topic", str(commutes.id), "--depth", "2") == (
         0,
         "Topic: Commutes\nTopics it is in: none\nMembers:\n  1 The way home from NetCost\n",

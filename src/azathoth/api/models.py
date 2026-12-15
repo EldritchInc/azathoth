@@ -26,6 +26,7 @@ from azathoth.wiki import (
     SubjectPage,
     SubmissionRecord,
     UnderReview,
+    Veracity,
     VerdictDecision,
     WeighingAttempt,
     WikiRole,
@@ -2970,6 +2971,12 @@ class WikiPage(ApiModel):
         "(ADR 0169).",
     )
 
+    veracity: tuple[Veracity, ...] = Field(
+        default=(),
+        description="How far each claim in its history may be trusted, in the same order "
+        "(ADR 0170).",
+    )
+
     sensitivity: Sensitivity | None = Field(
         description="The most sensitive label of the evidence shown, or None when internal.",
     )
@@ -3018,6 +3025,11 @@ class WikiSubjectPage(ApiModel):
         default=(),
         description="The submissions of the claims shown that are under review, and why "
         "(ADR 0169).",
+    )
+
+    veracity: tuple[Veracity, ...] = Field(
+        default=(),
+        description="How far each claim shown may be trusted, each once (ADR 0170).",
     )
 
     sensitivity: Sensitivity | None = Field(

@@ -24,6 +24,7 @@ from azathoth.providers import LanguageModelRegistry, ModelPricing
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import (
     CONTRACT_SCHEMAS,
+    ClaimStanding,
     JudgingAttemptOutcome,
     WeighInput,
     WikiJudging,
@@ -426,3 +427,29 @@ def test_what_is_due_names_the_most_sensitive_label_a_pass_would_weigh(
 
     assert weighing.wiki.waiting(role=WikiRole.WEIGHER).sensitivity == Sensitivity.RESTRICTED
     assert weighing.wiki.waiting(role=WikiRole.WEIGHER, limit=1).sensitivity is None
+
+
+# What readers are told
+
+
+def test_readings_and_pages_carry_each_claims_veracity_with_the_weighers_weight(
+    weighing: api.Azathoth,
+    location: str,
+) -> None:
+    weigher = weighed_by(weighing, location, "weighing")
+    claim_id = standing(weighing, location, "Take Neptune Ave.")
+
+    (before,) = weighing.wiki.read(SUBJECT).veracity
+
+    assert (before.claim_id, before.standing, before.weighed_by) == (
+        claim_id,
+        ClaimStanding.ACCEPTED,
+        None,
+    )
+
+    weighing.wiki.weigh()
+    (read,) = weighing.wiki.read(SUBJECT).veracity
+    (paged,) = weighing.wiki.page(SUBJECT).veracity
+
+    assert (read.confidence, read.weighed_by) == ({"trust": 3}, weigher)
+    assert paged == read

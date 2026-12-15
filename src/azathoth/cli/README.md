@@ -4251,6 +4251,17 @@ Skipped: 1, which this judge revision could not judge before; --retry tries them
 `wiki receipt` lists the attempts that came to no verdict under
 `Attempts`, each with the judge revision, its run and why.
 
+`wiki show` says under each claim standing how far it may be trusted, and
+`wiki page` says it of each claim on the page under `Veracity`: how it
+stands, the weigher's weight of it, the kinds of evidence it rests on and
+how often each was seen, naming no one, when that evidence was last given,
+and whether its lifetime ran out:
+
+```text
+  Claim <CLAIM_ID>: new_fact, accepted <TIME>, timeless (stated)
+  Veracity: accepted; weight {"trust": 3} (workflow <WORKFLOW_ID>, revision 1); evidence 1 document, seen 2 times; last seen <TIME>
+```
+
 What is under review is flagged with why: by `wiki show` under the claim,
 by `wiki page` under `Under review`, and by `wiki receipt`, which also
 names under `Judges Again` the submission a submission made again judges

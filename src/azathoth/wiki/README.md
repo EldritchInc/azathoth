@@ -152,6 +152,14 @@ once that one is decided, its claims end and break what rests on them, so
 re-judging runs down in dependency order. A verdict rests only on claims
 kept before it, so every walk ends.
 
+`WikiJudging.veracity` says how far a reader may trust a claim at a moment,
+as a `Veracity` (ADR 0170): how it stands, `accepted`, `under_review` or
+`ended`; the named weigher's weight of it for the reader's view while its
+evidence is the evidence weighed, and which revision gave it; the kinds of
+evidence the reader may see that it rests on, attested or not, how many
+items and how often each was seen, naming no one; when that evidence was
+last given; and when its lifetime ends, and whether it has run out.
+
 `WikiJudging.review` says why a decided submission is under review, as an
 `UnderReview`: `broken` while its verdict is broken and it waits to be made
 again, `rejudging` while the latest submission made again of it waits to be

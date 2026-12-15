@@ -30,7 +30,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from azathoth.revisions import json_digest
 from azathoth.wiki.compartments import Reader
@@ -73,6 +73,56 @@ class ReviewState(StrEnum):
 
     INSUFFICIENT = "insufficient"
     """It was judged again and found short of evidence, which leaves its claims standing."""
+
+
+class ClaimStanding(StrEnum):
+    """How a claim stands for a reader (ADR 0170)."""
+
+    ACCEPTED = "accepted"
+    """It stands, and its verdict holds."""
+
+    UNDER_REVIEW = "under_review"
+    """It stands at its last accepted value while its submission is under review."""
+
+    ENDED = "ended"
+    """It no longer stands: it ended, or its lifetime ran out."""
+
+
+class EvidenceKindSeen(BaseModel):
+    """How many items of one kind of evidence a claim rests on, and how often they were seen.
+
+    It names no one: what a reader learns of evidence it may not see is how
+    much of what kind there is, never who gave it.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    kind: str
+    attested: bool
+    items: int = Field(ge=1)
+    times_seen: int = Field(ge=1)
+
+
+class Veracity(BaseModel):
+    """How far a reader may trust a claim: its standing, its weight, what it rests on (ADR 0170).
+
+    `confidence` is the named weigher's weight for the reader's view while
+    the claim's evidence is the evidence weighed, or None. `evidence` counts
+    the kinds of evidence the reader may see; `last_seen` is when any of it
+    was last given. `lapsed` says its lifetime ran out by when it was read.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    claim_id: UUID
+    standing: ClaimStanding
+    confidence: JsonValue = None
+    weighed_by: WorkflowRevision | None = None
+    evidence: tuple[EvidenceKindSeen, ...] = ()
+    accepted_at: AwareDatetime
+    last_seen: AwareDatetime | None = None
+    lifetime_ends: AwareDatetime | None = None
+    lapsed: bool = False
 
 
 class UnderReview(BaseModel):
@@ -612,6 +662,65 @@ class WikiJudging:
 
         return record.evidence if reader is None else reader.visible(record.evidence)
 
+    def veracity(
+        self,
+        claim_id: UUID,
+        *,
+        at: datetime,
+        weigher: WorkflowRevision | None = None,
+        reader: Reader | None = None,
+    ) -> Veracity:
+        """Return how far a reader may trust a claim at a moment (ADR 0170).
+
+        A claim standing is under review while its submission is. Its
+        confidence is `weigher`'s weight for the reader's view, when one is
+        named and weighed the evidence as it is, and its evidence is counted
+        by kind of what the reader may see, naming no one.
+
+        Raises:
+            WikiJudgingError: The claim is not kept.
+        """
+
+        history = self._wiki.claim(claim_id)
+
+        if history is None:
+            raise WikiJudgingError(f"Claim {claim_id} is not kept.")
+
+        if not history.stands_at(at):
+            standing = ClaimStanding.ENDED
+        else:
+            review = self.review(history.record.submission_id, at)
+            standing = (
+                ClaimStanding.UNDER_REVIEW
+                if review is not None and claim_id in review.claims
+                else ClaimStanding.ACCEPTED
+            )
+
+        weight = None if weigher is None else self.weight(claim_id, weigher=weigher, reader=reader)
+        evidence = self.claim_evidence(claim_id, reader)
+        kinds: dict[tuple[str, bool], tuple[int, int]] = {}
+
+        for item in evidence:
+            items, times = kinds.get((item.evidence.kind, item.attested), (0, 0))
+            kinds[(item.evidence.kind, item.attested)] = (items + 1, times + item.seen.times)
+
+        until = history.record.claim.lifetime.until
+
+        return Veracity(
+            claim_id=claim_id,
+            standing=standing,
+            confidence=None if weight is None else weight.weight,
+            weighed_by=None if weight is None else weight.weigher,
+            evidence=tuple(
+                EvidenceKindSeen(kind=kind, attested=attested, items=items, times_seen=times)
+                for (kind, attested), (items, times) in sorted(kinds.items())
+            ),
+            accepted_at=history.record.accepted_at,
+            last_seen=max((item.seen.last_given_at for item in evidence), default=None),
+            lifetime_ends=until,
+            lapsed=until is not None and until <= at,
+        )
+
     def record_weight(
         self,
         claim_id: UUID,
@@ -680,8 +789,11 @@ class WikiJudging:
 
 
 __all__ = [
+    "ClaimStanding",
+    "EvidenceKindSeen",
     "ReviewState",
     "UnderReview",
+    "Veracity",
     "WikiJudging",
     "WikiJudgingError",
     "evidence_digest",

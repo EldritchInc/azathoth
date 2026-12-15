@@ -599,6 +599,13 @@ run, through the standard wiki tools.
 | `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
 | `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
 
+A `WikiPage` gives each claim in its history a `Veracity`, and a
+`WikiSubjectPage` each claim it shows: how it stands (`accepted`,
+`under_review` or `ended`), the weight of it by the weigher in production,
+the kinds of evidence it rests on and how often each was seen, naming no
+one, when that evidence was last given, and whether its lifetime ran out
+(ADR 0170).
+
 A `WikiPage`, a `WikiSubjectPage` and a `WikiTopic` say in `revision` the
 wiki's revision they were read at: the revision is read before and after,
 and the reading made again when the wiki changed between them, up to five

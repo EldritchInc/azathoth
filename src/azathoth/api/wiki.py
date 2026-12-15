@@ -195,8 +195,16 @@ class Wiki:
                 if (review := judging.review(record.id, reading.at)) is not None
             )
 
+            weigher = _in_production(repositories, WikiRole.WEIGHER)
+
             return WikiPage(
                 revision=revision,
+                veracity=tuple(
+                    judging.veracity(
+                        entry.record.id, at=reading.at, weigher=weigher, reader=Reader.anyone()
+                    )
+                    for entry in reading.history
+                ),
                 subject=subject,
                 scope=reading.scope,
                 at=reading.at,
@@ -265,8 +273,16 @@ class Wiki:
                 if (review := judging.review(submission_id, when)) is not None
             )
 
+            weigher = _in_production(repositories, WikiRole.WEIGHER)
+
             return WikiSubjectPage(
                 revision=revision,
+                veracity=tuple(
+                    judging.veracity(claim_id, at=when, weigher=weigher, reader=Reader.anyone())
+                    for claim_id in dict.fromkeys(
+                        claim.id for claim in (*claims, *(link.claim for link in shown))
+                    )
+                ),
                 page=page,
                 summary=render_summary(page),
                 under_review=reviews,
