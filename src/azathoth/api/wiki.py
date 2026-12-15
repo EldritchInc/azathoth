@@ -37,6 +37,7 @@ from azathoth.api.models import (
     WikiJudged,
     WikiJudgingPass,
     WikiPage,
+    WikiRecall,
     WikiReceipt,
     WikiSubjectPage,
     WikiTopic,
@@ -92,6 +93,7 @@ from azathoth.wiki import (
     page_of,
     reached_members,
     reached_topics,
+    recall,
     records_given,
     render_summary,
     times_seen,
@@ -350,6 +352,78 @@ class Wiki:
             )
 
         return _consistent(wiki, topic_at)
+
+    def recall(
+        self,
+        asked: str,
+        *,
+        limit: int = 10,
+        at: datetime | None = None,
+    ) -> WikiRecall:
+        """Return what the wiki knows of what was asked, as `azathoth wiki recall` prints it.
+
+        Each subject whose name or alias is what was asked is a match, those
+        named so first, with its page and each claim's veracity at `at`, now
+        when it is not given, its confidence the weigher in production's
+        weight. At most `limit` are returned; the answer says whether it is
+        complete. Every compartment is read, of any label, and the label is
+        the most sensitive of the evidence of the claims shown (ADR 0170).
+
+        It is the `read_wiki_evidence` action, and for a recall of
+        restricted evidence the `read_restricted` action too.
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: `asked` is empty or too long, `limit` is
+                below 1 or above `MAX_RECALLED`, or `at` names no time zone.
+        """
+
+        when = _moment(at)
+        repositories = self._repositories()
+        weigher = _in_production(repositories, WikiRole.WEIGHER)
+
+        def recalled(
+            revision: int,
+        ) -> WikiRecall:
+            try:
+                answer = recall(
+                    repositories.wiki,
+                    asked,
+                    reader=Reader.anyone(),
+                    at=when,
+                    weigher=weigher,
+                    limit=limit,
+                )
+            except ValueError as exc:
+                raise InvalidArgumentError(str(exc)) from exc
+
+            return WikiRecall(
+                answer=answer.model_copy(update={"revision": revision}),
+                sensitivity=_shown(
+                    repositories,
+                    (
+                        claim
+                        for match in answer.matches
+                        for claim in (
+                            *(
+                                standing.claim
+                                for standing in match.page.claims
+                                if standing.claim is not None
+                            ),
+                            *(
+                                link.claim
+                                for link in (
+                                    *match.page.links,
+                                    *match.page.topics,
+                                    *match.page.members,
+                                )
+                            ),
+                        )
+                    ),
+                ),
+            )
+
+        return _consistent(repositories.wiki, recalled)
 
     def receipt(
         self,

@@ -588,6 +588,7 @@ run, through the standard wiki tools.
 | `wiki.receipt(submission_id, *, reasons=True)` | A `WikiReceipt`: where one submission stands. |
 | `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
 | `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
+| `wiki.recall(asked, *, limit=10, at=None)` | A `WikiRecall`: the subjects named or aliased as asked, each with its page and each claim's veracity. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
@@ -598,6 +599,16 @@ run, through the standard wiki tools.
 | `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
 | `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
 | `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
+
+`wiki.recall` asks the wiki what it knows by a name: each subject whose
+name or alias is what was asked, case and spacing aside, those named so
+first, with its page and each claim's veracity, read in every compartment.
+The `WikiRecall` holds the `RecallAnswer`, which says what was searched,
+the revision read and whether it is complete or was cut at `limit`, and
+the most sensitive label of the evidence of the claims shown. Asking by
+nothing, or by more than 1,000 characters, or a `limit` outside 1 to 50,
+is an `InvalidArgumentError`. On a remote it is `read_wiki_evidence`, with
+`read_restricted` too for a recall of restricted evidence (ADR 0170).
 
 A `WikiPage` gives each claim in its history a `Veracity`, and a
 `WikiSubjectPage` each claim it shows: how it stands (`accepted`,
@@ -1102,6 +1113,7 @@ refused.
 | `wiki.receipt` | `read_wiki_evidence` | `read_restricted` for a receipt of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.page` | `read_wiki_evidence` | `read_restricted` for a page of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.topic` | `read_wiki_evidence` | `read_restricted` for a topic of restricted evidence | `wiki_read`, `restricted_read` |
+| `wiki.recall` | `read_wiki_evidence` | `read_restricted` for a recall of restricted evidence | `wiki_read`, `restricted_read` |
 | `wiki.submit` | `submit_wiki` |  | `wiki_submitted` |
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |

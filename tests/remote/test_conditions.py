@@ -500,3 +500,22 @@ def test_a_receipt_whose_reasons_rest_on_restricted_evidence_is_told_only_its_de
     assert decided.json()["receipt"]["state"] == "rejected"
     assert decided.json()["receipt"]["withheld"] is True
     assert decided.json()["receipt"]["verdict"] is None
+
+
+def test_a_recall_of_restricted_evidence_is_sent_only_to_who_may_read_it(
+    remote: Remote,
+) -> None:
+    accepted(remote, "ada", Sensitivity.RESTRICTED)
+    served = remote.served(Action.READ_RESTRICTED)
+
+    assert served.call("wiki.recall", {"asked": ROUTE.name}).status == 403
+
+    nothing = served.call("wiki.recall", {"asked": "Coney Island"})
+
+    assert nothing.status == 200
+    assert nothing.json()["answer"]["matches"] == []
+    assert asked(served) == [
+        Action.READ_WIKI_EVIDENCE,
+        Action.READ_RESTRICTED,
+        Action.READ_WIKI_EVIDENCE,
+    ]

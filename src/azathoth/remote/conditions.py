@@ -269,6 +269,11 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
         after=_restricted_result,
     ),
     ConditionCheck(
+        "wiki.recall",
+        _also("wiki.recall", "for a recall of restricted evidence"),
+        after=_restricted_result,
+    ),
+    ConditionCheck(
         "wiki.judge",
         _also("wiki.judge", "for a pass over restricted evidence"),
         before=_judges_restricted_evidence,

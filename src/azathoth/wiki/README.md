@@ -267,6 +267,19 @@ A step reads a page as its run through `wiki_page`; `WikiAccess.page`
 reads accepted claims only, so what a tree not started for production
 submitted is never on a page.
 
+# Recalling
+
+`recall` asks the wiki what it knows by a name, as a reader may see it
+(ADR 0170). Each subject whose name or alias is that name, case and
+spacing aside, is a `RecallMatch`, those named so first, topics among them:
+its page as the reader is shown it, and each claim's `Veracity`. A subject
+is matched only when something of it is visible to the reader, so a reader
+learns nothing of one it may not see, not even that it is kept.
+`visible_subject` says whether it is. A `RecallAnswer` says how it searched
+and what, the wiki's revision it read, and whether it is complete or was
+cut at its limit, 1 to `MAX_RECALLED` subjects; nothing found is an answer
+too.
+
 # Reaching the Wiki
 
 A step reaches it through the standard tools `wiki_submit`, `wiki_receipt`,

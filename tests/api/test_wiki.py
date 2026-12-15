@@ -301,6 +301,54 @@ def test_a_page_of_nothing_kept_is_not_found_and_a_topic_is_walked_one_to_eight_
         instance.wiki.topic(SUBJECT, depth=9)
 
 
+# Recalling
+
+
+def test_a_recall_finds_subjects_by_name_with_their_pages_and_veracity(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+
+    recalled = instance.wiki.recall(ROUTE.name.upper())
+    (match,) = recalled.answer.matches
+
+    assert match.subject == ROUTE
+    assert [link.subject for link in match.page.links] == [PARK]
+    assert len(match.veracity) == 3
+    assert recalled.answer.revision == open_repositories(location).wiki.revision()
+    assert recalled.sensitivity is None
+    assert instance.wiki.recall("Coney Island").answer.matches == ()
+
+
+def test_a_recall_of_restricted_evidence_says_so(
+    instance: api.Azathoth,
+    location: str,
+) -> None:
+    linked(location, instance)
+    told = instance.wiki.submit(
+        Submission(
+            claims=(claim(PARK.id),),
+            evidence=(evidence(content={"said": "Open dawn to dusk."}),),
+        ),
+        sensitivity=Sensitivity.RESTRICTED,
+    )
+    accept(location, told.receipt.submission_id)
+
+    assert instance.wiki.recall(PARK.name).sensitivity == Sensitivity.RESTRICTED
+    assert instance.wiki.recall(ROUTE.name).sensitivity is None
+
+
+def test_a_recall_asks_by_something_and_answers_with_1_to_50_subjects(
+    instance: api.Azathoth,
+) -> None:
+    with pytest.raises(api.InvalidArgumentError, match="1 to 1000 characters"):
+        instance.wiki.recall(" ")
+
+    with pytest.raises(api.InvalidArgumentError, match="not 0"):
+        instance.wiki.recall("Commutes", limit=0)
+
+
 # The revision read
 
 

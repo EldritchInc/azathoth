@@ -19,6 +19,7 @@ from azathoth.wiki import (
     ClaimHistory,
     JudgingAttempt,
     ReachedSubject,
+    RecallAnswer,
     Receipt,
     Rejudging,
     Standing,
@@ -3012,6 +3013,16 @@ class WikiReceipt(ApiModel):
     )
 
 
+class WikiRecall(ApiModel):
+    """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
+
+    answer: RecallAnswer
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the evidence shown, or None when internal.",
+    )
+
+
 class WikiSubjectPage(ApiModel):
     """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
 
@@ -3418,6 +3429,7 @@ __all__ = [
     "WorkflowSummary",
     "WikiPage",
     "WikiReceipt",
+    "WikiRecall",
     "WikiSubjectPage",
     "WikiJudged",
     "WikiJudgingPass",

@@ -116,6 +116,11 @@ RESTRICTED_TOPIC: Final = Condition(
     when="for a topic of restricted evidence",
 )
 
+RESTRICTED_RECALL: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a recall of restricted evidence",
+)
+
 RESTRICTED_WAITING: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for what waits of restricted evidence",
@@ -464,6 +469,12 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         "wiki.topic",
         (Action.READ_WIKI_EVIDENCE,),
         also=(RESTRICTED_TOPIC,),
+        audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "wiki.recall",
+        (Action.READ_WIKI_EVIDENCE,),
+        also=(RESTRICTED_RECALL,),
         audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
     ),
     ServiceCall("wiki.submit", (Action.SUBMIT_WIKI,), audit=(AuditEventKind.WIKI_SUBMITTED,)),

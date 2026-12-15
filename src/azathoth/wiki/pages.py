@@ -128,6 +128,20 @@ def _named(
     return None
 
 
+def visible_subject(
+    wiki: WikiRepository,
+    reader: Reader,
+    subject_id: UUID,
+) -> Subject | None:
+    """Return a kept subject when something of it is visible to the reader, or None (ADR 0170).
+
+    A reader is told of a subject, even that it is kept, only when it may
+    see something submitted of it.
+    """
+
+    return _named(wiki, reader, subject_id)
+
+
 def _standing(
     history: tuple[ClaimHistory, ...],
     subject_id: UUID,
@@ -370,4 +384,5 @@ __all__ = [
     "reached_members",
     "reached_topics",
     "render_summary",
+    "visible_subject",
 ]

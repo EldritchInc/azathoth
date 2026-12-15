@@ -71,6 +71,16 @@ from azathoth.wiki.pages import (
     reached_members,
     reached_topics,
     render_summary,
+    visible_subject,
+)
+from azathoth.wiki.recall import (
+    MAX_ASKED_LENGTH,
+    MAX_RECALLED,
+    NameMatched,
+    RecallAnswer,
+    RecallMatch,
+    RecallMethod,
+    recall,
 )
 from azathoth.wiki.roles import (
     MAX_ROLE_MODELS,
@@ -139,6 +149,13 @@ from azathoth.wiki.storage import (
 )
 
 __all__ = [
+    "MAX_ASKED_LENGTH",
+    "MAX_RECALLED",
+    "NameMatched",
+    "RecallAnswer",
+    "RecallMatch",
+    "RecallMethod",
+    "visible_subject",
     "InMemoryWikiJudgingAttempts",
     "InMemoryWikiWeighingAttempts",
     "JudgingAttempt",
@@ -173,6 +190,7 @@ __all__ = [
     "page_of",
     "reached_members",
     "reached_topics",
+    "recall",
     "render_summary",
     "MAX_ALIASES",
     "MAX_COMPARTMENTS",
