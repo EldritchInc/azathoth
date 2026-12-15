@@ -27,9 +27,10 @@ reader is of the evidence that reader may see, kept under its view.
 """
 
 from datetime import UTC, datetime
+from enum import StrEnum
 from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from azathoth.revisions import json_digest
 from azathoth.wiki.compartments import Reader
@@ -58,6 +59,55 @@ from azathoth.wiki.storage import (
 
 class WikiJudgingError(ValueError):
     """A verdict or a weight cannot be kept as it stands."""
+
+
+class ReviewState(StrEnum):
+    """Why a decided submission is under review (ADR 0169)."""
+
+    BROKEN = "broken"
+    """Its verdict is broken; it waits to be made again, by the next pass or once what it
+    rests on is judged again."""
+
+    REJUDGING = "rejudging"
+    """It was made again and waits to be judged again."""
+
+    INSUFFICIENT = "insufficient"
+    """It was judged again and found short of evidence, which leaves its claims standing."""
+
+
+class UnderReview(BaseModel):
+    """A decided submission under review: its claims standing, and why (ADR 0169).
+
+    Readers see its claims' last accepted values, flagged with this.
+    `broken_by` is the end of a claim its verdict rested on; `rejudging` is
+    the submission made again to judge it again, the latest of a chain;
+    `missing` is what that one was found short of. A reader not shown the
+    verdict's reasons is shown neither the end nor what was missing.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    submission_id: UUID
+    claims: tuple[UUID, ...] = Field(
+        description="Its claims standing, shown with their last accepted values.",
+    )
+    state: ReviewState
+    broken_by: ClaimEnd | None = Field(
+        default=None,
+        description="The end of a claim its verdict rested on, or None where reasons are withheld.",
+    )
+    rejudging: UUID | None = None
+    missing: tuple[str, ...] = ()
+
+    def withheld(
+        self,
+    ) -> "UnderReview":
+        """Return this review without the end that broke the verdict, or what was missing.
+
+        Both are the verdict's reasons.
+        """
+
+        return self.model_copy(update={"broken_by": None, "missing": ()})
 
 
 def _by_submitted(
@@ -196,14 +246,13 @@ class WikiJudging:
     ) -> tuple[ClaimEnd, ...]:
         """Return the ends a decision of a submission made again makes of the one it judges again.
 
-        Its claims still standing end, rejudged by the submission made again,
-        unless the decision finds the evidence insufficient; any other
-        submission ends none.
+        The claims still standing of every submission it judges again, back
+        through any judged again before and found short of evidence, end,
+        rejudged by the submission made again, unless the decision finds the
+        evidence insufficient too; any other submission ends none.
         """
 
-        rejudging = self._wiki.rejudging(submission_id)
-
-        if rejudging is None or decision == VerdictDecision.INSUFFICIENT:
+        if decision == VerdictDecision.INSUFFICIENT:
             return ()
 
         return tuple(
@@ -213,8 +262,105 @@ class WikiJudging:
                 ended_at=now,
                 by=submission_id,
             )
-            for history in self._claims_of(rejudging.rejudges)
+            for earlier in self._judged_again(submission_id)
+            for history in self._claims_of(earlier)
             if history.stands_at(now)
+        )
+
+    def _judged_again(
+        self,
+        submission_id: UUID,
+    ) -> tuple[UUID, ...]:
+        """Return the submissions a submission made again judges again, latest first.
+
+        A submission made again may judge again one that was itself made
+        again; the chain ends at the submission first made.
+        """
+
+        chain: list[UUID] = []
+        rejudging = self._wiki.rejudging(submission_id)
+
+        while rejudging is not None:
+            chain.append(rejudging.rejudges)
+            rejudging = self._wiki.rejudging(rejudging.rejudges)
+
+        return tuple(chain)
+
+    def review(
+        self,
+        submission_id: UUID,
+        at: datetime | None = None,
+    ) -> UnderReview | None:
+        """Return why a decided submission is under review at a moment, or None when it is not.
+
+        It is under review while its verdict is broken and it waits to be
+        made again, while the submission made again of it, or the latest of
+        a chain of them, waits to be judged again, and once that one is found
+        short of evidence, which leaves its claims standing. It names the
+        claims of its own still standing, the end that broke its verdict,
+        the submission made again, and what was missing.
+        """
+
+        moment = at if at is not None else datetime.now(UTC)
+        decided = self._wiki.verdict(submission_id)
+
+        if decided is None or decided.decided_at > moment:
+            return None
+
+        mine = self._claims_of(submission_id)
+        standing = tuple(history.record.id for history in mine if history.stands_at(moment))
+        latest = self._wiki.rejudged(submission_id)
+
+        if latest is None or latest.at > moment:
+            made = {history.record.id for history in mine} | {submission_id}
+            end = next(
+                (
+                    history.end
+                    for claim_id in decided.verdict.rests_on
+                    if (history := self._wiki.claim(claim_id)) is not None
+                    and _breaks(history.end, made, moment)
+                ),
+                None,
+            )
+
+            if end is None:
+                return None
+
+            return UnderReview(
+                submission_id=submission_id,
+                claims=standing,
+                state=ReviewState.BROKEN,
+                broken_by=end,
+            )
+
+        rejudging = latest
+
+        while (further := self._wiki.rejudged(rejudging.submission_id)) is not None and (
+            further.at <= moment
+        ):
+            rejudging = further
+
+        verdict = self._wiki.verdict(rejudging.submission_id)
+
+        if verdict is not None and verdict.decided_at <= moment:
+            if verdict.verdict.decision != VerdictDecision.INSUFFICIENT:
+                return None
+
+            return UnderReview(
+                submission_id=submission_id,
+                claims=standing,
+                state=ReviewState.INSUFFICIENT,
+                broken_by=latest.broken_by,
+                rejudging=rejudging.submission_id,
+                missing=verdict.verdict.missing,
+            )
+
+        return UnderReview(
+            submission_id=submission_id,
+            claims=standing,
+            state=ReviewState.REJUDGING,
+            broken_by=latest.broken_by,
+            rejudging=rejudging.submission_id,
         )
 
     def _claims_of(
@@ -534,6 +680,8 @@ class WikiJudging:
 
 
 __all__ = [
+    "ReviewState",
+    "UnderReview",
     "WikiJudging",
     "WikiJudgingError",
     "evidence_digest",

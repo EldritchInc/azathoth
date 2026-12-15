@@ -7,7 +7,9 @@ submission naming the verdict and the end that broke it. A verdict resting
 on a standing claim of a submission that is broken, or waits to be judged
 again, waits for it, so re-judging runs down in dependency order. Deciding
 a submission made again ends the standing claims of the one it judges
-again, unless its evidence is found insufficient.
+again, unless its evidence is found insufficient. While a decided submission
+waits to be made again or judged again, or once it is judged again and
+found short of evidence, it is under review, with why.
 """
 
 import itertools
@@ -24,11 +26,13 @@ from azathoth.wiki import (
     InMemoryWikiRepository,
     Lifetime,
     Rejudging,
+    ReviewState,
     RoleModels,
     SQLiteWikiRepository,
     Submission,
     SubmissionKind,
     SubmissionRecord,
+    UnderReview,
     Verdict,
     VerdictDecision,
     WikiConflictError,
@@ -136,15 +140,18 @@ def _submission(
 def corrected(
     wiki: WikiRepository,
     rests_on: tuple[UUID, ...] = (),
+    *,
+    scope: str = "",
+    at: datetime = LATER,
 ) -> UUID:
-    """Accept a correction of the route in the unscoped place, later; return its claim."""
+    """Accept a correction of the route in a scope, later; return its claim."""
 
-    record = submitted(wiki, _submission(""), at=LATER)
+    record = submitted(wiki, _submission(scope), at=at)
     WikiJudging(wiki).record_verdict(
         record.id,
         accepting(SubmissionKind.CORRECTION, rests_on=rests_on),
         judge=JUDGE,
-        now=LATER,
+        now=at,
     )
 
     return claim_of(wiki, record.id)
@@ -444,3 +451,141 @@ def test_a_rejudging_names_the_verdict_of_what_it_judges_again_and_a_claim_it_re
             broken_by=broken_by.model_copy(update={"claim_id": uuid4()}),
             at=LATEST,
         )
+
+
+# Under review
+
+
+def short_of_evidence(
+    rests_on: tuple[UUID, ...] = (),
+) -> Verdict:
+    """Return the judge's finding that a submission is short of a second source."""
+
+    return Verdict(
+        decision=VerdictDecision.INSUFFICIENT,
+        missing=("A second source.",),
+        judge=JUDGE,
+        rests_on=rests_on,
+    )
+
+
+def test_a_broken_verdict_is_under_review_until_it_is_judged_again(
+    wiki: WikiRepository,
+) -> None:
+    _, base = accepted(wiki)
+    leaning, old = accepted(wiki, "winter", rests_on=(base,))
+    judging = WikiJudging(wiki)
+
+    assert judging.review(leaning, LATER) is None
+
+    corrected(wiki)
+    broken_by = end_of(wiki, base)
+
+    assert broken_by is not None
+    assert judging.review(leaning, LATER) == UnderReview(
+        submission_id=leaning, claims=(old,), state=ReviewState.BROKEN, broken_by=broken_by
+    )
+
+    (again,) = judging.queue_rejudging(LATEST)
+
+    assert judging.review(leaning, LATEST) == UnderReview(
+        submission_id=leaning,
+        claims=(old,),
+        state=ReviewState.REJUDGING,
+        broken_by=broken_by,
+        rejudging=again.submission_id,
+    )
+    earlier = judging.review(leaning, LATER)
+
+    assert earlier is not None and earlier.state == ReviewState.BROKEN
+
+    judging.record_verdict(again.submission_id, accepting(), judge=JUDGE, now=LATEST)
+
+    assert judging.review(leaning, LATEST) is None
+    assert judging.review(again.submission_id, LATEST) is None
+
+
+def test_found_short_of_evidence_when_judged_again_it_stays_under_review(
+    wiki: WikiRepository,
+) -> None:
+    _, base = accepted(wiki)
+    leaning, old = accepted(wiki, "winter", rests_on=(base,))
+    corrected(wiki)
+    judging = WikiJudging(wiki)
+    (again,) = judging.queue_rejudging(LATEST)
+
+    judging.record_verdict(again.submission_id, short_of_evidence(), judge=JUDGE, now=LATEST)
+    review = judging.review(leaning, LATEST)
+
+    assert review is not None
+    assert (review.state, review.claims, review.rejudging, review.missing) == (
+        ReviewState.INSUFFICIENT,
+        (old,),
+        again.submission_id,
+        ("A second source.",),
+    )
+    assert (review.withheld().broken_by, review.withheld().missing) == (None, ())
+    assert review.withheld().state == ReviewState.INSUFFICIENT
+
+
+def test_a_submission_made_again_of_one_made_again_ends_the_claims_first_made(
+    wiki: WikiRepository,
+) -> None:
+    _, base = accepted(wiki)
+    leaning, old = accepted(wiki, "winter", rests_on=(base,))
+    _, spring = accepted(wiki, "spring")
+    corrected(wiki)
+    judging = WikiJudging(wiki)
+    (first,) = judging.queue_rejudging(LATEST)
+    judging.record_verdict(
+        first.submission_id, short_of_evidence(rests_on=(spring,)), judge=JUDGE, now=LATEST
+    )
+    corrected(wiki, scope="spring", at=LATEST)
+
+    (second,) = judging.queue_rejudging(LATEST + timedelta(minutes=1))
+
+    assert second.rejudges == first.submission_id
+    assert judging.review(leaning, LATEST + timedelta(minutes=1)) == UnderReview(
+        submission_id=leaning,
+        claims=(old,),
+        state=ReviewState.REJUDGING,
+        broken_by=first.broken_by,
+        rejudging=second.submission_id,
+    )
+
+    judging.record_verdict(
+        second.submission_id, accepting(), judge=JUDGE, now=LATEST + timedelta(minutes=2)
+    )
+    ended = end_of(wiki, old)
+
+    assert ended is not None and (ended.kind, ended.by) == (
+        ClaimEndKind.REJUDGED,
+        second.submission_id,
+    )
+    assert judging.review(leaning, LATEST + timedelta(minutes=2)) is None
+
+
+def test_a_broken_rejection_is_under_review_with_no_claims(
+    wiki: WikiRepository,
+) -> None:
+    _, base = accepted(wiki)
+    rumour = submitted(wiki, _submission("winter"))
+    WikiJudging(wiki).record_verdict(
+        rumour.id,
+        Verdict(decision=VerdictDecision.REJECT, reason="No.", judge=JUDGE, rests_on=(base,)),
+        judge=JUDGE,
+        now=GIVEN,
+    )
+    corrected(wiki)
+
+    review = WikiJudging(wiki).review(rumour.id, LATER)
+
+    assert review is not None and (review.state, review.claims) == (ReviewState.BROKEN, ())
+
+
+def test_a_submission_waiting_for_its_first_verdict_is_not_under_review(
+    wiki: WikiRepository,
+) -> None:
+    waiting = submitted(wiki, _submission("winter"))
+
+    assert WikiJudging(wiki).review(waiting.id, LATER) is None

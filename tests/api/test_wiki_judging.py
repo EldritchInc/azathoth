@@ -12,7 +12,8 @@ verdict's reasons rest on everything its judge was given, which labels the
 judge's run and the receipt; a receipt asked for without them shows the
 decision only. Once through, a pass makes again each submission whose
 verdict is broken, a claim it rested on having stopped standing, for the
-next pass to judge again.
+next pass to judge again. Readings, pages and receipts flag what is under
+review, with why.
 """
 
 from collections.abc import Iterator
@@ -39,6 +40,7 @@ from azathoth.wiki import (
     JudgeRevision,
     JudgingAttemptOutcome,
     ReceiptState,
+    ReviewState,
     Submission,
     SubmissionKind,
     VerdictDecision,
@@ -481,6 +483,82 @@ def test_a_pass_makes_a_broken_verdict_again_and_the_next_pass_judges_it(
     assert ended is not None and ended.end is not None
     assert (ended.end.kind, ended.end.by) == (ClaimEndKind.REJUDGED, again.submission_id)
     assert judging.wiki.receipt(again.submission_id).receipt.state == ReceiptState.ACCEPTED
+
+
+def broken(
+    judging: api.Azathoth,
+    location: str,
+    sensitivity: Sensitivity | None = None,
+) -> tuple[UUID, UUID]:
+    """Accept a claim resting on one a correction then supersedes; return it and its claim.
+
+    The correction's evidence is labelled `sensitivity`.
+    """
+
+    base = decided_directly(location, submitted(judging, "Take Neptune Ave."))
+    leaning = submitted(judging, "Ocean Pkwy in winter.", scope="winter")
+    old = decided_directly(location, leaning, rests_on=(base,))
+    decided_directly(
+        location,
+        submitted(judging, "Neptune Ave is closed.", sensitivity),
+        kind=SubmissionKind.CORRECTION,
+    )
+
+    return leaning, old
+
+
+def test_a_reading_flags_what_is_under_review_with_why(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    leaning, old = broken(judging, location)
+
+    (review,) = judging.wiki.read(SUBJECT, scope="winter").under_review
+
+    assert (review.submission_id, review.claims, review.state) == (
+        leaning,
+        (old,),
+        ReviewState.BROKEN,
+    )
+    assert review.broken_by is not None and review.broken_by.kind == ClaimEndKind.SUPERSEDED
+
+    judged_by(judging, location, "accepting")
+    (again,) = judging.wiki.judge().rejudging
+    receipt = judging.wiki.receipt(leaning)
+
+    assert receipt.under_review is not None
+    assert (receipt.under_review.state, receipt.under_review.rejudging) == (
+        ReviewState.REJUDGING,
+        again.submission_id,
+    )
+    assert judging.wiki.receipt(again.submission_id).rejudges == leaning
+
+    page = judging.wiki.page(SUBJECT)
+
+    assert [each.submission_id for each in page.under_review] == [leaning]
+
+    judging.wiki.judge()
+
+    assert judging.wiki.read(SUBJECT, scope="winter").under_review == ()
+    assert judging.wiki.receipt(leaning).under_review is None
+
+
+def test_why_rests_on_restricted_evidence_labels_what_shows_it(
+    judging: api.Azathoth,
+    location: str,
+) -> None:
+    leaning, _ = broken(judging, location, Sensitivity.RESTRICTED)
+
+    assert judging.wiki.receipt(leaning).sensitivity == Sensitivity.RESTRICTED
+
+    withheld = judging.wiki.receipt(leaning, reasons=False)
+
+    assert withheld.sensitivity is None
+    assert withheld.under_review is not None
+    assert (withheld.under_review.state, withheld.under_review.broken_by) == (
+        ReviewState.BROKEN,
+        None,
+    )
 
 
 # What waits

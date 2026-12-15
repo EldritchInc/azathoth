@@ -25,6 +25,7 @@ from azathoth.wiki import (
     Subject,
     SubjectPage,
     SubmissionRecord,
+    UnderReview,
     VerdictDecision,
     WeighingAttempt,
     WikiRole,
@@ -2961,6 +2962,12 @@ class WikiPage(ApiModel):
         description="Where each submission stands, in the same order.",
     )
 
+    under_review: tuple[UnderReview, ...] = Field(
+        default=(),
+        description="The submissions shown that are under review, in the same order, and why "
+        "(ADR 0169).",
+    )
+
     sensitivity: Sensitivity | None = Field(
         description="The most sensitive label of the evidence shown, or None when internal.",
     )
@@ -2985,6 +2992,16 @@ class WikiReceipt(ApiModel):
         description="The judge's runs on it that came to no verdict, in the order made (ADR 0169).",
     )
 
+    under_review: UnderReview | None = Field(
+        default=None,
+        description="Why it is under review, or None when it is not (ADR 0169).",
+    )
+
+    rejudges: UUID | None = Field(
+        default=None,
+        description="The submission it was made again to judge again, or None (ADR 0169).",
+    )
+
 
 class WikiSubjectPage(ApiModel):
     """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
@@ -2992,6 +3009,12 @@ class WikiSubjectPage(ApiModel):
     page: SubjectPage
 
     summary: str = Field(description="The page in a few lines, written from its claims alone.")
+
+    under_review: tuple[UnderReview, ...] = Field(
+        default=(),
+        description="The submissions of the claims shown that are under review, and why "
+        "(ADR 0169).",
+    )
 
     sensitivity: Sensitivity | None = Field(
         description="The most sensitive label of the evidence of the claims shown, or None.",

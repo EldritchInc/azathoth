@@ -146,6 +146,17 @@ once that one is decided, its claims end and break what rests on them, so
 re-judging runs down in dependency order. A verdict rests only on claims
 kept before it, so every walk ends.
 
+`WikiJudging.review` says why a decided submission is under review, as an
+`UnderReview`: `broken` while its verdict is broken and it waits to be made
+again, `rejudging` while the latest submission made again of it waits to be
+judged again, and `insufficient` once that one is found short of evidence,
+which leaves its claims standing until a later one decides. It names its
+claims still standing, the end that broke its verdict, the submission made
+again and what was missing; `withheld` drops the end and what was missing,
+which are the verdict's reasons. Deciding a submission made again of one
+made again ends the claims still standing back to the submission first
+made.
+
 `wiki.weigh` runs the weigher the same way on each claim that stands and
 is due a weight: the weigher revision kept no weight of the claim's
 evidence as it is, or that evidence has been seen twice as often as when

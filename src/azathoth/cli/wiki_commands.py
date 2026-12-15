@@ -37,6 +37,8 @@ from azathoth.wiki import (
     ReachedSubject,
     Receipt,
     ReceiptState,
+    ReviewState,
+    UnderReview,
     VerdictDecision,
     WeighingAttempt,
     WikiRole,
@@ -122,6 +124,39 @@ def _states(
     return ", ".join(f"{counted[state]} {state.value}" for state in ReceiptState if counted[state])
 
 
+def _why(
+    review: UnderReview,
+) -> str:
+    """Return why a submission is under review, in one line."""
+
+    end = review.broken_by
+    rested = (
+        ""
+        if end is None
+        else f"its verdict rested on claim {end.claim_id}, {end.kind.value} "
+        f"{end.ended_at.isoformat()}"
+    )
+
+    if review.state == ReviewState.BROKEN:
+        said = "waiting to be judged again"
+    elif review.state == ReviewState.REJUDGING:
+        said = f"being judged again as {review.rejudging}"
+    else:
+        missing = f": {'; '.join(review.missing)}" if review.missing else ""
+        said = f"judged again as {review.rejudging} and found short of evidence{missing}"
+
+    return f"{said}; {rested}" if rested else said
+
+
+def _reviewed(
+    claim_id: UUID,
+    reviews: tuple[UnderReview, ...],
+) -> list[str]:
+    """Return the line flagging a claim under review, or none."""
+
+    return [f"  Under review: {_why(review)}" for review in reviews if claim_id in review.claims]
+
+
 def render_page(
     page: api.WikiPage,
 ) -> str:
@@ -143,12 +178,14 @@ def render_page(
         lines.append(f"Stands: {_value(standing.claim.value)}")
         covering = "" if standing.covers is None else f", in place of {standing.covers}"
         lines.append(f"  Claim {standing.id}: {_claim(standing, page)}{covering}")
+        lines.extend(_reviewed(standing.id, page.under_review))
 
         base = page.standing.base
 
         if page.standing.overlay is not None and base is not None:
             lines.append(f"Underneath: {_value(base.claim.value)}")
             lines.append(f"  Claim {base.id}: {_claim(base, page)}")
+            lines.extend(_reviewed(base.id, page.under_review))
 
     lines.append(f"Submissions: {_states(page.receipts)}")
 
@@ -278,6 +315,12 @@ def render_receipt(
         lines.append("Attempts:")
         lines.extend(f"  {_attempt(attempt)}" for attempt in shown.attempts)
 
+    if shown.rejudges is not None:
+        lines.append(f"Judges Again: {shown.rejudges}")
+
+    if shown.under_review is not None:
+        lines.append(f"Under Review: {_why(shown.under_review)}")
+
     if shown.sensitivity is not None:
         lines.append(f"Sensitivity: {shown.sensitivity.value}")
 
@@ -389,9 +432,22 @@ def _sensitive(
 def render_subject_page(
     shown: api.WikiSubjectPage,
 ) -> str:
-    """Return a subject's page, as `azathoth wiki page` prints it: its summary."""
+    """Return a subject's page, as `azathoth wiki page` prints it: its summary.
 
-    return _sensitive([shown.summary], shown.sensitivity)
+    The claims under review follow it, each with why.
+    """
+
+    lines = [shown.summary]
+
+    if shown.under_review:
+        lines.append("Under review:")
+        lines.extend(
+            f"  {', '.join(str(claim_id) for claim_id in review.claims) or review.submission_id}: "
+            f"{_why(review)}"
+            for review in shown.under_review
+        )
+
+    return _sensitive(lines, shown.sensitivity)
 
 
 def _reached(

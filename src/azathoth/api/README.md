@@ -664,6 +664,21 @@ the evidence insufficient, which leaves them standing. A verdict resting on
 a claim whose own submission waits to be judged again waits for it, so
 re-judging runs down what rests on what, one pass at a time.
 
+A decided submission is under review while its verdict is broken and it
+waits to be made again, while the submission made again waits to be judged
+again, and once that one is found short of evidence, which leaves its
+claims standing. Readers see those claims' last accepted values, flagged
+with an `UnderReview`: its `state` (`broken`, `rejudging` or
+`insufficient`), its claims still standing, the `ClaimEnd` that broke its
+verdict, the submission made again, and what was missing. A `WikiPage`
+lists in `under_review` the submissions it shows that are under review, a
+`WikiSubjectPage` those of the claims it shows, and a `WikiReceipt` its own
+in `under_review`, and in `rejudges` the submission it was made again to
+judge again. Why rests on the submissions that made and ended the claim
+that broke the verdict, so their evidence labels what shows it; a receipt
+given `reasons=False` shows only the state, its claims and the submission
+made again.
+
 A verdict's reasons are worked out from everything its judge was given, in
 every compartment: the submission, the submissions that made what stood
 where it claims, and the earlier refusals of its subjects, as

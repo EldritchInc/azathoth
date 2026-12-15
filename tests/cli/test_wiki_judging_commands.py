@@ -217,6 +217,58 @@ def test_a_pass_lists_what_it_made_again_to_be_judged_again(
     assert judged[2:] == ["Still waiting: 0"]
 
 
+def test_what_is_under_review_is_flagged_with_why(
+    judging: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with api.open(judging) as instance:
+        base = submitted(instance, "Take Neptune Ave.")
+        leaning = submitted(instance, "Ocean Pkwy in winter.", scope="winter")
+        correction = submitted(instance, "Neptune Ave is closed.")
+
+    wiki = open_repositories(str(judging)).wiki
+    decided = WikiJudging(wiki)
+    decided.record_verdict(base, verdict(), judge=JUDGE)
+    (base_claim,) = [
+        history.record.id
+        for history in wiki.history(SUBJECT)
+        if history.record.submission_id == base
+    ]
+    decided.record_verdict(leaning, verdict(rests_on=(base_claim,)), judge=JUDGE)
+    (old,) = [
+        history.record.id
+        for history in wiki.history(SUBJECT)
+        if history.record.submission_id == leaning
+    ]
+    decided.record_verdict(correction, verdict(kind=SubmissionKind.CORRECTION), judge=JUDGE)
+    why = f"its verdict rested on claim {base_claim}, superseded "
+
+    shown = said(capsys, "wiki", "show", str(SUBJECT), "--scope", "winter")[1].splitlines()
+    flagged = shown[shown.index(next(line for line in shown if line.startswith("  Claim "))) + 1]
+
+    assert flagged.startswith(f"  Under review: waiting to be judged again; {why}")
+
+    named(capsys, judging, ANSWERING_ID)
+    said(capsys, "wiki", "judge", "run")
+    receipt = said(capsys, "wiki", "receipt", str(leaning))[1].splitlines()
+    (under,) = [line for line in receipt if line.startswith("Under Review: ")]
+
+    assert under.startswith("Under Review: being judged again as ")
+    assert why in under
+    assert (
+        said(capsys, "wiki", "receipt", str(leaning), "--no-reasons")[1].splitlines()[-1]
+        == (under.split(";")[0])
+    )
+
+    again = under.removeprefix("Under Review: being judged again as ").split(";")[0]
+
+    assert f"Judges Again: {leaning}" in said(capsys, "wiki", "receipt", again)[1].splitlines()
+
+    page = said(capsys, "wiki", "page", str(SUBJECT))[1].splitlines()
+
+    assert page[page.index("Under review:") + 1].startswith(f"  {old}: being judged again as ")
+
+
 def test_a_receipt_lists_the_attempts_that_came_to_no_verdict(
     judging: Path,
     capsys: pytest.CaptureFixture[str],

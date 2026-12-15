@@ -4250,6 +4250,21 @@ Skipped: 1, which this judge revision could not judge before; --retry tries them
 `wiki receipt` lists the attempts that came to no verdict under
 `Attempts`, each with the judge revision, its run and why.
 
+What is under review is flagged with why: by `wiki show` under the claim,
+by `wiki page` under `Under review`, and by `wiki receipt`, which also
+names under `Judges Again` the submission a submission made again judges
+again:
+
+```text
+  Claim <CLAIM_ID>: new_fact, accepted <TIME>, durable (guessed)
+  Under review: being judged again as <SUBMISSION_ID>; its verdict rested on claim <CLAIM_ID>, superseded <TIME>
+```
+
+A claim stays under review while its verdict is broken, while it is being
+judged again, and once it is judged again and found short of evidence,
+which leaves it standing. `wiki receipt --no-reasons` leaves out what the
+verdict rested on and what was missing.
+
 `wiki weigher run` runs the weigher's production revision on each claim
 that stands and is due a weight, oldest first: one with no weight of its
 evidence for that revision, or whose evidence has been seen twice as often

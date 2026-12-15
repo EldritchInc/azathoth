@@ -71,6 +71,7 @@ from azathoth.wiki import (
     Subject,
     Submission,
     SubmissionRecord,
+    UnderReview,
     WeighingAttempt,
     WeighOutput,
     WikiAccess,
@@ -181,6 +182,13 @@ class Wiki:
         if subject is None:
             raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
 
+        judging = WikiJudging(repositories.wiki)
+        reviews = tuple(
+            review
+            for record in reading.submissions
+            if (review := judging.review(record.id, reading.at)) is not None
+        )
+
         return WikiPage(
             subject=subject,
             scope=reading.scope,
@@ -189,10 +197,17 @@ class Wiki:
             history=reading.history,
             submissions=reading.submissions,
             receipts=tuple(_receipt(repositories, record.id) for record in reading.submissions),
+            under_review=reviews,
             sensitivity=_label(
                 item
-                for shown in reading.submissions
-                for record in (shown, *judged_records(repositories.wiki, shown.id))
+                for record in (
+                    *(
+                        judged
+                        for shown in reading.submissions
+                        for judged in (shown, *judged_records(repositories.wiki, shown.id))
+                    ),
+                    *(made for review in reviews for made in _reviewed(repositories, review)),
+                )
                 for item in record.evidence
             ),
         )
@@ -228,11 +243,24 @@ class Wiki:
             raise NotFoundError(f"The wiki keeps nothing of subject {subject_id}.")
 
         claims = [standing.claim for standing in page.claims if standing.claim is not None]
+        judging = WikiJudging(repositories.wiki)
+        reviews = tuple(
+            review
+            for submission_id in dict.fromkeys(
+                claim.submission_id for claim in (*claims, *(link.claim for link in shown))
+            )
+            if (review := judging.review(submission_id, when)) is not None
+        )
 
         return WikiSubjectPage(
             page=page,
             summary=render_summary(page),
-            sensitivity=_shown(repositories, (*claims, *(link.claim for link in shown))),
+            under_review=reviews,
+            sensitivity=_shown(
+                repositories,
+                (*claims, *(link.claim for link in shown)),
+                tuple(made for review in reviews for made in _reviewed(repositories, review)),
+            ),
         )
 
     def topic(
@@ -315,12 +343,19 @@ class Wiki:
             raise NotFoundError(f"The wiki keeps no submission {submission_id}.")
 
         judged = judged_records(repositories.wiki, submission_id) if reasons else ()
+        review = WikiJudging(repositories.wiki).review(submission_id)
+        reviewed = _reviewed(repositories, review) if reasons and review is not None else ()
+        rejudging = repositories.wiki.rejudging(submission_id)
 
         return WikiReceipt(
             receipt=receipt if reasons else receipt.without_verdict(),
-            sensitivity=_label(item for each in (record, *judged) for item in each.evidence),
+            sensitivity=_label(
+                item for each in (record, *judged, *reviewed) for item in each.evidence
+            ),
             times_submitted=record.times_submitted,
             attempts=repositories.wiki_judging_attempts.attempts(submission_id),
+            under_review=review if reasons or review is None else review.withheld(),
+            rejudges=None if rejudging is None else rejudging.rejudges,
         )
 
     def submit(
@@ -1208,6 +1243,34 @@ def _weighed_records(
     return tuple(given.values())
 
 
+def _reviewed(
+    repositories: Repositories,
+    review: UnderReview,
+) -> tuple[SubmissionRecord, ...]:
+    """Return the submissions whose evidence why a submission is under review rests on.
+
+    They made the claim whose end broke its verdict, and that ended it.
+    """
+
+    end = review.broken_by
+
+    if end is None:
+        return ()
+
+    wiki = repositories.wiki
+    named: dict[UUID, None] = {}
+    ended = wiki.claim(end.claim_id)
+
+    if ended is not None:
+        named[ended.record.submission_id] = None
+
+    if end.by is not None:
+        ender = wiki.claim(end.by)
+        named[end.by if ender is None else ender.record.submission_id] = None
+
+    return tuple(made for each in named if (made := wiki.submission(each)) is not None)
+
+
 def _in_production(
     repositories: Repositories,
     role: WikiRole,
@@ -1361,13 +1424,19 @@ def _moment(
 def _shown(
     repositories: Repositories,
     claims: Iterable[ClaimRecord],
+    also: tuple[SubmissionRecord, ...] = (),
 ) -> Sensitivity | None:
-    """Return the most sensitive label of the evidence of the submissions that made some claims."""
+    """Return the most sensitive label of the evidence of the submissions that made some claims.
+
+    The evidence of the submissions in `also` counts too.
+    """
 
     made = {claim.submission_id for claim in claims}
     records = (repositories.wiki.submission(submission_id) for submission_id in made)
 
-    return _label(item for record in records if record is not None for item in record.evidence)
+    return _label(
+        item for record in (*records, *also) if record is not None for item in record.evidence
+    )
 
 
 def _label(
