@@ -197,8 +197,7 @@ see.
   `read_wiki_evidence` action, with `read_restricted` too for restricted
   evidence, submitting `submit_wiki` and granting `grant_wiki`, audited as
   `wiki_read`, `wiki_submitted`, `wiki_granted` and `wiki_revoked`.
-- A submission waits until the instance's judge decides it; running the
-  judge comes later in 1.8.
+- A submission waits until the instance's judge decides it.
 - Evidence seen again is kept once and counted ([ADR 0166](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0166-keep-evidence-seen-again-once-and-count-it.md)):
   each item is named by what it says, from whom, where it is filed, of what
   kind, whether attested and its label, and keeps how often it was seen and
@@ -224,6 +223,43 @@ see.
   `wiki.page` and `wiki.topic`, read them in every compartment; on a
   remote they are `read_wiki_evidence`, with `read_restricted` too for
   restricted evidence.
+
+### Running the Judge and the Weigher
+
+- The wiki names a workflow to judge it and one to weigh it, each with the
+  models its runs may use ([ADR 0169](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)):
+  at least one judge model, a language model, and at least one decision
+  model. `azathoth wiki judge` and `wiki weigher` `show`, `set` and `clear`
+  name them, and every naming is kept. A workflow is named only when its
+  schemas take what the role is given and allow every answer, as published
+  in `docs/schemas`.
+- A run started for a role may use only the models it was given, and so
+  may every child it starts. A step asking any other model sends nothing.
+- `azathoth wiki judge run` runs the judge on each waiting submission,
+  oldest first, and keeps each verdict with its run. A run that fails, or
+  answers with no verdict, is kept as an attempt and skipped until
+  `--retry`; a budget's refusal ends the pass. `wiki receipt` lists the
+  attempts.
+- `azathoth wiki weigher run` weighs each standing claim with no weight
+  from the weigher's revision, and each whose evidence has been seen twice
+  as often as when it was weighed. A later weight is kept beside the
+  earlier one.
+- `wiki judge waiting` and `wiki weigher waiting` say what a pass would run
+  next, running nothing.
+- A verdict's reasons are shown only to who may see everything its judge
+  was given. `wiki receipt --no-reasons` shows the decision and when, and
+  the receipt a submission gets never says why.
+- When a claim a verdict rested on stops standing, each judging pass makes
+  that submission again for the next pass to judge again, naming what
+  broke it, and lists it under "To judge again". Deciding it ends the old
+  claims, unless the evidence is found insufficient, and what rested on
+  them is judged again in turn.
+- What is under review is flagged with why in `wiki show`, `wiki page` and
+  `wiki receipt`, and in the service API's readings, pages and receipts.
+- On a remote, naming and running them is the new `judge_wiki` action,
+  with `read_restricted` too for a pass over restricted evidence, audited
+  as `wiki_workflow_set`, `wiki_workflow_cleared`, `wiki_verdict` and
+  `wiki_weight`.
 
 ### Runs Stored Once
 

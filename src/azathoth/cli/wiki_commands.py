@@ -5,8 +5,10 @@
 label; `submit` submits claims
 and their evidence outside any run, to wait for the instance's judge; and
 `grants`, `grant` and `revoke` list and change the compartments each
-principal's runs read. Each asks the service API's `wiki`, here or on a
-remote.
+principal's runs read. `judge run` runs the judge the wiki names on what
+waits, `weigher run` the weigher on the claims due a weight, and `waiting`
+says what either would run (ADR 0169). Each asks the service API's `wiki`,
+here or on a remote.
 """
 
 import json
@@ -29,13 +31,26 @@ from azathoth.wiki import (
     ClaimHistory,
     ClaimRecord,
     CompartmentGrant,
+    JudgingAttempt,
     Lifetime,
     LifetimeKind,
     ReachedSubject,
     Receipt,
     ReceiptState,
+    ReviewState,
+    UnderReview,
     VerdictDecision,
+    WeighingAttempt,
+    WikiRole,
+    WorkflowRevision,
 )
+
+_VERDICTS: Final = {
+    VerdictDecision.ACCEPT: "accepted",
+    VerdictDecision.REJECT: "rejected",
+    VerdictDecision.INSUFFICIENT: "found insufficient",
+}
+"""How a judging pass says what its judge decided of a submission."""
 
 T = TypeVar("T")
 
@@ -109,6 +124,39 @@ def _states(
     return ", ".join(f"{counted[state]} {state.value}" for state in ReceiptState if counted[state])
 
 
+def _why(
+    review: UnderReview,
+) -> str:
+    """Return why a submission is under review, in one line."""
+
+    end = review.broken_by
+    rested = (
+        ""
+        if end is None
+        else f"its verdict rested on claim {end.claim_id}, {end.kind.value} "
+        f"{end.ended_at.isoformat()}"
+    )
+
+    if review.state == ReviewState.BROKEN:
+        said = "waiting to be judged again"
+    elif review.state == ReviewState.REJUDGING:
+        said = f"being judged again as {review.rejudging}"
+    else:
+        missing = f": {'; '.join(review.missing)}" if review.missing else ""
+        said = f"judged again as {review.rejudging} and found short of evidence{missing}"
+
+    return f"{said}; {rested}" if rested else said
+
+
+def _reviewed(
+    claim_id: UUID,
+    reviews: tuple[UnderReview, ...],
+) -> list[str]:
+    """Return the line flagging a claim under review, or none."""
+
+    return [f"  Under review: {_why(review)}" for review in reviews if claim_id in review.claims]
+
+
 def render_page(
     page: api.WikiPage,
 ) -> str:
@@ -130,12 +178,14 @@ def render_page(
         lines.append(f"Stands: {_value(standing.claim.value)}")
         covering = "" if standing.covers is None else f", in place of {standing.covers}"
         lines.append(f"  Claim {standing.id}: {_claim(standing, page)}{covering}")
+        lines.extend(_reviewed(standing.id, page.under_review))
 
         base = page.standing.base
 
         if page.standing.overlay is not None and base is not None:
             lines.append(f"Underneath: {_value(base.claim.value)}")
             lines.append(f"  Claim {base.id}: {_claim(base, page)}")
+            lines.extend(_reviewed(base.id, page.under_review))
 
     lines.append(f"Submissions: {_states(page.receipts)}")
 
@@ -242,6 +292,10 @@ def render_receipt(
 
     verdict = receipt.verdict
 
+    if receipt.withheld and receipt.decided_at is not None:
+        lines.append(f"Decided: {receipt.decided_at.isoformat()}")
+        lines.append("Verdict: withheld")
+
     if verdict is not None and receipt.decided_at is not None:
         lines.append(f"Decided: {receipt.decided_at.isoformat()}")
         lines.append(
@@ -256,6 +310,108 @@ def render_receipt(
 
         if verdict.missing:
             lines.append(f"Missing: {'; '.join(verdict.missing)}")
+
+    if shown.attempts:
+        lines.append("Attempts:")
+        lines.extend(f"  {_attempt(attempt)}" for attempt in shown.attempts)
+
+    if shown.rejudges is not None:
+        lines.append(f"Judges Again: {shown.rejudges}")
+
+    if shown.under_review is not None:
+        lines.append(f"Under Review: {_why(shown.under_review)}")
+
+    if shown.sensitivity is not None:
+        lines.append(f"Sensitivity: {shown.sensitivity.value}")
+
+    return "\n".join(lines)
+
+
+def _judge(
+    judge: WorkflowRevision,
+) -> str:
+    return f"workflow {judge.workflow_id}, revision {judge.revision}"
+
+
+def _attempt(
+    attempt: JudgingAttempt,
+) -> str:
+    """Return one judge run that came to no verdict, in one line, as a receipt lists it."""
+
+    run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+
+    return (
+        f"{attempt.attempt} {attempt.outcome.value} {attempt.at.isoformat()}, "
+        f"judge {_judge(attempt.judge)}{run}: {attempt.message}"
+    )
+
+
+def render_judging_pass(
+    passed: api.WikiJudgingPass,
+) -> str:
+    """Return what a pass of the judge did, as `azathoth wiki judge run` prints it."""
+
+    lines = [f"Judged: {len(passed.judged)}"]
+
+    for judged in passed.judged:
+        run = f", run {judged.run_id}" if judged.run_id is not None else ""
+        lines.append(f"  {judged.submission_id}: {_VERDICTS[judged.decision]}{run}")
+
+    if passed.failed:
+        lines.append(f"No verdict: {len(passed.failed)}")
+
+        for attempt in passed.failed:
+            run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+            lines.append(
+                f"  {attempt.submission_id}: {attempt.outcome.value}, attempt "
+                f"{attempt.attempt}{run}: {attempt.message}"
+            )
+
+    if passed.skipped:
+        lines.append(
+            f"Skipped: {len(passed.skipped)}, which this judge revision could not judge before; "
+            "--retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in passed.skipped)
+
+    if passed.stopped is not None:
+        lines.append(f"Stopped: {passed.stopped}")
+
+    if passed.rejudging:
+        lines.append(f"To judge again: {len(passed.rejudging)}")
+        lines.extend(
+            f"  {again.submission_id} judges {again.rejudges} again: claim "
+            f"{again.broken_by.claim_id} {again.broken_by.kind.value}"
+            for again in passed.rejudging
+        )
+
+    lines.append(f"Still waiting: {passed.waiting}")
+
+    return "\n".join(lines)
+
+
+def render_waiting(
+    shown: api.WikiWaiting,
+) -> str:
+    """Return what a pass would run next, as `azathoth wiki judge waiting` prints it."""
+
+    noun = shown.role.value.capitalize()
+    workflow = (
+        f"{noun}: {_judge(shown.workflow)} in production"
+        if shown.workflow is not None
+        else f"{noun}: none in production"
+    )
+    waits = "Waiting" if shown.role == WikiRole.JUDGE else "Due"
+    lines = [workflow, f"{waits}: {shown.waiting}", f"Next: {len(shown.next)}"]
+    lines.extend(f"  {waiting_id}" for waiting_id in shown.next)
+
+    if shown.skipped:
+        does = "judge" if shown.role == WikiRole.JUDGE else "weigh"
+        lines.append(
+            f"Skipped: {len(shown.skipped)}, which this {shown.role.value} revision could not "
+            f"{does} before; --retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in shown.skipped)
 
     if shown.sensitivity is not None:
         lines.append(f"Sensitivity: {shown.sensitivity.value}")
@@ -276,9 +432,22 @@ def _sensitive(
 def render_subject_page(
     shown: api.WikiSubjectPage,
 ) -> str:
-    """Return a subject's page, as `azathoth wiki page` prints it: its summary."""
+    """Return a subject's page, as `azathoth wiki page` prints it: its summary.
 
-    return _sensitive([shown.summary], shown.sensitivity)
+    The claims under review follow it, each with why.
+    """
+
+    lines = [shown.summary]
+
+    if shown.under_review:
+        lines.append("Under review:")
+        lines.extend(
+            f"  {', '.join(str(claim_id) for claim_id in review.claims) or review.submission_id}: "
+            f"{_why(review)}"
+            for review in shown.under_review
+        )
+
+    return _sensitive(lines, shown.sensitivity)
 
 
 def _reached(
@@ -310,6 +479,32 @@ def render_topic(
     ]
 
     return _sensitive(lines, shown.sensitivity)
+
+
+def render_workflow_role(
+    shown: api.WikiWorkflowRole,
+) -> str:
+    """Return what the wiki names to a role, as `azathoth wiki judge show` prints it."""
+
+    setting = shown.setting
+
+    if setting is None or setting.workflow_id is None:
+        return f"The wiki names no {shown.role.value}."
+
+    revision = shown.production_revision
+    production = (
+        f"revision {revision} in production" if revision is not None else "not in production"
+    )
+    named = f"by {setting.set_by} at" if setting.set_by is not None else "at"
+
+    return "\n".join(
+        [
+            f"{shown.role.value.capitalize()}: workflow {setting.workflow_id}, {production}",
+            f"Judge models: {', '.join(setting.judge_models)}",
+            f"Decision models: {', '.join(setting.decision_models)}",
+            f"Named {named} {setting.set_at.isoformat()}",
+        ]
+    )
 
 
 def render_grants(
@@ -458,11 +653,12 @@ def wiki_submissions(
 
 def wiki_receipt(
     submission_id: UUID,
+    reasons: bool,
     output: str,
 ) -> int:
-    """Print where a submission stands."""
+    """Print where a submission stands, its verdict withheld unless `reasons`."""
 
-    shown = _asked(lambda wiki: wiki.receipt(submission_id))
+    shown = _asked(lambda wiki: wiki.receipt(submission_id, reasons=reasons))
 
     if shown is None:
         return 1
@@ -554,6 +750,152 @@ def wiki_grant(
     return 0
 
 
+def _role_printed(
+    shown: api.WikiWorkflowRole | None,
+    output: str,
+) -> int:
+    """Print what the wiki names to a role, or return 1 when it was refused."""
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_workflow_role(shown))
+
+    return 0
+
+
+def wiki_workflow(
+    role: WikiRole,
+    output: str,
+) -> int:
+    """Print the workflow named to judge or weigh the wiki, and its models."""
+
+    return _role_printed(_asked(lambda wiki: wiki.workflow(role)), output)
+
+
+def wiki_set_workflow(
+    role: WikiRole,
+    workflow_id: UUID,
+    judge_models: tuple[str, ...],
+    decision_models: tuple[str, ...],
+    output: str,
+) -> int:
+    """Name the workflow that judges or weighs the wiki, and print what is named."""
+
+    return _role_printed(
+        _asked(
+            lambda wiki: wiki.set_workflow(
+                role, workflow_id, judge_models=judge_models, decision_models=decision_models
+            )
+        ),
+        output,
+    )
+
+
+def wiki_clear_workflow(
+    role: WikiRole,
+    output: str,
+) -> int:
+    """Name no workflow to judge or weigh the wiki, and print what is named."""
+
+    return _role_printed(_asked(lambda wiki: wiki.clear_workflow(role)), output)
+
+
+def wiki_judge(
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Run the judge the wiki names on what waits, and print what it did."""
+
+    passed = _asked(lambda wiki: wiki.judge(limit=limit, retry=retry))
+
+    if passed is None:
+        return 1
+
+    print(_json(passed) if output == "json" else render_judging_pass(passed))
+
+    return 0
+
+
+def render_weighing_pass(
+    passed: api.WikiWeighingPass,
+) -> str:
+    """Return what a pass of the weigher did, as `azathoth wiki weigher run` prints it."""
+
+    lines = [f"Weighed: {len(passed.weighed)}"]
+
+    for weighed in passed.weighed:
+        run = f", run {weighed.run_id}" if weighed.run_id is not None else ""
+        lines.append(f"  {weighed.claim_id}{run}")
+
+    if passed.failed:
+        lines.append(f"No weight: {len(passed.failed)}")
+        lines.extend(f"  {_weighing(attempt)}" for attempt in passed.failed)
+
+    if passed.skipped:
+        lines.append(
+            f"Skipped: {len(passed.skipped)}, which this weigher revision could not weigh "
+            "before; --retry tries them again"
+        )
+        lines.extend(f"  {skipped}" for skipped in passed.skipped)
+
+    if passed.stopped is not None:
+        lines.append(f"Stopped: {passed.stopped}")
+
+    lines.append(f"Still due: {passed.due}")
+
+    return "\n".join(lines)
+
+
+def _weighing(
+    attempt: WeighingAttempt,
+) -> str:
+    """Return one weigher run that came to no weight, in one line."""
+
+    run = f", run {attempt.run_id}" if attempt.run_id is not None else ""
+
+    return (
+        f"{attempt.claim_id}: {attempt.outcome.value}, attempt {attempt.attempt}{run}: "
+        f"{attempt.message}"
+    )
+
+
+def wiki_weigh(
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Run the weigher the wiki names on the claims due a weight, and print what it did."""
+
+    passed = _asked(lambda wiki: wiki.weigh(limit=limit, retry=retry))
+
+    if passed is None:
+        return 1
+
+    print(_json(passed) if output == "json" else render_weighing_pass(passed))
+
+    return 0
+
+
+def wiki_waiting(
+    role: WikiRole,
+    limit: int | None,
+    retry: bool,
+    output: str,
+) -> int:
+    """Print what a pass of the judge or weigher would run next, running nothing."""
+
+    shown = _asked(lambda wiki: wiki.waiting(role=role, limit=limit, retry=retry))
+
+    if shown is None:
+        return 1
+
+    print(_json(shown) if output == "json" else render_waiting(shown))
+
+    return 0
+
+
 def wiki_revoke(
     principal: str,
     compartment: str,
@@ -583,6 +925,12 @@ WIKI_HANDLERS = WikiHandlers(
     revoke=wiki_revoke,
     page=wiki_page,
     topic=wiki_topic,
+    workflow=wiki_workflow,
+    set_workflow=wiki_set_workflow,
+    clear_workflow=wiki_clear_workflow,
+    judge=wiki_judge,
+    weigh=wiki_weigh,
+    waiting=wiki_waiting,
 )
 """What each `azathoth wiki` command runs."""
 
@@ -591,15 +939,21 @@ __all__ = [
     "WIKI_HANDLERS",
     "render_grants",
     "render_history",
+    "render_judging_pass",
     "render_page",
     "render_receipt",
     "render_submissions",
     "render_subject_page",
     "render_submitted",
     "render_topic",
+    "render_waiting",
+    "render_weighing_pass",
+    "render_workflow_role",
     "wiki_grant",
     "wiki_grants",
     "wiki_history",
+    "wiki_judge",
+    "wiki_clear_workflow",
     "wiki_page",
     "wiki_receipt",
     "wiki_revoke",
@@ -607,5 +961,9 @@ __all__ = [
     "wiki_subjects",
     "wiki_submissions",
     "wiki_submit",
+    "wiki_set_workflow",
     "wiki_topic",
+    "wiki_waiting",
+    "wiki_weigh",
+    "wiki_workflow",
 ]

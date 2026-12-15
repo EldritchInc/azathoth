@@ -17,12 +17,20 @@ from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
     ClaimHistory,
+    JudgingAttempt,
     ReachedSubject,
     Receipt,
+    Rejudging,
     Standing,
     Subject,
     SubjectPage,
     SubmissionRecord,
+    UnderReview,
+    VerdictDecision,
+    WeighingAttempt,
+    WikiRole,
+    WikiWorkflowSetting,
+    WorkflowRevision,
 )
 
 ApiStability = Literal["provisional", "stable"]
@@ -2954,6 +2962,12 @@ class WikiPage(ApiModel):
         description="Where each submission stands, in the same order.",
     )
 
+    under_review: tuple[UnderReview, ...] = Field(
+        default=(),
+        description="The submissions shown that are under review, in the same order, and why "
+        "(ADR 0169).",
+    )
+
     sensitivity: Sensitivity | None = Field(
         description="The most sensitive label of the evidence shown, or None when internal.",
     )
@@ -2973,6 +2987,21 @@ class WikiReceipt(ApiModel):
         description="How often the submission was made; the same one made again is kept once.",
     )
 
+    attempts: tuple[JudgingAttempt, ...] = Field(
+        default=(),
+        description="The judge's runs on it that came to no verdict, in the order made (ADR 0169).",
+    )
+
+    under_review: UnderReview | None = Field(
+        default=None,
+        description="Why it is under review, or None when it is not (ADR 0169).",
+    )
+
+    rejudges: UUID | None = Field(
+        default=None,
+        description="The submission it was made again to judge again, or None (ADR 0169).",
+    )
+
 
 class WikiSubjectPage(ApiModel):
     """A subject's page, worked out from the claims accepted, and its summary (ADR 0167)."""
@@ -2981,9 +3010,125 @@ class WikiSubjectPage(ApiModel):
 
     summary: str = Field(description="The page in a few lines, written from its claims alone.")
 
+    under_review: tuple[UnderReview, ...] = Field(
+        default=(),
+        description="The submissions of the claims shown that are under review, and why "
+        "(ADR 0169).",
+    )
+
     sensitivity: Sensitivity | None = Field(
         description="The most sensitive label of the evidence of the claims shown, or None.",
     )
+
+
+class WikiWorkflowRole(ApiModel):
+    """What the wiki names to judge or weigh it, and every naming before (ADR 0169)."""
+
+    role: WikiRole
+
+    setting: WikiWorkflowSetting | None = Field(
+        description="The workflow and models named now, or None when none is.",
+    )
+
+    production_revision: int | None = Field(
+        description="The revision of the named workflow in production now, or None.",
+    )
+
+    history: tuple[WikiWorkflowSetting, ...] = Field(
+        description="Every naming and clearing of the role, in the order they were made.",
+    )
+
+
+class WikiJudged(ApiModel):
+    """A submission a judging pass decided, and the run that decided it (ADR 0169)."""
+
+    submission_id: UUID
+
+    decision: VerdictDecision
+
+    run_id: UUID | None = Field(description="The judge's run, or None when it is not known.")
+
+
+class WikiJudgingPass(ApiModel):
+    """What one pass of the wiki's judge did, as `azathoth wiki judge run` prints it (ADR 0169)."""
+
+    judged: tuple[WikiJudged, ...] = Field(description="What was decided, oldest first.")
+
+    failed: tuple[JudgingAttempt, ...] = Field(
+        description="The runs that came to no verdict, each kept as an attempt.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="Submissions this judge revision could not judge before, not tried again.",
+    )
+
+    stopped: str | None = Field(
+        description="Why the pass stopped before it was through, or None.",
+    )
+
+    rejudging: tuple[Rejudging, ...] = Field(
+        default=(),
+        description="The submissions it made again to be judged again, their verdicts broken, "
+        "oldest first; they wait for the next pass.",
+    )
+
+    waiting: int = Field(ge=0, description="How many submissions still wait once it is done.")
+
+
+class WikiWaiting(ApiModel):
+    """What waits for the wiki's judge or weigher, as `azathoth wiki judge waiting` prints it.
+
+    For the judge, what waits is submissions; for the weigher, claims that
+    stand and are due a weight (ADR 0169).
+    """
+
+    role: WikiRole = Field(description="Whose pass it says of, the judge's or the weigher's.")
+
+    workflow: WorkflowRevision | None = Field(
+        description="The revision in production a pass would run, or None when none is.",
+    )
+
+    next: tuple[UUID, ...] = Field(
+        description="What a pass would run next, oldest first, as many as asked.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="What this revision could not do before, not tried again.",
+    )
+
+    waiting: int = Field(ge=0, description="How many wait, those skipped included.")
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of what a pass would give its workflow, or None.",
+    )
+
+
+class WikiWeighed(ApiModel):
+    """A claim a weighing pass weighed, and the run that weighed it (ADR 0169)."""
+
+    claim_id: UUID
+    run_id: UUID | None = None
+
+
+class WikiWeighingPass(ApiModel):
+    """What one pass of the wiki's weigher did, as `azathoth wiki weigher run` prints it."""
+
+    weighed: tuple[WikiWeighed, ...] = Field(description="The claims weighed, in order.")
+
+    failed: tuple[WeighingAttempt, ...] = Field(
+        description="The runs that came to no weight, kept as attempts.",
+    )
+
+    skipped: tuple[UUID, ...] = Field(
+        description="Claims this weigher revision could not weigh before, not tried again.",
+    )
+
+    stopped: str | None = Field(
+        default=None,
+        description="Why the pass stopped before it was done: a budget's refusal.",
+    )
+
+    due: int = Field(ge=0, description="How many claims are still due a weight.")
 
 
 class WikiTopic(ApiModel):
@@ -3256,7 +3401,13 @@ __all__ = [
     "WikiPage",
     "WikiReceipt",
     "WikiSubjectPage",
+    "WikiJudged",
+    "WikiJudgingPass",
     "WikiTopic",
+    "WikiWaiting",
+    "WikiWeighed",
+    "WikiWeighingPass",
+    "WikiWorkflowRole",
     "parse_run_event",
     "SpendGroup",
     "SpendGroupTotals",

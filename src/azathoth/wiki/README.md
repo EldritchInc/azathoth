@@ -54,8 +54,9 @@ or removed but how often evidence was seen and each submission made:
   they introduce, and the ends they make, in one transaction. A
   submission is decided once.
 - A claim ends once: `superseded` by the claim that replaced it, `retired`
-  with a reason, or `expired` when its lifetime does; `record_expiries`
-  keeps each lapsed lifetime's end.
+  with a reason, `expired` when its lifetime does, or `rejudged` by the
+  submission that judged its own again; `record_expiries` keeps each lapsed
+  lifetime's end.
 - `history(subject_id)` returns every claim accepted of a subject, with its
   end. `standing(subject_id, scope, at)` works out what stood then: the
   latest base claim standing, and a live overlay in its place.
@@ -80,6 +81,90 @@ made, and when and by which run last. `wiki_submission_keys` answers each
 step attempt's key with the submission kept. How often each was seen or
 made is the one thing updated in place, and `evidence_digest`, which a
 weight answers for, leaves it out.
+
+# What the Judge and Weigher Are Given
+
+The instance names a workflow to judge the wiki and one to weigh it, each
+a `WikiRole`, with the models its runs may use: at least one judge model,
+a language model, and at least one decision model
+([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)).
+Every naming and clearing is kept in `wiki_workflows`.
+
+`judge_input` builds what a judge is given, a `JudgeInput`: its role's
+`RoleModels`, the submission with its evidence as recorded and counted,
+what stands in each subject and scope it claims, and the earlier
+submissions of its subjects rejected or found insufficient, with their
+verdicts. A judge returns a `JudgeOutput`, which `verdict` turns into a
+verdict naming the judge revision that ran. `weigh_input` builds a
+`WeighInput`: the models, a claim and its end, the evidence it stands on
+with its `evidence_digest`, and what stands in its scope. A weigher
+returns a `WeighOutput`, a weight of any shape.
+
+A judge reads every compartment, so its reasons may rest on evidence a
+reader may not see. `records_given` names every submission whose evidence
+a judge is given at a moment: the submission, those that made what stands,
+and the earlier refusals; `judged_records` works that out again for a
+decided submission as it stood just before its verdict, since the wiki
+keeps every claim and verdict with its time. `shown_receipt` gives a reader
+who may not see all of it the decision and when it was made, in a
+`Receipt` with `withheld` set and no verdict, and `WikiAccess` shows every
+receipt so.
+
+Their schemas are published in `docs/schemas` as `wiki-judge-input.json`,
+`wiki-judge-output.json`, `wiki-weigher-input.json` and
+`wiki-weigher-output.json`, and written again with:
+
+```bash
+python -m azathoth.wiki docs/schemas
+```
+
+A workflow fits a role when it declares an input and an output schema, its
+input schema takes each input `contract_examples` builds, and its output
+schema allows each kind of answer there. `contract_violations` says why
+one does not; a workflow that does not fit is never named.
+
+The service API's `wiki.judge` runs the judge on each submission
+`WikiRepository.waiting` returns, oldest first, as a production run that
+may use only its role's models: they are recorded in the run's initial
+context and carried down its tree, and a step asking any other model sends
+nothing. A run that comes to no verdict is kept in `wiki_judging_attempts`
+as a `JudgingAttempt`: failed, unfit, or refused by a budget. A failed or
+unfit attempt keeps that judge revision from trying the submission again
+unless asked to retry.
+
+A verdict rests on claims. When one stops standing, other than by running
+out its lifetime and not by that verdict's own decision, the verdict is
+broken. `WikiJudging.queue_rejudging`, which ends every judging pass, makes
+its submission again as a new submission, kept in `wiki_rejudgings` as a
+`Rejudging` naming the submission judged again, its verdict and the
+`ClaimEnd` that broke it. It is never folded into another, nor counted as
+evidence seen again, and each submission is judged again once; its judge is
+given the `Rejudging` as `JudgeInput.rejudges`. Deciding it ends the claims
+still standing of the submission it judges again, `rejudged` by it, unless
+the evidence is found insufficient. A verdict resting on a standing claim
+of a submission that is broken, or waits to be judged again, waits for it:
+once that one is decided, its claims end and break what rests on them, so
+re-judging runs down in dependency order. A verdict rests only on claims
+kept before it, so every walk ends.
+
+`WikiJudging.review` says why a decided submission is under review, as an
+`UnderReview`: `broken` while its verdict is broken and it waits to be made
+again, `rejudging` while the latest submission made again of it waits to be
+judged again, and `insufficient` once that one is found short of evidence,
+which leaves its claims standing until a later one decides. It names its
+claims still standing, the end that broke its verdict, the submission made
+again and what was missing; `withheld` drops the end and what was missing,
+which are the verdict's reasons. Deciding a submission made again of one
+made again ends the claims still standing back to the submission first
+made.
+
+`wiki.weigh` runs the weigher the same way on each claim that stands and
+is due a weight: the weigher revision kept no weight of the claim's
+evidence as it is, or that evidence has been seen twice as often as when
+it was weighed, `times_seen` adding every item's sightings. The weight is
+kept with how often the evidence was seen then, in `ClaimWeight.seen`, and
+a run that comes to no weight is kept in `wiki_weighing_attempts` as a
+`WeighingAttempt`.
 
 # Who Writes Where
 
@@ -126,9 +211,9 @@ visible, and what stands is worked out from the claims that are.
   ```
 
 - `record_weight` keeps a weigher's result once per claim, evidence
-  digest, weigher revision and reader's view, in `wiki_claim_weights`;
-  `weight` returns it only while the claim's evidence is the evidence
-  weighed. `claim_evidence` and `evidence_digest` give a weigher what it
+  digest, weigher revision, reader's view and how often the evidence was
+  seen, in `wiki_claim_weights`; `weight` returns the latest only while the
+  claim's evidence is the evidence weighed. `claim_evidence` and `evidence_digest` give a weigher what it
   weighs.
 
 # Pages

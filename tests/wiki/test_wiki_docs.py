@@ -105,8 +105,20 @@ def correction_refusal() -> str:
     )
 
 
-LATER_TABLES = frozenset({"wiki_evidence", "wiki_submission_keys"})
-"""The wiki's tables a later decision added: ADR 0166's."""
+LATER_TABLES = frozenset(
+    {
+        "wiki_evidence",
+        "wiki_submission_keys",
+        "wiki_workflows",
+        "wiki_judging_attempts",
+        "wiki_weighing_attempts",
+        "wiki_rejudgings",
+    }
+)
+"""The wiki's tables later decisions added: ADR 0166's and ADR 0169's."""
+
+LATER_ACTIONS = frozenset({Action.JUDGE_WIKI})
+"""The wiki's actions later decisions added: ADR 0169's."""
 
 
 def table_names() -> list[str]:
@@ -116,7 +128,7 @@ def table_names() -> list[str]:
 
 
 def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:
-    assert "\n- Status: Accepted; amended by ADR 0166, ADR 0167\n" in ADR.read_text(
+    assert "\n- Status: Accepted; amended by ADR 0166, ADR 0167, ADR 0169\n" in ADR.read_text(
         encoding="utf-8"
     )
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
@@ -129,7 +141,7 @@ def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:
         if line.startswith("- Status:")
     )
 
-    assert status == "- Status: Accepted; amended by ADR 0105, ADR 0164, ADR 0165"
+    assert status == "- Status: Accepted; amended by ADR 0105, ADR 0164, ADR 0165, ADR 0169"
     assert "This amends ADR 0104" in flat(ADR)
 
 
@@ -152,7 +164,7 @@ def test_the_decision_names_every_action_and_audit_kind_the_remote_has() -> None
         action for call in SERVICE_CALLS if call.name.startswith("wiki.") for action in call.actions
     }
 
-    assert asked == set(WIKI_ACTIONS)
+    assert asked - LATER_ACTIONS == set(WIKI_ACTIONS)
 
     for named in (*WIKI_ACTIONS, *WIKI_AUDITS):
         assert f"`{named.value}`" in decision, named

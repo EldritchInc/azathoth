@@ -134,6 +134,10 @@ VERSION_11_TABLE_NAMES = (
     "wiki_evidence",
     "wiki_submission_keys",
     "wiki_run_memory",
+    "wiki_workflows",
+    "wiki_judging_attempts",
+    "wiki_weighing_attempts",
+    "wiki_rejudgings",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)

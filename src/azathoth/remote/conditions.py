@@ -2,10 +2,11 @@
 
 `azathoth.api.calls` names, for each call, the actions it asks only when
 something holds: a process tool asks `import_process_tool` as well as
-`import_tool`, and a restricted benchmark `read_restricted` as well as
-`read_catalog`. Each such condition is checked here, once, by a
-`ConditionCheck`, and a test holds every condition the catalog names to
-exactly one check.
+`import_tool`, a restricted benchmark `read_restricted` as well as
+`read_catalog`, and a judging or weighing pass over restricted evidence
+`read_restricted` as well as `judge_wiki`. Each such condition is checked
+here, once, by a `ConditionCheck`, and a test holds every condition the
+catalog names to exactly one check.
 
 A check is told either from the call's arguments, before it runs, or from
 its result, before that is sent. What changes something is always told
@@ -27,6 +28,7 @@ from azathoth.api.calls import SERVICE_CALLS, Condition
 from azathoth.api.instance import Azathoth
 from azathoth.sensitivity import Sensitivity
 from azathoth.tools import PROCESS_TOOL_RUNTIME, ToolDocumentError, decode_tool_document
+from azathoth.wiki import WikiRole
 
 Arguments = Mapping[str, Any]
 """A call's arguments, by name, as the remote read them."""
@@ -133,6 +135,42 @@ def _from_an_experiment(
     return arguments.get("experiment_id") is not None
 
 
+def _judges_restricted_evidence(
+    instance: Azathoth,
+    arguments: Arguments,
+) -> bool:
+    """Return whether a judging pass would judge restricted evidence, reading what waits.
+
+    What waits is read as the pass would read it, given the same limit and
+    retry, before anything is judged.
+    """
+
+    waiting = instance.wiki.waiting(
+        limit=arguments.get("limit"), retry=bool(arguments.get("retry", False))
+    )
+
+    return waiting.sensitivity is Sensitivity.RESTRICTED
+
+
+def _weighs_restricted_evidence(
+    instance: Azathoth,
+    arguments: Arguments,
+) -> bool:
+    """Return whether a weighing pass would weigh restricted evidence, reading what is due.
+
+    What is due is read as the pass would read it, given the same limit and
+    retry, before anything is weighed.
+    """
+
+    due = instance.wiki.waiting(
+        role=WikiRole.WEIGHER,
+        limit=arguments.get("limit"),
+        retry=bool(arguments.get("retry", False)),
+    )
+
+    return due.sensitivity is Sensitivity.RESTRICTED
+
+
 def _restricted_result(
     arguments: Arguments,
     result: Any,
@@ -228,6 +266,21 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
     ConditionCheck(
         "wiki.topic",
         _also("wiki.topic", "for a topic of restricted evidence"),
+        after=_restricted_result,
+    ),
+    ConditionCheck(
+        "wiki.judge",
+        _also("wiki.judge", "for a pass over restricted evidence"),
+        before=_judges_restricted_evidence,
+    ),
+    ConditionCheck(
+        "wiki.weigh",
+        _also("wiki.weigh", "for a weighing pass over restricted evidence"),
+        before=_weighs_restricted_evidence,
+    ),
+    ConditionCheck(
+        "wiki.waiting",
+        _also("wiki.waiting", "for what waits of restricted evidence"),
         after=_restricted_result,
     ),
 )

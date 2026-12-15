@@ -585,13 +585,19 @@ run, through the standard wiki tools.
 | --- | --- |
 | `wiki.subjects()` | Every `Subject` the wiki keeps, by name. |
 | `wiki.read(subject_id, *, scope="", at=None)` | A `WikiPage`: what stands at `at`, now when not given, the claims' history and the submissions. |
-| `wiki.receipt(submission_id)` | A `WikiReceipt`: where one submission stands. |
+| `wiki.receipt(submission_id, *, reasons=True)` | A `WikiReceipt`: where one submission stands. |
 | `wiki.page(subject_id, *, at=None)` | A `WikiSubjectPage`: the subject's page at `at` and its summary. |
 | `wiki.topic(topic_id, *, depth=1, at=None)` | A `WikiTopic`: the topics it is in and its members, `depth` levels. |
 | `wiki.submit(submission, *, sensitivity=None)` | A `WikiReceipt` for a `Submission`, or its JSON text, made outside any run. |
 | `wiki.grants(principal=None)` | The `CompartmentGrant`s of one principal, or of all. |
 | `wiki.grant(principal, compartment)` | Grants a compartment; returns the principal's grants. |
 | `wiki.revoke(principal, compartment)` | Revokes a compartment; returns the principal's grants. |
+| `wiki.workflow(role)` | A `WikiWorkflowRole`: what is named to judge or weigh, and every naming. |
+| `wiki.set_workflow(role, workflow_id, *, judge_models, decision_models)` | Names a workflow and its models to a role. |
+| `wiki.clear_workflow(role)` | Names no workflow to a role; every naming is kept. |
+| `wiki.judge(*, limit=None, retry=False)` | A `WikiJudgingPass`: runs the judge on what waits. |
+| `wiki.weigh(*, limit=None, retry=False)` | A `WikiWeighingPass`: runs the weigher on the claims due a weight. |
+| `wiki.waiting(*, role=WikiRole.JUDGE, limit=None, retry=False)` | A `WikiWaiting`: what a pass of the role would run next, running nothing. |
 
 A `WikiPage` and a `WikiReceipt` name the most sensitive label of the
 evidence they show in `sensitivity`, or `None` when it is internal; a
@@ -617,6 +623,101 @@ written from those claims alone. A `WikiTopic` walks topics up and
 members down, each subject once, one to eight levels; a depth outside
 that is an `InvalidArgumentError`. Both name in `sensitivity` the most
 sensitive label of the evidence of the claims they show.
+
+The wiki names a workflow to judge it and one to weigh it, each a
+`WikiRole`, with the models their runs may use
+([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)).
+`wiki.set_workflow` names at least one judge model, a language model, and
+at least one decision model, each served now and authorized by the
+portfolio, and records who named them and when. The workflow's latest
+revision must fit the role: declare the input and output schemas published
+in `docs/schemas`, or ones taking what the role is given and allowing every
+answer it may give; one that does not is an `InvalidArgumentError` saying
+why. `wiki.workflow` says what
+is named now, which revision of the workflow is in production, the one a
+run of it would be, and every naming and clearing before.
+
+`wiki.judge` runs the judge's production revision on what waits, oldest
+first: one production run a submission, given its `JudgeInput`, labelled
+as the most sensitive of its evidence, and allowed only the models the
+judge's role names, as are the runs it starts. Each run is invoked under a
+key naming the submission, the judge revision and the attempt, so a pass
+stopped part way through resumes it. An answer that is a verdict is kept
+with its run. A run that fails or answers with no verdict is kept as a
+`JudgingAttempt`, and that judge revision does not try the submission
+again unless `retry=True`; a budget's refusal is kept too and ends the
+pass. The `WikiJudgingPass` says what was judged, what failed, what was
+skipped, why it stopped, and how much still waits. A judge not in
+production, whose production revision does not fit, or that asks a model
+its role does not name, is a `ConflictError`, and nothing runs. A
+`WikiReceipt` lists in `attempts` the judge's runs on its submission that
+came to no verdict.
+
+Once through, a pass makes again each submission whose verdict is broken:
+a claim the verdict rests on stopped standing, other than by running out
+its lifetime, and not by that verdict's own decision. Each is a new
+submission, waiting for the next pass, and the `WikiJudgingPass` lists it in
+`rejudging` as a `Rejudging` naming the submission judged again, its
+verdict, and the end of the claim that broke it; its judge is given that
+as `JudgeInput.rejudges`. Deciding it ends the claims still standing of
+the submission it judges again, as `rejudged` by it, unless the judge finds
+the evidence insufficient, which leaves them standing. A verdict resting on
+a claim whose own submission waits to be judged again waits for it, so
+re-judging runs down what rests on what, one pass at a time.
+
+A decided submission is under review while its verdict is broken and it
+waits to be made again, while the submission made again waits to be judged
+again, and once that one is found short of evidence, which leaves its
+claims standing. Readers see those claims' last accepted values, flagged
+with an `UnderReview`: its `state` (`broken`, `rejudging` or
+`insufficient`), its claims still standing, the `ClaimEnd` that broke its
+verdict, the submission made again, and what was missing. A `WikiPage`
+lists in `under_review` the submissions it shows that are under review, a
+`WikiSubjectPage` those of the claims it shows, and a `WikiReceipt` its own
+in `under_review`, and in `rejudges` the submission it was made again to
+judge again. Why rests on the submissions that made and ended the claim
+that broke the verdict, so their evidence labels what shows it; a receipt
+given `reasons=False` shows only the state, its claims and the submission
+made again.
+
+A verdict's reasons are worked out from everything its judge was given, in
+every compartment: the submission, the submissions that made what stood
+where it claims, and the earlier refusals of its subjects, as
+`judged_records` works them out again from the times the wiki keeps. A
+judge run is labelled as the most sensitive of all of that; so are a
+`WikiReceipt` and a `WikiPage`. Given `reasons=False`, `wiki.receipt`
+withholds the verdict: its `Receipt` has `withheld` set and no `verdict`,
+and shows the decision in its `state` and when in `decided_at`, labelled
+as the submission's own evidence. `wiki.submit` always withholds it. A
+step reading a receipt through the standard wiki tools is shown it the same
+way unless it may see every item the judge was given.
+
+`wiki.weigh` runs the weigher's production revision on each claim that
+stands and is due a weight, oldest first. A claim is due when that
+revision kept no weight of its evidence as it is, or when its evidence has
+been seen twice as often as when it was weighed, every item's sightings
+added. Each run is given the claim's `WeighInput`, labelled as the most
+sensitive of the evidence of the claim and of what stands in its scope,
+allowed only the models the weigher's role names, and invoked under a key
+naming the claim, the weigher revision, how often the evidence was seen
+and the attempt. Its weight is kept with its run, for every reader, beside
+any earlier one; the latest answers. A run that fails or answers with no
+weight is kept as a `WeighingAttempt`, and that weigher revision does not
+try the claim again unless `retry=True`; a budget's refusal is kept too and
+ends the pass. The `WikiWeighingPass` says what was weighed, what failed,
+what was skipped, why it stopped, and how many claims are still due. The
+weigher's refusals are the judge's, worded for the weigher; a wiki naming
+no weigher is a `NotFoundError`.
+
+`wiki.waiting` says what a pass of the judge, or given
+`role=WikiRole.WEIGHER` of the weigher, would run next with the same
+`limit` and `retry`, those it would skip, how many wait or are due, and in
+`sensitivity` the most sensitive label of the evidence it would give its
+workflow, running nothing. With no revision in production, everything
+waiting or due is next. A remote asks `read_restricted` as well as
+`judge_wiki` for a pass that would give its workflow restricted evidence,
+telling so from `wiki.waiting` before anything runs. A pass answers while
+the request waits, so `limit` keeps a pass on a remote short.
 
 ## Invocations
 
@@ -993,6 +1094,12 @@ refused.
 | `wiki.grants` | `read_wiki_evidence` |  | `wiki_read` |
 | `wiki.grant` | `grant_wiki` |  | `wiki_granted` |
 | `wiki.revoke` | `grant_wiki` |  | `wiki_revoked` |
+| `wiki.workflow` | `read_wiki_evidence` |  | `wiki_read` |
+| `wiki.set_workflow` | `judge_wiki` |  | `wiki_workflow_set` |
+| `wiki.clear_workflow` | `judge_wiki` |  | `wiki_workflow_cleared` |
+| `wiki.judge` | `judge_wiki` | `read_restricted` for a pass over restricted evidence | `wiki_verdict`, `restricted_read` |
+| `wiki.weigh` | `judge_wiki` | `read_restricted` for a weighing pass over restricted evidence | `wiki_weight`, `restricted_read` |
+| `wiki.waiting` | `read_wiki_evidence` | `read_restricted` for what waits of restricted evidence | `wiki_read`, `restricted_read` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

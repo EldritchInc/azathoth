@@ -92,10 +92,19 @@ from azathoth.wiki import (
     SqlCompartmentGrants,
     SQLiteCompartmentGrants,
     SQLiteRunMemory,
+    SQLiteWikiJudgingAttempts,
     SQLiteWikiRepository,
+    SQLiteWikiWeighingAttempts,
+    SQLiteWikiWorkflows,
     SqlRunMemory,
+    SqlWikiJudgingAttempts,
     SqlWikiRepository,
+    SqlWikiWeighingAttempts,
+    SqlWikiWorkflows,
+    WikiJudgingAttempts,
     WikiRepository,
+    WikiWeighingAttempts,
+    WikiWorkflows,
 )
 from azathoth.workflows import (
     PRODUCTION_INVOCATION_RUN_TABLES,
@@ -381,6 +390,44 @@ class Repositories:
             SQLiteCompartmentGrants(path)
             if path is not None
             else SqlCompartmentGrants(self._database)
+        )
+
+    @cached_property
+    def wiki_workflows(
+        self,
+    ) -> WikiWorkflows:
+        """Return every naming of the wiki's judge and weigher, and their models (ADR 0169)."""
+
+        path = self._sqlite_path
+
+        return SQLiteWikiWorkflows(path) if path is not None else SqlWikiWorkflows(self._database)
+
+    @cached_property
+    def wiki_judging_attempts(
+        self,
+    ) -> WikiJudgingAttempts:
+        """Return the wiki judge's attempts that came to no verdict (ADR 0169)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteWikiJudgingAttempts(path)
+            if path is not None
+            else SqlWikiJudgingAttempts(self._database)
+        )
+
+    @cached_property
+    def wiki_weighing_attempts(
+        self,
+    ) -> WikiWeighingAttempts:
+        """Return the wiki weigher's attempts that came to no weight (ADR 0169)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteWikiWeighingAttempts(path)
+            if path is not None
+            else SqlWikiWeighingAttempts(self._database)
         )
 
     @cached_property

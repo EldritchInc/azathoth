@@ -210,6 +210,7 @@ azathoth
 │   ├── history <SUBJECT_ID>
 │   ├── submissions <SUBJECT_ID>
 │   ├── receipt <SUBMISSION_ID>
+│   │   ├── --no-reasons
 │   │   └── --output text|json
 │   ├── submit <FILE>
 │   │   └── --sensitivity public|internal|restricted
@@ -217,7 +218,41 @@ azathoth
 │   │   ├── --principal <PRINCIPAL>
 │   │   └── --output text|json
 │   ├── grant <PRINCIPAL> <COMPARTMENT>
-│   └── revoke <PRINCIPAL> <COMPARTMENT>
+│   ├── revoke <PRINCIPAL> <COMPARTMENT>
+│   ├── judge
+│   │   ├── show
+│   │   │   └── --output text|json
+│   │   ├── set <WORKFLOW_ID>
+│   │   │   ├── --judge-model <MODEL_IDENTIFIER>
+│   │   │   ├── --decision-model <MODEL_IDENTIFIER>
+│   │   │   └── --output text|json
+│   │   ├── clear
+│   │   │   └── --output text|json
+│   │   ├── run
+│   │   │   ├── --limit <COUNT>
+│   │   │   ├── --retry
+│   │   │   └── --output text|json
+│   │   └── waiting
+│   │       ├── --limit <COUNT>
+│   │       ├── --retry
+│   │       └── --output text|json
+│   └── weigher
+│       ├── show
+│       │   └── --output text|json
+│       ├── set <WORKFLOW_ID>
+│       │   ├── --judge-model <MODEL_IDENTIFIER>
+│       │   ├── --decision-model <MODEL_IDENTIFIER>
+│       │   └── --output text|json
+│       ├── clear
+│       │   └── --output text|json
+│       ├── run
+│       │   ├── --limit <COUNT>
+│       │   ├── --retry
+│       │   └── --output text|json
+│       └── waiting
+│           ├── --limit <COUNT>
+│           ├── --retry
+│           └── --output text|json
 │
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
@@ -4150,12 +4185,137 @@ Grants:
   Alice: family, by Eris Discordia, <TIME>
 ```
 
-Given `--remote`, every wiki command but `submit`, `grant` and `revoke` is
-the remote's `read_wiki_evidence` action, and a reading, a page, a topic
-or a receipt of restricted evidence its `read_restricted` action too; `submit` is its
-`submit_wiki` action, and `grant` and `revoke` its `grant_wiki` action. A
-remote submits as the principal it authenticated, so evidence that says it
-comes from the caller is attested.
+`wiki judge set <WORKFLOW_ID>` names the workflow that judges the wiki, and
+`wiki weigher set` the one that weighs it, each with the models their runs
+may use
+([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)):
+at least one `--judge-model`, a language model, and at least one
+`--decision-model`, each served now and authorized by the portfolio. The workflow must fit the role, taking what a judge or weigher
+is given and allowing every answer it may give (the schemas are published
+in `docs/schemas`); one that does not is refused, saying why. Each prints
+what is named, as `show` does, with the revision of
+the workflow in production now, the one a run of it would be:
+
+```text
+Judge: workflow <WORKFLOW_ID>, revision 1 in production
+Judge models: openrouter/example/alpha
+Decision models: ai-gateway/typesafe/jev
+Named by Eris Discordia at <TIME>
+```
+
+`wiki judge clear` names none, and every naming before is kept.
+
+`wiki judge run` runs the judge's production revision on what waits,
+oldest first, one production run a submission, allowed only the judge's
+models, and keeps each verdict with its run:
+
+```text
+Judged: 1
+  <SUBMISSION_ID>: accepted, run <RUN_ID>
+No verdict: 1
+  <SUBMISSION_ID>: unfit, attempt 1, run <RUN_ID>: An acceptance names the kind it accepts.
+Still waiting: 1
+```
+
+A run that fails or answers with no verdict is kept as an attempt, and that
+judge revision does not try the submission again: the next pass lists it
+under `Skipped`, until `--retry` tries it again. Once through, a pass makes
+again each submission whose verdict rested on a claim that has since
+stopped standing, for the next pass to judge again, and lists each under
+`To judge again`:
+
+```text
+To judge again: 1
+  <SUBMISSION_ID> judges <SUBMISSION_ID> again: claim <CLAIM_ID> superseded
+```
+
+Deciding it ends the claims of the submission it judges again, unless the
+evidence is found insufficient. A budget's refusal ends
+the pass, saying so under `Stopped`. `--limit <COUNT>` judges at most that
+many, and `--output json` prints the service API's `WikiJudgingPass`. A
+judge not in production, or one that asks a model the judge's role does
+not name, is refused, and nothing runs.
+
+`wiki judge waiting` takes the same options and says what a pass would run
+next, and what it would skip, running nothing:
+
+```text
+Judge: workflow <WORKFLOW_ID>, revision 1 in production
+Waiting: 2
+Next: 1
+  <SUBMISSION_ID>
+Skipped: 1, which this judge revision could not judge before; --retry tries them again
+  <SUBMISSION_ID>
+```
+
+`wiki receipt` lists the attempts that came to no verdict under
+`Attempts`, each with the judge revision, its run and why.
+
+What is under review is flagged with why: by `wiki show` under the claim,
+by `wiki page` under `Under review`, and by `wiki receipt`, which also
+names under `Judges Again` the submission a submission made again judges
+again:
+
+```text
+  Claim <CLAIM_ID>: new_fact, accepted <TIME>, durable (guessed)
+  Under review: being judged again as <SUBMISSION_ID>; its verdict rested on claim <CLAIM_ID>, superseded <TIME>
+```
+
+A claim stays under review while its verdict is broken, while it is being
+judged again, and once it is judged again and found short of evidence,
+which leaves it standing. `wiki receipt --no-reasons` leaves out what the
+verdict rested on and what was missing.
+
+`wiki weigher run` runs the weigher's production revision on each claim
+that stands and is due a weight, oldest first: one with no weight of its
+evidence for that revision, or whose evidence has been seen twice as often
+as when it was weighed. Each run is given the claim, its evidence and what
+stands in its scope, allowed only the weigher's models, and its weight is
+kept with its run, beside any earlier one:
+
+```text
+Weighed: 1
+  <CLAIM_ID>, run <RUN_ID>
+No weight: 1
+  <CLAIM_ID>: failed, attempt 1, run <RUN_ID>: Production workflow execution failed.
+Still due: 1
+```
+
+It takes the judge's options and keeps attempts, skips and stops the same
+way, and `--output json` prints the service API's `WikiWeighingPass`.
+`wiki weigher waiting` says which claims a pass would weigh next, as `wiki
+judge waiting` does for submissions, under `Weigher:` and `Due:`.
+
+A verdict's reasons are worked out from everything its judge was given: the
+submission, what stood where it claims, and the earlier submissions of its
+subjects it refused, in every compartment. A receipt is labelled as the
+most sensitive of all of that, so on a remote a receipt whose reasons rest
+on restricted evidence is the `read_restricted` action too. `wiki receipt
+--no-reasons` withholds the verdict and shows only the decision and when
+it was made, labelled as the submission's own evidence:
+
+```text
+Submission: <SUBMISSION_ID>
+State: rejected
+Submitted: <TIME>
+Decided: <TIME>
+Verdict: withheld
+```
+
+A step reading a receipt through the standard wiki tools is shown it the
+same way unless it may see every item its judge was given, and `wiki
+submit` says what was decided of a submission made again, never why.
+
+Given `--remote`, every wiki command but `submit`, `grant`, `revoke`, the
+`set`, `clear` and `run` of `judge` and `weigher` is the remote's
+`read_wiki_evidence` action, and a reading, a page, a topic, a receipt or
+what waits, of restricted evidence, its `read_restricted` action too;
+`submit` is its `submit_wiki` action, `grant` and `revoke` its `grant_wiki`
+action, and naming, clearing or running a judge or weigher its `judge_wiki`
+action, with its `read_restricted` action too for a pass that would give
+its workflow restricted evidence. A pass answers while the command waits, so `--limit`
+keeps one on a remote short. A remote submits as the principal it
+authenticated, so evidence that says it comes from the caller is attested.
 
 # Trace Model Usage
 

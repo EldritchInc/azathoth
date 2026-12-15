@@ -14,7 +14,10 @@ kept with the label of the run that recorded it.
 
 A step reads as its run: its caller's compartment, the compartments granted
 that caller, and `everyone`, under its run's label. What it is shown is
-worked out from the evidence it may see, and nothing else.
+worked out from the evidence it may see, and nothing else. A verdict's
+reasons are worked out from everything its judge was given, so a reader
+who may not see all of that is shown the decision and when it was made,
+with the verdict withheld (ADR 0169).
 """
 
 from datetime import UTC, datetime
@@ -32,6 +35,7 @@ from azathoth.wiki.compartments import (
     granted,
     run_reader,
 )
+from azathoth.wiki.contracts import judged_records
 from azathoth.wiki.pages import SubjectPage, page_of
 from azathoth.wiki.shapes import Receipt, RecordedEvidence, Subject, Submission
 from azathoth.wiki.storage import (
@@ -106,6 +110,27 @@ def record_evidence(
         )
 
     return tuple(recorded)
+
+
+def shown_receipt(
+    wiki: WikiRepository,
+    receipt: Receipt,
+    reader: Reader,
+) -> Receipt:
+    """Return a receipt as a reader is shown it: its verdict only if they may see what it rests on.
+
+    A reader who may not see all the evidence the judge was given is shown
+    the decision and when it was made, with the verdict withheld.
+    """
+
+    if receipt.verdict is None:
+        return receipt
+
+    for record in judged_records(wiki, receipt.submission_id):
+        if reader.project(record) != record:
+            return receipt.without_verdict()
+
+    return receipt
 
 
 class WikiReading(BaseModel):
@@ -228,7 +253,10 @@ class WikiAccess:
 
             assert receipt is not None
 
-            return receipt
+            if step is None:
+                return receipt
+
+            return shown_receipt(self._wiki, receipt, self.reader(step))
 
         kept = self._memory.record_submission(step.root.run_id, record)
 
@@ -244,14 +272,20 @@ class WikiAccess:
         """Return where a submission stands, or None when the reader may see none of it.
 
         A step asks as its run, and may ask after what its tree keeps to
-        itself.
+        itself. Its verdict is withheld unless the reader may see everything
+        its judge was given.
         """
 
         shown_to = reader if reader is not None else self.reader(step)
         record = self._wiki.submission(submission_id)
 
         if record is not None:
-            return None if shown_to.project(record) is None else self._wiki.receipt(submission_id)
+            if shown_to.project(record) is None:
+                return None
+
+            receipt = self._wiki.receipt(submission_id)
+
+            return None if receipt is None else shown_receipt(self._wiki, receipt, shown_to)
 
         if step is None or step.production:
             return None
@@ -339,5 +373,6 @@ __all__ = [
     "WikiReading",
     "WikiSubmissionError",
     "record_evidence",
+    "shown_receipt",
     "submission_key",
 ]

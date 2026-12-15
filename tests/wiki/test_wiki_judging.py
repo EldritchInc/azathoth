@@ -28,6 +28,7 @@ from azathoth.wiki import (
     WikiRepository,
     WorkflowRevision,
     evidence_digest,
+    times_seen,
 )
 from tests.wiki.test_wiki_access import step
 from tests.wiki.test_wiki_shapes import (
@@ -356,3 +357,33 @@ def test_a_weight_answers_however_often_its_evidence_is_seen_again(
     assert seen.seen.times == 2
     assert evidence_digest(judging.claim_evidence(claim_id)) == digest
     assert judging.weight(claim_id, weigher=WEIGHER) == kept
+
+
+def test_a_weight_of_evidence_seen_more_often_is_kept_beside_the_earlier_and_answers(
+    stores: tuple[WikiRepository, RunMemory],
+) -> None:
+    wiki, memory = stores
+    access = WikiAccess(wiki, memory)
+    judging = WikiJudging(wiki)
+    first = access.submit(
+        Submission(claims=(claim(),), evidence=(evidence(),)), step=None, now=GIVEN
+    ).submission_id
+    judging.record_verdict(first, accepting(), judge=JUDGE, now=GIVEN)
+    claim_id = wiki.history(SUBJECT)[0].record.id
+    digest = evidence_digest(judging.claim_evidence(claim_id))
+    once = judging.record_weight(claim_id, 0.7, weigher=WEIGHER, evidence=digest, now=GIVEN, seen=1)
+
+    access.submit(
+        Submission(claims=(claim(scope="winter"),), evidence=(evidence(given_at=LATER),)),
+        step=None,
+        now=LATER,
+    )
+    seen = times_seen(judging.claim_evidence(claim_id))
+    twice = judging.record_weight(
+        claim_id, 0.9, weigher=WEIGHER, evidence=digest, now=LATER, seen=seen
+    )
+
+    assert (once.seen, twice.seen) == (1, 2)
+    assert wiki.weights(claim_id) == (once, twice)
+    assert judging.weight(claim_id, weigher=WEIGHER) == twice
+    assert judging.record_weight(claim_id, 0.1, weigher=WEIGHER, evidence=digest, seen=2) == twice

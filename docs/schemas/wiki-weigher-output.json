@@ -1,0 +1,17 @@
+{
+  "$defs": {
+    "JsonValue": {}
+  },
+  "additionalProperties": false,
+  "description": "What a weigher returns: a weight, whatever it says.",
+  "properties": {
+    "weight": {
+      "$ref": "#/$defs/JsonValue"
+    }
+  },
+  "required": [
+    "weight"
+  ],
+  "title": "WeighOutput",
+  "type": "object"
+}
