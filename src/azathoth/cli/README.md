@@ -1970,8 +1970,9 @@ Confidence Output: confidence
 ```
 
 `workflow show` also names, under each step, the steps whose model it must
-never run on, whichever named the other (ADR 0171), and `workflow export`
-keeps `distinct_from` in the document:
+never run on, whichever named the other
+([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+and `workflow export` keeps `distinct_from` in the document:
 
 ```text
 Distinct From: <STEP_ID>

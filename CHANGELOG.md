@@ -20,7 +20,8 @@ cross a cap is refused before its model is asked. And workflows gain a wiki:
 the engine keeps what they submit and what the instance's judge decides,
 works out what stands, and shows each run only the evidence its caller may
 see. Steps and operators recall what it knows by a name or a description,
-with how far to trust each claim.
+with how far to trust each claim. A step can check another on a model of
+its own, never the one whose work it checks.
 
 ### Child Workflows
 
@@ -290,6 +291,34 @@ with how far to trust each claim.
   and a text has no vector kept. Naming or clearing the embedding model is
   `judge_wiki`, audited as `wiki_embedding_set` and
   `wiki_embedding_cleared`.
+
+### Distinct Models
+
+- A step names in `distinct_from` the steps whose model it must never run
+  on ([ADR 0171](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+  so a check never runs on the model whose work it checks. It holds both
+  ways. The same model at another effort is the same model; the same model
+  from another provider is another. A step naming none leaves its
+  workflow's digest unchanged.
+- A workflow is refused at import when its steps cannot keep it: a step
+  naming itself, a step it does not have or a tool step, a tool step naming
+  any, and two steps that must differ naming the same fixed model.
+- Runs, resumes, benchmarks, experiments and child workflows give each such
+  step the first model no step it must differ from took, taking the next
+  when that leaves a later step none, and refuse a run that cannot, saying
+  what each step could use. A workflow whose first models already differ
+  runs on them.
+- Production chooses so among each step's approved models, and an
+  invocation that cannot fails with the new stable code
+  `no_distinct_model`. Optimization never proposes a model a step it must
+  differ from runs on.
+- `wiki judge set` and `wiki weigher set` refuse a workflow whose steps
+  that must differ cannot each have one of the role's models, so a judge
+  that checks its draft names at least two judge models.
+- A step that ran on a model other than its first says which it passed
+  over, in `passed_over` and after its model in `run show`. `workflow show`
+  and `workflow production` name the steps each must differ from, and
+  `workflow export` keeps them.
 
 ### Runs Stored Once
 

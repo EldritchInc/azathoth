@@ -662,16 +662,18 @@ sensitive label of the evidence of the claims they show.
 The wiki names a workflow to judge it and one to weigh it, each a
 `WikiRole`, with the models their runs may use
 ([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)).
-`wiki.set_workflow` names at least one judge model, a language model, and
-at least one decision model, each served now and authorized by the
-portfolio, and records who named them and when. The workflow's latest
-revision must fit the role: declare the input and output schemas published
-in `docs/schemas`, or ones taking what the role is given and allowing every
-answer it may give; one that does not is an `InvalidArgumentError` saying
-why. So is one whose steps that must differ (ADR 0171) cannot each run on
-a model of its own from the role's models. `wiki.workflow` says what
-is named now, which revision of the workflow is in production, the one a
-run of it would be, and every naming and clearing before.
+`wiki.set_workflow` names at least one judge model, a language model, and at
+least one decision model, each served now and authorized by the portfolio,
+and records who named them and when. The workflow's latest revision must fit
+the role: declare the input and output schemas published in `docs/schemas`,
+or ones taking what the role is given and allowing every answer it may give;
+one that does not is an `InvalidArgumentError` saying why. So is one whose
+steps that must differ
+([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md))
+cannot each run on a model of its own from the role's models.
+`wiki.workflow` says what is named now, which revision of the workflow is in
+production, the one a run of it would be, and every naming and clearing
+before.
 
 `wiki.judge` runs the judge's production revision on what waits, oldest
 first: one production run a submission, given its `JudgeInput`, labelled

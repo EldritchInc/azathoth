@@ -394,7 +394,8 @@ For those steps, model substitution considers models that:
 5. have comparable configured pricing;
 6. are strictly cheaper than the current model binding; and
 7. are not the model a step it must differ from runs on in the candidate
-   (ADR 0171), whatever effort either asks.
+   ([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+   whatever effort either asks.
 
 Conceptually:
 

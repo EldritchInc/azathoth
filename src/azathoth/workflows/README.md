@@ -238,8 +238,9 @@ configured and production candidates alike.
 ### Distinct Models
 
 A step that asks a model may name, in `distinct_from`, the steps whose model
-it must never run on (ADR 0171), so a check never runs on the model whose
-work it checks:
+it must never run on
+([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+so a check never runs on the model whose work it checks:
 
 ```json
 "distinct_from": ["<DRAFT_STEP_ID>"]
