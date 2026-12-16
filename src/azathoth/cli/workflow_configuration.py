@@ -142,6 +142,14 @@ def show_workflow(
         if step.confidence is not None:
             print(f"Confidence Output: {step.confidence}")
 
+        differ = specification.distinct_steps(step.id)
+
+        if differ:
+            print(
+                "Distinct From: "
+                + ", ".join(str(other.id) for other in specification.steps if other.id in differ)
+            )
+
         print(f"Dependencies: {len(step.depends_on)}")
 
         print(f"Inputs: {len(step.inputs)}")

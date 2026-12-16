@@ -149,3 +149,27 @@ def test_steps_that_cannot_each_have_a_model_of_their_own_are_refused_saying_why
         "No models could be chosen so that each workflow step runs on a model other than the "
         f"steps it must differ from: step {DRAFT} may use {ALPHA}; step {CHECK} may use {ALPHA}."
     )
+
+
+def test_a_step_says_which_models_it_passed_over_and_a_step_taking_its_first_says_none() -> None:
+    candidate = generated(
+        workflow(
+            prompt(DRAFT, ANY),
+            prompt(CHECK, ANY, distinct_from=(DRAFT,)),
+            prompt(SECOND_CHECK, ANY, distinct_from=(DRAFT, CHECK)),
+        )
+    )
+
+    assert {step.id: step.passed_over for step in candidate.steps} == {
+        DRAFT: (),
+        CHECK: (ALPHA,),
+        SECOND_CHECK: (ALPHA, BETA),
+    }
+
+
+def test_a_step_that_gave_up_its_first_model_says_it_passed_it_over() -> None:
+    candidate = generated(
+        workflow(prompt(DRAFT, ANY), prompt(CHECK, fixed(ALPHA), distinct_from=(DRAFT,)))
+    )
+
+    assert {step.id: step.passed_over for step in candidate.steps} == {DRAFT: (ALPHA,), CHECK: ()}

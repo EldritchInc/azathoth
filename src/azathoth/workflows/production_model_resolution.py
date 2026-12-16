@@ -1,5 +1,6 @@
 """Resolve explicitly authorized models for production workflow steps."""
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from azathoth.prompting import (
@@ -15,7 +16,7 @@ from azathoth.providers import (
     ModelPortfolio,
 )
 from azathoth.sensitivity import Sensitivity, may_receive
-from azathoth.workflows.distinct import choose_distinct, usable_models
+from azathoth.workflows.distinct import choose_distinct, passed_over, usable_models
 from azathoth.workflows.production import WorkflowProductionState
 
 
@@ -33,6 +34,20 @@ class ProductionModelSubstitutesUnavailableError(ProductionModelResolutionError)
 
 class ProductionDistinctModelUnavailableError(ProductionModelResolutionError):
     """Raised when the steps that must differ cannot each run on an approved model of its own."""
+
+
+@dataclass(frozen=True)
+class ResolvedProductionModels:
+    """The model of every prompt-backed production step, and what each passed over (ADR 0171)."""
+
+    selections: dict[UUID, FixedModelSelection]
+    """Each step's model."""
+
+    passed_over: dict[UUID, tuple[str, ...]]
+    """The approved models each step preferred to its own, which a step it must differ from took.
+
+    A step that took its first approved model is left out.
+    """
 
 
 def _ordered_choices(
@@ -160,15 +175,15 @@ def resolve_production_model_selection(
     )[0]
 
 
-def resolve_production_models(
+def resolve_production_choices(
     *,
     state: WorkflowProductionState,
     catalog: ModelCatalog,
     registry: LanguageModelRegistry,
     portfolio: ModelPortfolio | None = None,
     sensitivity: Sensitivity | None = None,
-) -> dict[UUID, FixedModelSelection]:
-    """Resolve the model of every prompt-backed production step.
+) -> ResolvedProductionModels:
+    """Resolve the model of every prompt-backed production step, and what each passed over.
 
     Each step runs on the model `resolve_production_model_selection` would
     give it, except that a step never runs on the model of a step it must
@@ -208,7 +223,33 @@ def resolve_production_models(
             f"{usable_models(specification, choices, _identifier)}."
         )
 
-    return chosen
+    return ResolvedProductionModels(
+        selections=chosen,
+        passed_over=passed_over(choices, chosen, _identifier),
+    )
+
+
+def resolve_production_models(
+    *,
+    state: WorkflowProductionState,
+    catalog: ModelCatalog,
+    registry: LanguageModelRegistry,
+    portfolio: ModelPortfolio | None = None,
+    sensitivity: Sensitivity | None = None,
+) -> dict[UUID, FixedModelSelection]:
+    """Resolve the model of every prompt-backed production step, as `resolve_production_choices`.
+
+    Raises:
+        ProductionModelResolutionError: As `resolve_production_choices` does.
+    """
+
+    return resolve_production_choices(
+        state=state,
+        catalog=catalog,
+        registry=registry,
+        portfolio=portfolio,
+        sensitivity=sensitivity,
+    ).selections
 
 
 def _identifier(

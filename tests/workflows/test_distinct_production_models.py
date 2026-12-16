@@ -30,6 +30,7 @@ from azathoth.workflows import (
     WorkflowRunner,
     complete_production_invocation,
     generate_production_workflow_candidate,
+    resolve_production_choices,
     resolve_production_model_selection,
     resolve_production_models,
 )
@@ -211,3 +212,19 @@ def test_workflow_production_says_which_steps_each_must_differ_from() -> None:
         f"Prompt Step: {CHECK}\nPrimary Model: {BETA.identifier}\n"
         f"Substitute Models: {GAMMA.identifier}\nDistinct From: {DRAFT}"
     ) in rendered
+
+
+def test_production_says_which_approved_models_each_step_passed_over() -> None:
+    state = promoted(ALPHA, GAMMA, draft_falls_back_on=(BETA,), check_falls_back_on=(ALPHA,))
+    resolved = resolve_production_choices(
+        state=state, catalog=create_catalog(ALPHA, BETA), registry=create_registry(ALPHA, BETA)
+    )
+    candidate = generate_production_workflow_candidate(
+        state=state, catalog=create_catalog(ALPHA, BETA), registry=create_registry(ALPHA, BETA)
+    )
+
+    assert resolved.passed_over == {DRAFT: (ALPHA.identifier,)}
+    assert {step.id: step.passed_over for step in candidate.steps} == {
+        DRAFT: (ALPHA.identifier,),
+        CHECK: (),
+    }

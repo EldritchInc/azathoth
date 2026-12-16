@@ -1576,6 +1576,7 @@ class WorkflowRunner:
                             execution=None,
                             attempts=result.attempts,
                             values=(),
+                            passed_over=step.passed_over,
                         )
                     )
 
@@ -1625,6 +1626,7 @@ class WorkflowRunner:
                         attempts=result.attempts,
                         values=values,
                         confidence=confidence,
+                        passed_over=step.passed_over,
                     )
                 )
 

@@ -75,7 +75,7 @@ from azathoth.workflows.contract import (
     input_contract_failure,
     output_contract_failure,
 )
-from azathoth.workflows.distinct import choose_distinct, usable_models
+from azathoth.workflows.distinct import choose_distinct, passed_over, usable_models
 from azathoth.workflows.document import (
     WorkflowDocumentError,
     decode_workflow_document,
@@ -230,6 +230,8 @@ from azathoth.workflows.production_model_resolution import (
     ProductionModelResolutionError,
     ProductionModelSubstitutesUnavailableError,
     ProductionPrimaryModelUnavailableError,
+    ResolvedProductionModels,
+    resolve_production_choices,
     resolve_production_model_selection,
     resolve_production_models,
 )
@@ -626,6 +628,7 @@ __all__ = [
     "ProductionModelResolutionError",
     "ProductionModelSubstitutesUnavailableError",
     "ProductionPrimaryModelUnavailableError",
+    "ResolvedProductionModels",
     "RankedWorkflow",
     "SQLiteProductionInvocationRepository",
     "SQLiteProductionInvocationRunRepository",
@@ -820,9 +823,11 @@ __all__ = [
     "require_workflow_run_repository",
     "resolve_named_value",
     "resolve_production_model_selection",
+    "resolve_production_choices",
     "resolve_production_models",
     "step_confidence",
     "tool_usage_report",
+    "passed_over",
     "usable_models",
     "validate_idempotency_key",
     "workflow_result",

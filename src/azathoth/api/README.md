@@ -790,7 +790,7 @@ it prints here from the database (ADR 0140), so the views hold all of it:
 | --- | --- |
 | `RunSummary` | `source`: what made the run, `configured`, `benchmark`, `experiment` or `production`. |
 | `RunDetail` | `lineage`: where a child run sits below its parent and its root; `evaluations`: each judgment kept, with its evidence. |
-| `RunStepDetail` | `resources`: what an executed step's strategy used, such as a model it called or a tool it ran. |
+| `RunStepDetail` | `resources`: what an executed step's strategy used, such as a model it called or a tool it ran; `passed_over`: the models it preferred to its own, which steps it must differ from took first (ADR 0171). |
 | `InvocationSummary` | `error_code`: a failed invocation's code, such as `timeout`. |
 | `ProductionState` | `emissions`: each value production returns, as a `ProductionEmission` naming where in its run it is read. |
 | `InvocationDetail` | `request_digest`, `lineage`, `input_provenance`, and `citations`: each `CitationRecord` its run's steps kept, with its checks. |

@@ -52,6 +52,17 @@ def test_a_check_runs_on_a_model_other_than_the_drafts(
     assert steps == {ANSWER_STEP_ID: BETA.display_name, CHECK_STEP_ID: ALPHA.display_name}
 
 
+def test_a_check_records_the_model_it_passed_over_and_the_draft_none(
+    authorized: api.Azathoth,
+) -> None:
+    authorized.workflows.import_document(checked())
+
+    result = authorized.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"))
+    passed = {step.step_id: step.passed_over for step in authorized.runs.get(result.run_id).steps}
+
+    assert passed == {ANSWER_STEP_ID: (), CHECK_STEP_ID: (named(BETA),)}
+
+
 def test_a_check_tried_alone_has_no_draft_to_differ_from(
     authorized: api.Azathoth,
 ) -> None:

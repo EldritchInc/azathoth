@@ -1677,6 +1677,7 @@ def _step_detail(
             if execution is not None
             else ()
         ),
+        passed_over=step.passed_over,
     )
 
 

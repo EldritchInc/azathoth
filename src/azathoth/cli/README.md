@@ -1969,6 +1969,22 @@ Confidence: 0.62
 Confidence Output: confidence
 ```
 
+`workflow show` also names, under each step, the steps whose model it must
+never run on, whichever named the other (ADR 0171), and `workflow export`
+keeps `distinct_from` in the document:
+
+```text
+Distinct From: <STEP_ID>
+```
+
+A step that ran on a model other than its first, because a step it must
+differ from took the ones it preferred, names those after its model:
+
+```text
+Model: openrouter/example/beta
+Passed Over: openrouter/example/alpha
+```
+
 Each executed step also lists the resources its strategy bound:
 
 ```text

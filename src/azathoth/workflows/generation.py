@@ -30,7 +30,7 @@ from azathoth.workflows.candidate import (
     WorkflowCandidate,
     WorkflowCandidateStep,
 )
-from azathoth.workflows.distinct import choose_distinct, usable_models
+from azathoth.workflows.distinct import choose_distinct, passed_over, usable_models
 from azathoth.workflows.models import WorkflowSpecification
 from azathoth.workflows.steps import ToolStepSpecification, WorkflowStepSpecification
 
@@ -107,6 +107,7 @@ def generate_workflow_candidate(
             f"{usable_models(specification, strategies_by_step, strategy_model)}."
         )
 
+    passed = passed_over(strategies_by_step, chosen, strategy_model)
     executable_steps: list[WorkflowCandidateStep] = []
 
     for workflow_step in specification.steps:
@@ -127,6 +128,7 @@ def generate_workflow_candidate(
                 confidence=workflow_step.confidence,
                 replay=workflow_step.replay,
                 definition_digest=workflow_step.definition_digest,
+                passed_over=passed.get(workflow_step.id, ()),
             )
         )
 

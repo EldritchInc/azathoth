@@ -95,3 +95,27 @@ def usable_models(
         for step in specification.steps
         if step.id in options and specification.distinct_steps(step.id)
     )
+
+
+def passed_over(
+    options: Mapping[UUID, Sequence[Option]],
+    chosen: Mapping[UUID, Option],
+    model: Callable[[Option], str | None],
+) -> dict[UUID, tuple[str, ...]]:
+    """Return the models each step preferred to the one chosen for it, in its order.
+
+    A step that took its first option passed over none, and is left out.
+    """
+
+    passed: dict[UUID, tuple[str, ...]] = {}
+
+    for step_id, option in chosen.items():
+        before = tuple(options[step_id]).index(option)
+        named = tuple(
+            each for each in (model(other) for other in options[step_id][:before]) if each
+        )
+
+        if named:
+            passed[step_id] = named
+
+    return passed

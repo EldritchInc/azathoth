@@ -2,9 +2,17 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import cast
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from azathoth.context import Context
 from azathoth.execution import ExecutionResult
@@ -30,6 +38,10 @@ class WorkflowStepRun(BaseModel):
     A step that declares a confidence and succeeds records it, from 0 to 1
     (ADR 0098). Skipped and failed steps record none, and runs recorded
     before step confidence load with none.
+
+    `passed_over` names the models a step that ran preferred to the one it
+    ran on, which steps it must differ from took first (ADR 0171). A step
+    that passed over none records none.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -45,6 +57,21 @@ class WorkflowStepRun(BaseModel):
         ge=0.0,
         le=1.0,
     )
+    passed_over: tuple[str, ...] = ()
+
+    @model_serializer(mode="wrap")
+    def serialize_step_run(
+        self,
+        handler: SerializerFunctionWrapHandler,
+    ) -> dict[str, object]:
+        """Serialize the step, omitting the models it passed over when it passed over none."""
+
+        serialized = cast(dict[str, object], handler(self))
+
+        if not serialized.get("passed_over"):
+            serialized.pop("passed_over", None)
+
+        return serialized
 
     @model_validator(mode="after")
     def validate_execution_status(self) -> "WorkflowStepRun":

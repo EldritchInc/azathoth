@@ -1,5 +1,6 @@
 """Generate executable candidates from durable production workflow state."""
 
+from dataclasses import replace
 from uuid import UUID
 
 from azathoth.prompting import (
@@ -18,10 +19,9 @@ from azathoth.tools import (
 )
 from azathoth.workflows.candidate import WorkflowCandidate
 from azathoth.workflows.generation import generate_workflow_candidate
-from azathoth.workflows.models import WorkflowSpecification
 from azathoth.workflows.production import WorkflowProductionState
 from azathoth.workflows.production_model_resolution import (
-    resolve_production_models,
+    resolve_production_choices,
 )
 from azathoth.workflows.steps import WorkflowStepSpecification
 
@@ -51,16 +51,21 @@ def generate_production_workflow_candidate(
     """
 
     policies = portfolio if portfolio is not None else ModelPortfolio()
-
-    specification = _resolve_production_specification(
+    resolved = resolve_production_choices(
         state=state,
         catalog=catalog,
         registry=registry,
         portfolio=policies,
         sensitivity=sensitivity,
     )
-
-    return generate_workflow_candidate(
+    specification = state.specification.model_copy(
+        update={
+            "steps": tuple(
+                _resolved_step(step, resolved.selections) for step in state.specification.steps
+            ),
+        }
+    )
+    candidate = generate_workflow_candidate(
         specification=specification,
         catalog=catalog,
         registry=registry,
@@ -70,35 +75,12 @@ def generate_production_workflow_candidate(
         revision=state.specification_revision,
     )
 
-
-def _resolve_production_specification(
-    *,
-    state: WorkflowProductionState,
-    catalog: ModelCatalog,
-    registry: LanguageModelRegistry,
-    portfolio: ModelPortfolio,
-    sensitivity: Sensitivity | None,
-) -> WorkflowSpecification:
-    """Resolve production prompt steps to their executable fixed models.
-
-    Fixed and context prompts are resolved alike: each runs on its primary
-    model when that model is executable, and otherwise on its first
-    executable approved substitute, never on the model of a step it must
-    differ from (ADR 0171).
-    """
-
-    resolved = resolve_production_models(
-        state=state,
-        catalog=catalog,
-        registry=registry,
-        portfolio=portfolio,
-        sensitivity=sensitivity,
-    )
-
-    return state.specification.model_copy(
-        update={
-            "steps": tuple(_resolved_step(step, resolved) for step in state.specification.steps),
-        }
+    return replace(
+        candidate,
+        steps=tuple(
+            replace(step, passed_over=resolved.passed_over.get(step.id, ()))
+            for step in candidate.steps
+        ),
     )
 
 

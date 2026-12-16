@@ -304,6 +304,12 @@ its own, generation fails, saying what each could use:
 No models could be chosen so that each workflow step runs on a model other than the steps it must differ from: step <DRAFT_STEP_ID> may use provider-a/writer; step <CHECK_STEP_ID> may use provider-a/writer.
 ```
 
+Each `WorkflowCandidateStep` names in `passed_over` the models it preferred
+to the one it runs on, and each `WorkflowStepRun` of a step that ran keeps
+them, so a run says why a step ran where it did. `passed_over` lists them
+for any choice; a step that took its first passed over none and records
+none, so runs that passed over nothing are kept as before.
+
 `choose_distinct` makes that choice for any options, strategies, fixed
 models or identifiers, and `usable_models` says what each step could use;
 production and the wiki's roles choose with it too.
@@ -1488,9 +1494,10 @@ explicit failure
 
 Resolution of one step is provided by `resolve_production_model_selection`.
 
-`resolve_production_models` resolves every step, and a step never runs on
-the model of a step it must differ from (ADR 0171): steps are chosen in the
-workflow's order, each taking its first executable approved model no such
+`resolve_production_choices` resolves every step, with the approved models
+each passed over, and `resolve_production_models` only its models. A step
+never runs on the model of a step it must differ from (ADR 0171): steps are
+chosen in the workflow's order, each taking its first executable approved model no such
 step has taken, and an earlier step takes its next approved model when its
 first leaves a later step none. A workflow whose preferred models already
 differ runs on them. An invocation whose steps cannot each have an approved
