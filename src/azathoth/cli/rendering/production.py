@@ -77,6 +77,14 @@ def render_workflow_production(
                 + ", ".join(model.identifier for model in substitution.substitutes)
             )
 
+        differ = state.specification.distinct_steps(step_id)
+
+        if differ:
+            lines.append(
+                "Distinct From: "
+                + ", ".join(str(step.id) for step in state.specification.steps if step.id in differ)
+            )
+
     if state.emissions:
         lines.append("")
 

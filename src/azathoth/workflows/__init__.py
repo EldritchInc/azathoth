@@ -225,10 +225,12 @@ from azathoth.workflows.production_invocation_service import (
     invoke_production_workflow,
 )
 from azathoth.workflows.production_model_resolution import (
+    ProductionDistinctModelUnavailableError,
     ProductionModelResolutionError,
     ProductionModelSubstitutesUnavailableError,
     ProductionPrimaryModelUnavailableError,
     resolve_production_model_selection,
+    resolve_production_models,
 )
 from azathoth.workflows.production_repository import (
     WorkflowProductionStateRepository,
@@ -619,6 +621,7 @@ __all__ = [
     "ProductionInvocationRun",
     "ProductionInvocationRunRepository",
     "ProductionInvocationSuccess",
+    "ProductionDistinctModelUnavailableError",
     "ProductionModelResolutionError",
     "ProductionModelSubstitutesUnavailableError",
     "ProductionPrimaryModelUnavailableError",
@@ -815,6 +818,7 @@ __all__ = [
     "require_workflow_run_repository",
     "resolve_named_value",
     "resolve_production_model_selection",
+    "resolve_production_models",
     "step_confidence",
     "tool_usage_report",
     "validate_idempotency_key",

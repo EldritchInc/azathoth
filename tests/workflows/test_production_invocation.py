@@ -258,6 +258,7 @@ def test_production_invocation_error_codes_are_stable() -> None:
         "workflow_execution_failed",
         "timeout",
         "invalid_output",
+        "no_distinct_model",
     )
 
 

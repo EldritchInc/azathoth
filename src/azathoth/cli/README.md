@@ -3032,7 +3032,9 @@ Emission: result <- step <STEP_ID> output label
 ```
 
 Every prompt step lists its primary model. `Substitute Models` appears only
-for steps with approved substitutes. Emissions appear only when production
+for steps with approved substitutes, and `Distinct From` only for steps that
+must run on a model other than the steps it names, whichever step named the
+other (ADR 0171). Emissions appear only when production
 state declares them. Production promoted before declared results existed
 shows no emission until the workflow is promoted again.
 

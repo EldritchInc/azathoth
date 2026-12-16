@@ -1482,12 +1482,23 @@ ordered explicit substitutes
 explicit failure
 ```
 
-Resolution is provided by `resolve_production_model_selection`.
+Resolution of one step is provided by `resolve_production_model_selection`.
+
+`resolve_production_models` resolves every step, and a step never runs on
+the model of a step it must differ from (ADR 0171): steps are chosen in the
+workflow's order, each taking its first executable approved model no such
+step has taken, and an earlier step takes its next approved model when its
+first leaves a later step none. A workflow whose preferred models already
+differ runs on them. An invocation whose steps cannot each have an approved
+model of their own fails with `no_distinct_model`. Two steps that must
+differ are never promoted on the same model, since the promoted workflow
+would be refused.
 
 Relevant failures include:
 
 - `ProductionPrimaryModelUnavailableError`
 - `ProductionModelSubstitutesUnavailableError`
+- `ProductionDistinctModelUnavailableError`
 
 Production never silently expands its model authority beyond the models
 recorded in production state.

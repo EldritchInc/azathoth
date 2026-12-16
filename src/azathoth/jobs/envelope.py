@@ -69,6 +69,7 @@ class JobErrorCode(StrEnum):
     WORKFLOW_EXECUTION_FAILED = "workflow_execution_failed"
     TIMEOUT = "timeout"
     INVALID_OUTPUT = "invalid_output"
+    NO_DISTINCT_MODEL = "no_distinct_model"
 
     INVALID_REQUEST = "invalid_request"
     UNSUPPORTED_VERSION = "unsupported_version"

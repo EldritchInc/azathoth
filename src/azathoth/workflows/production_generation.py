@@ -1,7 +1,10 @@
 """Generate executable candidates from durable production workflow state."""
 
+from uuid import UUID
+
 from azathoth.prompting import (
     PROMPT_SPECIFICATIONS,
+    FixedModelSelection,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -18,7 +21,7 @@ from azathoth.workflows.generation import generate_workflow_candidate
 from azathoth.workflows.models import WorkflowSpecification
 from azathoth.workflows.production import WorkflowProductionState
 from azathoth.workflows.production_model_resolution import (
-    resolve_production_model_selection,
+    resolve_production_models,
 )
 from azathoth.workflows.steps import WorkflowStepSpecification
 
@@ -43,7 +46,8 @@ def generate_production_workflow_candidate(
     only each model's declared data policy: without one, no model may
     receive restricted input. For an invocation labelled `sensitivity`, each
     context prompt step runs on the first approved model that may receive
-    it, if there is one (ADR 0123).
+    it, if there is one (ADR 0123). A step never runs on the model of a step
+    it must differ from (ADR 0171).
     """
 
     policies = portfolio if portfolio is not None else ModelPortfolio()
@@ -75,68 +79,43 @@ def _resolve_production_specification(
     portfolio: ModelPortfolio,
     sensitivity: Sensitivity | None,
 ) -> WorkflowSpecification:
-    """Resolve production prompt steps to their executable fixed models."""
-
-    steps = tuple(
-        _resolve_production_step(
-            state=state,
-            step=step,
-            catalog=catalog,
-            registry=registry,
-            portfolio=portfolio,
-            sensitivity=sensitivity,
-        )
-        for step in state.specification.steps
-    )
-
-    return state.specification.model_copy(
-        update={
-            "steps": steps,
-        }
-    )
-
-
-def _resolve_production_step(
-    *,
-    state: WorkflowProductionState,
-    step: WorkflowStepSpecification,
-    catalog: ModelCatalog,
-    registry: LanguageModelRegistry,
-    portfolio: ModelPortfolio,
-    sensitivity: Sensitivity | None,
-) -> WorkflowStepSpecification:
-    """Resolve one production prompt step while preserving all other state.
+    """Resolve production prompt steps to their executable fixed models.
 
     Fixed and context prompts are resolved alike: each runs on its primary
     model when that model is executable, and otherwise on its first
-    executable approved substitute.
+    executable approved substitute, never on the model of a step it must
+    differ from (ADR 0171).
     """
 
-    specification = step.specification
-
-    if not isinstance(
-        specification,
-        PROMPT_SPECIFICATIONS,
-    ):
-        return step
-
-    selection = resolve_production_model_selection(
+    resolved = resolve_production_models(
         state=state,
-        step_id=step.id,
         catalog=catalog,
         registry=registry,
         portfolio=portfolio,
         sensitivity=sensitivity,
     )
 
-    resolved_prompt = specification.model_copy(
+    return state.specification.model_copy(
         update={
-            "model_selection": selection,
+            "steps": tuple(_resolved_step(step, resolved) for step in state.specification.steps),
         }
     )
 
+
+def _resolved_step(
+    step: WorkflowStepSpecification,
+    resolved: dict[UUID, FixedModelSelection],
+) -> WorkflowStepSpecification:
+    """Return one step on the model resolved for it, or as it is when it asks none."""
+
+    specification = step.specification
+    selection = resolved.get(step.id)
+
+    if selection is None or not isinstance(specification, PROMPT_SPECIFICATIONS):
+        return step
+
     return step.model_copy(
         update={
-            "specification": resolved_prompt,
+            "specification": specification.model_copy(update={"model_selection": selection}),
         }
     )
