@@ -32,6 +32,12 @@ from azathoth.evaluation import (
 )
 from azathoth.goals import GOAL_TABLES, GoalRepository, SqlGoalRepository, SQLiteGoalRepository
 from azathoth.inputs import CONTENT_TABLES, ContentStore, SqlContentStore, SQLiteContentStore
+from azathoth.mutable_context import (
+    CONTEXT_TABLES,
+    ContextRepository,
+    SqlContextRepository,
+    SQLiteContextRepository,
+)
 from azathoth.persistence.database import Database, Table
 from azathoth.persistence.location import (
     DatabaseLocation,
@@ -198,6 +204,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *MODEL_SPEND_TABLES,
     *BUDGET_TABLES,
     *WIKI_TABLES,
+    *CONTEXT_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -442,6 +449,20 @@ class Repositories:
         path = self._sqlite_path
 
         return SQLiteWikiEmbeddings(path) if path is not None else SqlWikiEmbeddings(self._database)
+
+    @cached_property
+    def context(
+        self,
+    ) -> ContextRepository:
+        """Return where the mutable context is kept: its values, and every write (ADR 0172)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteContextRepository(path)
+            if path is not None
+            else SqlContextRepository(self._database)
+        )
 
     @cached_property
     def run_memory(

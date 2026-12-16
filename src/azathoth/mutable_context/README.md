@@ -1,0 +1,63 @@
+# Mutable Context
+
+`azathoth.mutable_context` keeps the mutable context: slices of keyed
+values that runs and operators read and write, and every write ever made
+to them.
+
+```python
+from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE, ContextWriter
+```
+
+# Slices, Keys and Values
+
+A context is kept in slices. The instance has a slice of its own,
+`instance`. An agent's slice is `agent:` and the agent's ID, so agents add
+slices without changing what a slice is. A key is one line of up to 255
+characters, with no space around it. A value is any JSON value, null
+included, of up to 65536 characters of compact JSON.
+
+A value is filed in compartments and labelled as wiki evidence is:
+`everyone` and internal unless its writer says otherwise, so one grant
+decides who may read both. What a compartment means is the workflows' to
+say; the engine reads no meaning into its name.
+
+```text
+ContextValue
+├── slice, key
+├── value
+├── compartments    `everyone` by default
+├── sensitivity     None for internal
+├── revision        the slice's revision the set that wrote it raised
+├── written_by      a run and maybe its step, an author, or no one named
+└── written_at
+```
+
+# Writes
+
+The last writer wins: a key's value is what its latest set wrote, until an
+unset removes it. Each slice has a revision, 0 until it is first written,
+raised by one with every set and unset. Every write is kept as a
+`ContextWrite`, in the order made, and none is ever changed or removed, so
+a context's history can always be read back. Unsetting a key that has no
+value writes nothing.
+
+A `ContextRepository` (in memory, SQLite, or the SQL database
+`Repositories.context` opens) keeps values in `context_values` and writes
+in `context_writes`, tables of schema version 11:
+
+```python
+from datetime import UTC, datetime
+
+from azathoth.persistence.repositories import open_repositories
+
+context = open_repositories("azathoth.db").context
+context.set_value(
+    CONTEXT_INSTANCE_SLICE,
+    "tone",
+    "formal",
+    written_by=ContextWriter(),
+    written_at=datetime.now(UTC),
+)
+context.values(CONTEXT_INSTANCE_SLICE)
+context.history(CONTEXT_INSTANCE_SLICE, key="tone")
+```

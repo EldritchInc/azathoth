@@ -13,8 +13,10 @@ named remotes' tokens are printed by (ADR 0141); version 10 adds the tables
 of the answers models gave, by replay key, and of the runs whose answers are
 never replayed (ADR 0153); version 11 adds the tables of the data labels an
 operator declares each tool implementation may be given, and of the side
-effects the instance refuses tools do (ADR 0163). A table
-added without a new version, or a version that drops a table, fails here.
+effects the instance refuses tools do (ADR 0163), and every other table
+1.8 adds, through the mutable context's values and writes (ADR 0172). A
+table added without a new version, or a version that drops a table, fails
+here.
 """
 
 from datetime import UTC, datetime
@@ -24,6 +26,7 @@ from uuid import UUID
 import pytest
 
 from azathoth.budgets import BUDGET_TABLES, MODEL_SPEND_TABLES
+from azathoth.mutable_context import CONTEXT_TABLES
 from azathoth.persistence import (
     SCHEMA_TABLE,
     SCHEMA_VERSION,
@@ -141,6 +144,8 @@ VERSION_11_TABLE_NAMES = (
     "wiki_revision",
     "wiki_embedding_settings",
     "wiki_embeddings",
+    "context_values",
+    "context_writes",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
@@ -159,7 +164,13 @@ VERSION_9_TABLES = REMOTE_TOKEN_COMMAND_TABLES
 
 VERSION_10_TABLES = REPLAY_ANSWER_TABLES
 
-VERSION_11_TABLES = (*TOOL_POLICY_TABLES, *MODEL_SPEND_TABLES, *BUDGET_TABLES, *WIKI_TABLES)
+VERSION_11_TABLES = (
+    *TOOL_POLICY_TABLES,
+    *MODEL_SPEND_TABLES,
+    *BUDGET_TABLES,
+    *WIKI_TABLES,
+    *CONTEXT_TABLES,
+)
 
 VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)
 

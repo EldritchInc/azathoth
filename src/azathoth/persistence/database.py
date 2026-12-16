@@ -34,7 +34,8 @@ implementation may be given, and of the side effects the instance refuses
 tools do (ADR 0163), and the tables of the spend ledger of every model call and
 of the caps the operator sets on spend (ADR 0164), and the tables of the wiki's
 subjects, submissions, verdicts, claims and their ends, and of what each tree
-not started for production submitted (ADR 0165).
+not started for production submitted (ADR 0165), and the tables of the
+mutable context's values and of every write to them (ADR 0172).
 """
 
 Parameter = str | int | float | bytes | None
