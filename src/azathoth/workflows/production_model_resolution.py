@@ -13,9 +13,9 @@ from azathoth.providers import (
     LanguageModelRegistry,
     ModelCatalog,
     ModelPortfolio,
-    same_model,
 )
 from azathoth.sensitivity import Sensitivity, may_receive
+from azathoth.workflows.distinct import choose_distinct, usable_models
 from azathoth.workflows.production import WorkflowProductionState
 
 
@@ -199,44 +199,24 @@ def resolve_production_models(
         for step in specification.steps
         if isinstance(step.specification, PROMPT_SPECIFICATIONS)
     }
-    constrained = [step_id for step_id in choices if specification.distinct_steps(step_id)]
-    chosen: dict[UUID, FixedModelSelection] = {}
+    chosen = choose_distinct(specification, choices, _identifier)
 
-    def choose(position: int) -> bool:
-        if position == len(constrained):
-            return True
-
-        step_id = constrained[position]
-        taken = [
-            chosen[other] for other in specification.distinct_steps(step_id) if other in chosen
-        ]
-
-        for selection in choices[step_id]:
-            if any(same_model(selection.identifier, other.identifier) for other in taken):
-                continue
-
-            chosen[step_id] = selection
-
-            if choose(position + 1):
-                return True
-
-            del chosen[step_id]
-
-        return False
-
-    if not choose(0):
-        usable = "; ".join(
-            f"step {step_id} may use "
-            + ", ".join(selection.identifier for selection in choices[step_id])
-            for step_id in constrained
-        )
-
+    if chosen is None:
         raise ProductionDistinctModelUnavailableError(
             "No approved production models could be chosen so that each workflow step runs on "
-            f"a model other than the steps it must differ from: {usable}."
+            "a model other than the steps it must differ from: "
+            f"{usable_models(specification, choices, _identifier)}."
         )
 
-    return {step_id: chosen.get(step_id, ordered[0]) for step_id, ordered in choices.items()}
+    return chosen
+
+
+def _identifier(
+    selection: FixedModelSelection,
+) -> str:
+    """Return the model a fixed selection runs on."""
+
+    return selection.identifier
 
 
 def _receives(

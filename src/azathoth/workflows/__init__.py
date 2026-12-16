@@ -75,6 +75,7 @@ from azathoth.workflows.contract import (
     input_contract_failure,
     output_contract_failure,
 )
+from azathoth.workflows.distinct import choose_distinct, usable_models
 from azathoth.workflows.document import (
     WorkflowDocumentError,
     decode_workflow_document,
@@ -778,6 +779,7 @@ __all__ = [
     "benchmark_case_from_run",
     "complete_production_invocation",
     "combine_observers",
+    "choose_distinct",
     "create_production_invocation",
     "create_workflow_input_event",
     "create_workflow_input_events",
@@ -821,6 +823,7 @@ __all__ = [
     "resolve_production_models",
     "step_confidence",
     "tool_usage_report",
+    "usable_models",
     "validate_idempotency_key",
     "workflow_result",
     "workflow_result_produced",

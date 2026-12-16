@@ -304,6 +304,10 @@ its own, generation fails, saying what each could use:
 No models could be chosen so that each workflow step runs on a model other than the steps it must differ from: step <DRAFT_STEP_ID> may use provider-a/writer; step <CHECK_STEP_ID> may use provider-a/writer.
 ```
 
+`choose_distinct` makes that choice for any options, strategies, fixed
+models or identifiers, and `usable_models` says what each step could use;
+production and the wiki's roles choose with it too.
+
 This holds for every candidate generated: runs, benchmarks, experiments,
 optimization's first candidate and child workflows run in process. A step
 tried alone has no step to differ from.

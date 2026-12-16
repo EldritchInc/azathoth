@@ -93,7 +93,10 @@ The instance names a workflow to judge the wiki and one to weigh it, each
 a `WikiRole`, with the models its runs may use: at least one judge model,
 a language model, and at least one decision model
 ([ADR 0169](../../../docs/adrs/0169-run-the-judge-and-the-weigher-the-wiki-names.md)).
-Every naming and clearing is kept in `wiki_workflows`.
+Every naming and clearing is kept in `wiki_workflows`. A workflow whose
+steps must differ (ADR 0171) is named only with enough models for each to
+run on one of its own, so a judge that checks its draft on another model
+names at least two judge models, and its runs never put both on one.
 
 `judge_input` builds what a judge is given, a `JudgeInput`: its role's
 `RoleModels`, the submission with its evidence as recorded and counted,

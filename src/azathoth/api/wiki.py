@@ -106,7 +106,12 @@ from azathoth.wiki import (
     weigh_input,
     would_embed,
 )
-from azathoth.workflows import PRODUCTION_RESULT_EMISSION
+from azathoth.workflows import (
+    PRODUCTION_RESULT_EMISSION,
+    WorkflowSpecification,
+    choose_distinct,
+    usable_models,
+)
 
 
 class Wiki:
@@ -709,8 +714,11 @@ class Wiki:
         portfolio. The workflow's latest revision must fit the role: declare
         an input and an output schema that take what the role is given and
         allow every answer it may give, as `contract_violations` checks.
-        Who names them, as the author the instance records, and when, are
-        recorded; every earlier naming is kept.
+        Its steps that must differ must each be able to run on a model of
+        their own from the role's models (ADR 0171), so a judge with an
+        independent check names at least two judge models. Who names them,
+        as the author the instance records, and when, are recorded; every
+        earlier naming is kept.
 
         It is the `judge_wiki` action (ADR 0169).
 
@@ -719,7 +727,8 @@ class Wiki:
             InvalidArgumentError: A kind of model is not named, a model is
                 named twice or not by provider, a judge model is a decision
                 model, or a decision model is not one.
-            InvalidArgumentError: The workflow does not fit the role.
+            InvalidArgumentError: The workflow does not fit the role, or its
+                steps that must differ cannot each have a model of their own.
             NotFoundError: The instance holds no such workflow, or no
                 configured provider serves a model.
             ModelNotAuthorizedError: The portfolio does not authorize a model.
@@ -768,6 +777,15 @@ class Wiki:
 
             if identifier in asked.decision_models and not decides:
                 raise InvalidArgumentError(f"{identifier!r} is not a decision model.")
+
+        options = _role_options(specification, asked)
+
+        if choose_distinct(specification, options, _itself) is None:
+            raise InvalidArgumentError(
+                f"Workflow {workflow_id}'s steps that must differ cannot each run on a model of "
+                f"their own from the {named.value}'s models: "
+                f"{usable_models(specification, options, _itself)}."
+            )
 
         repositories.wiki_workflows.record(asked)
 
@@ -1638,6 +1656,44 @@ def _in_production(
         return None
 
     return WorkflowRevision(workflow_id=setting.workflow_id, revision=state.specification_revision)
+
+
+def _role_options(
+    specification: WorkflowSpecification,
+    setting: WikiWorkflowSetting,
+) -> dict[UUID, tuple[str, ...]]:
+    """Return the models each step that asks one may run on in its role's runs.
+
+    A step naming a fixed model runs on it; any other runs on one of the
+    role's judge models, or decision models for a decision step (ADR 0169).
+    """
+
+    options: dict[UUID, tuple[str, ...]] = {}
+
+    for step in specification.steps:
+        specification_of_step = step.specification
+
+        if not isinstance(specification_of_step, PROMPT_SPECIFICATIONS):
+            continue
+
+        selection = specification_of_step.model_selection
+
+        if isinstance(selection, FixedModelSelection):
+            options[step.id] = (selection.identifier,)
+        elif isinstance(specification_of_step, ContextDecisionStrategySpec):
+            options[step.id] = setting.decision_models
+        else:
+            options[step.id] = setting.judge_models
+
+    return options
+
+
+def _itself(
+    identifier: str,
+) -> str:
+    """Return a model's identifier, which names the model it runs on."""
+
+    return identifier
 
 
 def _production_workflow(

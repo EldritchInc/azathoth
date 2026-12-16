@@ -668,7 +668,8 @@ portfolio, and records who named them and when. The workflow's latest
 revision must fit the role: declare the input and output schemas published
 in `docs/schemas`, or ones taking what the role is given and allowing every
 answer it may give; one that does not is an `InvalidArgumentError` saying
-why. `wiki.workflow` says what
+why. So is one whose steps that must differ (ADR 0171) cannot each run on
+a model of its own from the role's models. `wiki.workflow` says what
 is named now, which revision of the workflow is in production, the one a
 run of it would be, and every naming and clearing before.
 

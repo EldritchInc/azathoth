@@ -4255,7 +4255,9 @@ may use
 at least one `--judge-model`, a language model, and at least one
 `--decision-model`, each served now and authorized by the portfolio. The workflow must fit the role, taking what a judge or weigher
 is given and allowing every answer it may give (the schemas are published
-in `docs/schemas`); one that does not is refused, saying why. Each prints
+in `docs/schemas`); one that does not is refused, saying why. So is one
+whose steps that must differ (ADR 0171) cannot each run on a model of its
+own from the role's models, saying what each could use. Each prints
 what is named, as `show` does, with the revision of
 the workflow in production now, the one a run of it would be:
 

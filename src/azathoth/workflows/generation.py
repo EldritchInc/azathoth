@@ -1,6 +1,5 @@
 """Generate executable workflow candidates."""
 
-from collections.abc import Mapping
 from uuid import UUID
 
 from azathoth.prompting import (
@@ -13,7 +12,6 @@ from azathoth.providers import (
     LanguageModelRegistry,
     ModelCatalog,
     ModelPortfolio,
-    same_model,
 )
 from azathoth.sensitivity import Sensitivity
 from azathoth.strategies import (
@@ -32,6 +30,7 @@ from azathoth.workflows.candidate import (
     WorkflowCandidate,
     WorkflowCandidateStep,
 )
+from azathoth.workflows.distinct import choose_distinct, usable_models
 from azathoth.workflows.models import WorkflowSpecification
 from azathoth.workflows.steps import ToolStepSpecification, WorkflowStepSpecification
 
@@ -99,11 +98,19 @@ def generate_workflow_candidate(
 
         strategies_by_step[workflow_step.id] = strategies
 
-    chosen = _distinct_choice(specification, strategies_by_step)
+    chosen = choose_distinct(specification, strategies_by_step, strategy_model)
+
+    if chosen is None:
+        raise WorkflowGenerationError(
+            "No models could be chosen so that each workflow step runs on a model other than "
+            "the steps it must differ from: "
+            f"{usable_models(specification, strategies_by_step, strategy_model)}."
+        )
+
     executable_steps: list[WorkflowCandidateStep] = []
 
     for workflow_step in specification.steps:
-        strategy = chosen.get(workflow_step.id, strategies_by_step[workflow_step.id][0])
+        strategy = chosen[workflow_step.id]
 
         executable_steps.append(
             WorkflowCandidateStep(
@@ -128,84 +135,6 @@ def generate_workflow_candidate(
         steps=tuple(executable_steps),
         result=specification.result,
         revision=revision,
-    )
-
-
-def _differs(
-    strategy: Strategy,
-    others: list[Strategy],
-) -> bool:
-    """Return whether a strategy runs on a model none of the others runs on."""
-
-    model = strategy_model(strategy)
-
-    if model is None:
-        return True
-
-    return not any(
-        (other_model := strategy_model(other)) is not None and same_model(model, other_model)
-        for other in others
-    )
-
-
-def _distinct_choice(
-    specification: WorkflowSpecification,
-    strategies_by_step: Mapping[UUID, tuple[Strategy, ...]],
-) -> dict[UUID, Strategy]:
-    """Return the strategy of each step that must differ from another, each on a model of its own.
-
-    The steps are chosen in the workflow's order, each taking the first of
-    its strategies whose model no step it must differ from has taken; when
-    that leaves a later step none, the earlier one takes its next instead.
-    The first choice that works is the one a candidate uses, so a workflow
-    whose first models already differ runs on them (ADR 0171).
-
-    Raises:
-        WorkflowGenerationError: No choice gives each such step a model of
-            its own.
-    """
-
-    constrained = [step.id for step in specification.steps if specification.distinct_steps(step.id)]
-    chosen: dict[UUID, Strategy] = {}
-
-    def choose(position: int) -> bool:
-        if position == len(constrained):
-            return True
-
-        step_id = constrained[position]
-        taken = [
-            chosen[other] for other in specification.distinct_steps(step_id) if other in chosen
-        ]
-
-        for strategy in strategies_by_step[step_id]:
-            if not _differs(strategy, taken):
-                continue
-
-            chosen[step_id] = strategy
-
-            if choose(position + 1):
-                return True
-
-            del chosen[step_id]
-
-        return False
-
-    if choose(0):
-        return chosen
-
-    usable = "; ".join(
-        f"step {step_id} may use "
-        + ", ".join(
-            model
-            for model in (strategy_model(strategy) for strategy in strategies_by_step[step_id])
-            if model is not None
-        )
-        for step_id in constrained
-    )
-
-    raise WorkflowGenerationError(
-        "No models could be chosen so that each workflow step runs on a model other than "
-        f"the steps it must differ from: {usable}."
     )
 
 
