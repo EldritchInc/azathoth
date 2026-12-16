@@ -1,9 +1,12 @@
 """Generate executable workflow candidates."""
 
+from uuid import UUID
+
 from azathoth.prompting import (
     ContextDecisionStrategySpec,
     ContextPromptStrategySpec,
     generate_specification_candidates,
+    strategy_model,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -27,6 +30,7 @@ from azathoth.workflows.candidate import (
     WorkflowCandidate,
     WorkflowCandidateStep,
 )
+from azathoth.workflows.distinct import choose_distinct, passed_over, usable_models
 from azathoth.workflows.models import WorkflowSpecification
 from azathoth.workflows.steps import ToolStepSpecification, WorkflowStepSpecification
 
@@ -54,9 +58,18 @@ def generate_workflow_candidate(
     `sensitivity` is the label of the run the candidate is for: a context
     prompt step of a restricted run runs on the first model it may use that
     may receive restricted input, if it has one (ADR 0123).
+
+    Each step runs on the first model it may use, in that order, except that
+    a step never runs on the model of a step it must differ from (ADR 0171):
+    it takes the first model no such step has taken, and a step chosen
+    earlier gives up its first model when that leaves a later one none.
+
+    Raises:
+        WorkflowGenerationError: A step has nothing it could run as, or the
+            steps that must differ cannot each have a model of their own.
     """
 
-    executable_steps: list[WorkflowCandidateStep] = []
+    strategies_by_step: dict[UUID, tuple[Strategy, ...]] = {}
 
     for workflow_step in specification.steps:
         strategies = generate_step_strategies(
@@ -83,7 +96,22 @@ def generate_workflow_candidate(
                 f"workflow step {workflow_step.id}."
             )
 
-        strategy = strategies[0]
+        strategies_by_step[workflow_step.id] = strategies
+
+    chosen = choose_distinct(specification, strategies_by_step, strategy_model)
+
+    if chosen is None:
+        raise WorkflowGenerationError(
+            "No models could be chosen so that each workflow step runs on a model other than "
+            "the steps it must differ from: "
+            f"{usable_models(specification, strategies_by_step, strategy_model)}."
+        )
+
+    passed = passed_over(strategies_by_step, chosen, strategy_model)
+    executable_steps: list[WorkflowCandidateStep] = []
+
+    for workflow_step in specification.steps:
+        strategy = chosen[workflow_step.id]
 
         executable_steps.append(
             WorkflowCandidateStep(
@@ -100,6 +128,7 @@ def generate_workflow_candidate(
                 confidence=workflow_step.confidence,
                 replay=workflow_step.replay,
                 definition_digest=workflow_step.definition_digest,
+                passed_over=passed.get(workflow_step.id, ()),
             )
         )
 

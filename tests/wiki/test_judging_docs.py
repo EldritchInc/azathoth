@@ -85,7 +85,7 @@ def status(
 
 
 def test_the_decision_is_accepted_indexed_and_amends_0104_and_0165() -> None:
-    assert status(ADR) == "- Status: Accepted; amended by ADR 0170"
+    assert status(ADR) == "- Status: Accepted; amended by ADR 0170, ADR 0171"
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
     assert "This amends ADR 0165" in flat(ADR)
     assert "It amends ADR 0104" in flat(ADR)

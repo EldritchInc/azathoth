@@ -42,6 +42,7 @@ from azathoth.workflows.production_invocation_run_repository import (
     ProductionInvocationRunRepository,
 )
 from azathoth.workflows.production_model_resolution import (
+    ProductionDistinctModelUnavailableError,
     ProductionModelSubstitutesUnavailableError,
     ProductionPrimaryModelUnavailableError,
 )
@@ -247,6 +248,16 @@ async def complete_production_invocation(
             invocation_id=invocation.id,
             error_code=ProductionInvocationErrorCode.NO_APPROVED_MODEL_SUBSTITUTE,
             message="No approved production model substitute is available.",
+        )
+
+    except ProductionDistinctModelUnavailableError:
+        result = ProductionInvocationFailure(
+            invocation_id=invocation.id,
+            error_code=ProductionInvocationErrorCode.NO_DISTINCT_MODEL,
+            message=(
+                "No approved production models let each step run on a model other than "
+                "the steps it must differ from."
+            ),
         )
 
     except WorkflowGenerationError:

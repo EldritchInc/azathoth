@@ -75,6 +75,7 @@ from azathoth.workflows.contract import (
     input_contract_failure,
     output_contract_failure,
 )
+from azathoth.workflows.distinct import choose_distinct, passed_over, usable_models
 from azathoth.workflows.document import (
     WorkflowDocumentError,
     decode_workflow_document,
@@ -225,10 +226,14 @@ from azathoth.workflows.production_invocation_service import (
     invoke_production_workflow,
 )
 from azathoth.workflows.production_model_resolution import (
+    ProductionDistinctModelUnavailableError,
     ProductionModelResolutionError,
     ProductionModelSubstitutesUnavailableError,
     ProductionPrimaryModelUnavailableError,
+    ResolvedProductionModels,
+    resolve_production_choices,
     resolve_production_model_selection,
+    resolve_production_models,
 )
 from azathoth.workflows.production_repository import (
     WorkflowProductionStateRepository,
@@ -619,9 +624,11 @@ __all__ = [
     "ProductionInvocationRun",
     "ProductionInvocationRunRepository",
     "ProductionInvocationSuccess",
+    "ProductionDistinctModelUnavailableError",
     "ProductionModelResolutionError",
     "ProductionModelSubstitutesUnavailableError",
     "ProductionPrimaryModelUnavailableError",
+    "ResolvedProductionModels",
     "RankedWorkflow",
     "SQLiteProductionInvocationRepository",
     "SQLiteProductionInvocationRunRepository",
@@ -775,6 +782,7 @@ __all__ = [
     "benchmark_case_from_run",
     "complete_production_invocation",
     "combine_observers",
+    "choose_distinct",
     "create_production_invocation",
     "create_workflow_input_event",
     "create_workflow_input_events",
@@ -815,8 +823,12 @@ __all__ = [
     "require_workflow_run_repository",
     "resolve_named_value",
     "resolve_production_model_selection",
+    "resolve_production_choices",
+    "resolve_production_models",
     "step_confidence",
     "tool_usage_report",
+    "passed_over",
+    "usable_models",
     "validate_idempotency_key",
     "workflow_result",
     "workflow_result_produced",

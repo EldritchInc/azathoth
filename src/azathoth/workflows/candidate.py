@@ -57,6 +57,9 @@ class WorkflowCandidateStep:
     answers are recorded with and, in scope `step`, found by (ADR 0153). A
     step made other than from a specification has neither, and never
     replays.
+
+    `passed_over` names the models the step preferred to the one it runs
+    on, which steps it must differ from took first (ADR 0171).
     """
 
     id: UUID
@@ -74,6 +77,7 @@ class WorkflowCandidateStep:
     confidence: str | None = None
     replay: ReplaySettings | None = None
     definition_digest: str | None = None
+    passed_over: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

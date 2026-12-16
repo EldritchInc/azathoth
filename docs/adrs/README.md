@@ -193,3 +193,4 @@ requests that made it:
 - [ADR 0168: Extract a Citable Source From a Value a Tool Was Given](0168-extract-a-citable-source-from-a-value-a-tool-was-given.md)
 - [ADR 0169: Run the Judge and the Weigher the Wiki Names](0169-run-the-judge-and-the-weigher-the-wiki-names.md)
 - [ADR 0170: Recall What the Wiki Knows, and How Far to Trust It](0170-recall-what-the-wiki-knows-and-how-far-to-trust-it.md)
+- [ADR 0171: Let a Step Run on a Model Other Than the Ones It Checks](0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)

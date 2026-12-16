@@ -16,8 +16,10 @@ from pydantic import (
 )
 
 from azathoth.evaluation import json_schema_validator
+from azathoth.prompting import FixedModelSelection
+from azathoth.providers import same_model, split_effort
 from azathoth.workflows.references import declaring_step_ids
-from azathoth.workflows.steps import WorkflowStepSpecification
+from azathoth.workflows.steps import ToolStepSpecification, WorkflowStepSpecification
 from azathoth.workflows.value import (
     WorkflowNamedValueReference,
     WorkflowResultReference,
@@ -266,6 +268,65 @@ class WorkflowSpecification(BaseModel):
                     )
 
         return self
+
+    @model_validator(mode="after")
+    def validate_distinct_models(self) -> Self:
+        """Ensure each step a step must differ from asks a model, and not already the same one.
+
+        A step must differ from a step the workflow has, which asks a model.
+        Two steps that each name a fixed model may not name the same one,
+        whatever effort each asks (ADR 0171).
+
+        Raises:
+            ValueError: A step names one the workflow does not have, one that
+                runs a tool, or one naming the same fixed model.
+        """
+
+        steps_by_id = {step.id: step for step in self.steps}
+
+        for step in self.steps:
+            for named in step.distinct_from:
+                other = steps_by_id.get(named)
+                differ = f"Workflow step {step.id} must run on a model other than step {named}'s"
+
+                if other is None:
+                    raise ValueError(f"{differ}, which the workflow does not have.")
+
+                if isinstance(other.specification, ToolStepSpecification):
+                    raise ValueError(f"{differ}, but step {named} runs a tool and asks no model.")
+
+                assert not isinstance(step.specification, ToolStepSpecification)
+
+                mine = step.specification.model_selection
+                theirs = other.specification.model_selection
+
+                if (
+                    isinstance(mine, FixedModelSelection)
+                    and isinstance(theirs, FixedModelSelection)
+                    and same_model(mine.identifier, theirs.identifier)
+                ):
+                    raise ValueError(f"{differ}, but both name {split_effort(mine.identifier)[0]}.")
+
+        return self
+
+    def distinct_steps(
+        self,
+        step_id: UUID,
+    ) -> frozenset[UUID]:
+        """Return the steps whose model a step must never run on.
+
+        They are the steps it names and the steps naming it: distinctness
+        holds both ways, whichever step names it (ADR 0171).
+        """
+
+        named = next((step.distinct_from for step in self.steps if step.id == step_id), ())
+
+        return frozenset(
+            (
+                *named,
+                *(step.id for step in self.steps if step_id in step.distinct_from),
+            )
+        )
 
     @model_validator(mode="after")
     def validate_result(self) -> Self:

@@ -147,6 +147,8 @@ def _append_execution(
     """Append what an executed step's strategy did and returned.
 
     A step that recorded a confidence names it after its strategy (ADR 0098).
+    A step that passed over models a step it must differ from took says so
+    after its model (ADR 0171).
     """
 
     lines.append(f"Strategy: {step.strategy}")
@@ -166,6 +168,10 @@ def _append_execution(
         if metrics.effort is not None:
             lines.append(f"Effort: {metrics.effort}")
 
+    if step.passed_over:
+        lines.append(f"Passed Over: {', '.join(step.passed_over)}")
+
+    if metrics is not None:
         if metrics.prompt_tokens is not None:
             lines.append(f"Prompt Tokens: {metrics.prompt_tokens}")
 

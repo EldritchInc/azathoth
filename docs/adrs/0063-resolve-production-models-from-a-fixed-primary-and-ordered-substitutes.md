@@ -1,6 +1,6 @@
 # ADR 0063: Resolve Production Models From a Fixed Primary and Ordered Substitutes
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0171
 - Date: 2026-09-02
 - Decided in: #71
 

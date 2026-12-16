@@ -45,6 +45,7 @@ from azathoth.workflows import (
 )
 from tests.api.test_runs import COUNT_WORKFLOW_ID, MISSING_ID, stock
 from tests.cli.test_confidence_rendering import with_confidence
+from tests.cli.test_distinct_model_rendering import passed_over
 from tests.cli.test_remote_option import Reaching
 from tests.cli.test_rendering import (
     child_runs_step,
@@ -105,6 +106,7 @@ KEPT: dict[str, Callable[[], WorkflowRun]] = {
     "basis-unknown": lambda: with_cost(successful_run(), None, 0.0012, None),
     "tool": lambda: tool_step(successful_run()),
     "child-runs": lambda: child_runs_step(successful_run(), 0.163116),
+    "passed-over": lambda: passed_over(successful_run(), "openrouter/example/alpha"),
 }
 
 

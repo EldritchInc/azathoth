@@ -10,6 +10,7 @@ from azathoth.prompting import (
     generate_specification_candidates,
     runs_model,
     shows_run_data,
+    strategy_model,
 )
 from azathoth.providers import (
     LanguageModelRegistry,
@@ -19,6 +20,7 @@ from azathoth.providers import (
     ModelPortfolioEntry,
     ModelQuery,
     model_catalog_for_portfolio,
+    same_model,
 )
 from azathoth.sensitivity import Sensitivity, may_receive
 from azathoth.workflows import (
@@ -44,7 +46,8 @@ def generate_model_substitutions(
     only by decision models (ADR 0150). A substitute keeps its portfolio
     entry's declared data policy, and a step rendered from context, of runs
     labelled `sensitivity`, is substituted only by models that may receive
-    input so labelled (ADR 0123).
+    input so labelled (ADR 0123). A step is never substituted by the model
+    a step it must differ from runs on in the candidate (ADR 0171).
     """
 
     if specification.metadata.id != candidate.metadata.id:
@@ -91,8 +94,21 @@ def generate_model_substitutions(
             ModelQuery.from_requirements(selection.requirements)
         )
 
+        taken = tuple(
+            model
+            for model in (
+                strategy_model(candidate_steps[other].strategy)
+                for other in specification.distinct_steps(workflow_step.id)
+                if other in candidate_steps
+            )
+            if model is not None
+        )
+
         for target_model in eligible_models:
             if target_model.identifier == current_model.identifier:
+                continue
+
+            if any(same_model(target_model.identifier, model) for model in taken):
                 continue
 
             if not runs_model(prompt_specification, registry, target_model.identifier):

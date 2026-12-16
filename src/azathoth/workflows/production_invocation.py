@@ -55,6 +55,7 @@ class ProductionInvocationErrorCode(StrEnum):
     WORKFLOW_EXECUTION_FAILED = "workflow_execution_failed"
     TIMEOUT = "timeout"
     INVALID_OUTPUT = "invalid_output"
+    NO_DISTINCT_MODEL = "no_distinct_model"
 
 
 def validate_idempotency_key(

@@ -1348,12 +1348,16 @@ def _alone(
     step: WorkflowStepSpecification,
     values: Mapping[str, JsonValue],
 ) -> WorkflowStepSpecification:
-    """Return a step as it runs alone: on the values given, depending on nothing, unconditioned."""
+    """Return a step as it runs alone: on the values given, depending on nothing, unconditioned.
+
+    Alone, it has no step to run on a model other than (ADR 0171).
+    """
 
     return step.model_copy(
         update={
             "depends_on": (),
             "conditions": (),
+            "distinct_from": (),
             "inputs": tuple(
                 WorkflowInputBinding(
                     name=binding.name,
@@ -1673,6 +1677,7 @@ def _step_detail(
             if execution is not None
             else ()
         ),
+        passed_over=step.passed_over,
     )
 
 

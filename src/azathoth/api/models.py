@@ -1920,6 +1920,14 @@ class RunStepDetail(RunStep):
         description="The resources an executed step's strategy used, in the order it named them.",
     )
 
+    passed_over: tuple[str, ...] = Field(
+        default=(),
+        description=(
+            "The models the step preferred to the one it ran on, which steps it must differ "
+            "from took first (ADR 0171), in the order it preferred them."
+        ),
+    )
+
 
 class RunLineage(ApiModel):
     """Where a run a step of another run started came from (ADRs 0104 and 0140)."""

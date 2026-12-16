@@ -1969,6 +1969,23 @@ Confidence: 0.62
 Confidence Output: confidence
 ```
 
+`workflow show` also names, under each step, the steps whose model it must
+never run on, whichever named the other
+([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+and `workflow export` keeps `distinct_from` in the document:
+
+```text
+Distinct From: <STEP_ID>
+```
+
+A step that ran on a model other than its first, because a step it must
+differ from took the ones it preferred, names those after its model:
+
+```text
+Model: openrouter/example/beta
+Passed Over: openrouter/example/alpha
+```
+
 Each executed step also lists the resources its strategy bound:
 
 ```text
@@ -3032,7 +3049,9 @@ Emission: result <- step <STEP_ID> output label
 ```
 
 Every prompt step lists its primary model. `Substitute Models` appears only
-for steps with approved substitutes. Emissions appear only when production
+for steps with approved substitutes, and `Distinct From` only for steps that
+must run on a model other than the steps it names, whichever step named the
+other (ADR 0171). Emissions appear only when production
 state declares them. Production promoted before declared results existed
 shows no emission until the workflow is promoted again.
 
@@ -4253,7 +4272,9 @@ may use
 at least one `--judge-model`, a language model, and at least one
 `--decision-model`, each served now and authorized by the portfolio. The workflow must fit the role, taking what a judge or weigher
 is given and allowing every answer it may give (the schemas are published
-in `docs/schemas`); one that does not is refused, saying why. Each prints
+in `docs/schemas`); one that does not is refused, saying why. So is one
+whose steps that must differ (ADR 0171) cannot each run on a model of its
+own from the role's models, saying what each could use. Each prints
 what is named, as `show` does, with the revision of
 the workflow in production now, the one a run of it would be:
 

@@ -202,6 +202,7 @@ Steps can additionally describe:
 - failure policy
 - a message
 - value emission
+- the steps whose model it must never run on
 
 These properties form durable workflow topology and policy.
 
@@ -234,6 +235,36 @@ Setting a message is a content change, so it makes a new revision.
 Candidate generation carries both fields onto `WorkflowCandidateStep`, for
 configured and production candidates alike.
 
+### Distinct Models
+
+A step that asks a model may name, in `distinct_from`, the steps whose model
+it must never run on
+([ADR 0171](../../../docs/adrs/0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)),
+so a check never runs on the model whose work it checks:
+
+```json
+"distinct_from": ["<DRAFT_STEP_ID>"]
+```
+
+Distinctness holds both ways: neither step runs on the other's model, and
+`WorkflowSpecification.distinct_steps` names, for a step, every step it must
+differ from, whichever named the other. `same_model` says whether two
+identifiers name the same model: the same model asked for at another effort
+is the same model (ADR 0152), while the same model served by another
+provider is another, since the catalog knows no identity across providers.
+
+A workflow is refused, saying why, when a step names itself or one step
+twice, when a tool step names any, when a step names one the workflow does
+not have or one that runs a tool, and when two steps that must differ name
+the same fixed model:
+
+```text
+Workflow step <CHECK_STEP_ID> must run on a model other than step <DRAFT_STEP_ID>'s, but both name provider-a/writer.
+```
+
+A step naming none serializes without `distinct_from`, so existing documents
+and their content digests are unchanged. Naming one is a content change.
+
 ## Candidate Generation
 
 `WorkflowCandidate` is an executable realization of a workflow specification.
@@ -261,6 +292,32 @@ durable intent cannot be resolved into an executable candidate.
 
 A candidate retains workflow identity while binding individual workflow steps
 to executable strategies.
+
+Each step runs on the first model it may use, in the order it would try
+them, except that a step never runs on the model of a step it must differ
+from (ADR 0171). Steps are chosen in the workflow's order, each taking the
+first model no such step has taken; when that leaves a later step none, the
+earlier step takes its next model instead. A workflow whose first models
+already differ runs on them. When no choice gives each such step a model of
+its own, generation fails, saying what each could use:
+
+```text
+No models could be chosen so that each workflow step runs on a model other than the steps it must differ from: step <DRAFT_STEP_ID> may use provider-a/writer; step <CHECK_STEP_ID> may use provider-a/writer.
+```
+
+Each `WorkflowCandidateStep` names in `passed_over` the models it preferred
+to the one it runs on, and each `WorkflowStepRun` of a step that ran keeps
+them, so a run says why a step ran where it did. `passed_over` lists them
+for any choice; a step that took its first passed over none and records
+none, so runs that passed over nothing are kept as before.
+
+`choose_distinct` makes that choice for any options, strategies, fixed
+models or identifiers, and `usable_models` says what each step could use;
+production and the wiki's roles choose with it too.
+
+This holds for every candidate generated: runs, benchmarks, experiments,
+optimization's first candidate and child workflows run in process. A step
+tried alone has no step to differ from.
 
 `WorkflowCandidateSignature` provides deterministic executable candidate
 identity for empirical comparison.
@@ -1436,12 +1493,24 @@ ordered explicit substitutes
 explicit failure
 ```
 
-Resolution is provided by `resolve_production_model_selection`.
+Resolution of one step is provided by `resolve_production_model_selection`.
+
+`resolve_production_choices` resolves every step, with the approved models
+each passed over, and `resolve_production_models` only its models. A step
+never runs on the model of a step it must differ from (ADR 0171): steps are
+chosen in the workflow's order, each taking its first executable approved model no such
+step has taken, and an earlier step takes its next approved model when its
+first leaves a later step none. A workflow whose preferred models already
+differ runs on them. An invocation whose steps cannot each have an approved
+model of their own fails with `no_distinct_model`. Two steps that must
+differ are never promoted on the same model, since the promoted workflow
+would be refused.
 
 Relevant failures include:
 
 - `ProductionPrimaryModelUnavailableError`
 - `ProductionModelSubstitutesUnavailableError`
+- `ProductionDistinctModelUnavailableError`
 
 Production never silently expands its model authority beyond the models
 recorded in production state.

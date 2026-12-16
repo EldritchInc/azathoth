@@ -89,6 +89,8 @@ def _append_execution(
     """Append successful execution evidence for one workflow step.
 
     A step that recorded a confidence names it after its strategy (ADR 0098).
+    A step that passed over models a step it must differ from took says so
+    after its model (ADR 0171).
     """
 
     execution = step.execution
@@ -112,6 +114,10 @@ def _append_execution(
         if metrics.effort is not None:
             lines.append(f"Effort: {metrics.effort.value}")
 
+    if step.passed_over:
+        lines.append(f"Passed Over: {', '.join(step.passed_over)}")
+
+    if metrics is not None:
         if metrics.prompt_tokens is not None:
             lines.append(f"Prompt Tokens: {metrics.prompt_tokens}")
 
