@@ -493,6 +493,7 @@ invocation it executes, if any:
 | Entry | Recorded |
 | --- | --- |
 | `run.started` | Once the run's lineage is read: the workflow, its revision and the initial context. |
+| `memory.read` | Once a step that declares reads has read its memory, before its first attempt: the step and its `memory.read` events (ADR 0172). |
 | `attempt.started` | Before each attempt of a step executes. |
 | `attempt.finished` | After each attempt, with the whole `WorkflowStepAttempt`. |
 | `layer.committed` | Once a layer commits: its step runs, the events it added to the run's context, and every step blocked so far. |

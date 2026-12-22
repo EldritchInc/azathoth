@@ -51,6 +51,7 @@ from azathoth.workflows.observation import (
     WorkflowStepFinished,
     WorkflowStepStarted,
 )
+from azathoth.workflows.reads import recorded_reads
 from azathoth.workflows.references import (
     declaring_step_ids,
     resolve_named_value,
@@ -63,6 +64,7 @@ from azathoth.workflows.run_journal import (
     JournalAttemptFinished,
     JournalAttemptStarted,
     JournalLayerCommitted,
+    JournalMemoryRead,
     JournalRunFinished,
     JournalRunResumed,
     JournalRunStarted,
@@ -295,6 +297,53 @@ class WorkflowRunner:
         """Return the memory a step reads: this runner's, the current one, or the environment's."""
 
         return self._memory or active_memory() or environment_memory()
+
+    async def _read_memory(
+        self,
+        *,
+        step: WorkflowCandidateStep,
+        context: Context,
+        recorded: tuple[ContextEvent, ...] | None,
+        lineage: RunLineage | None,
+        layer_index: int,
+        journal: RunJournalWriter | None,
+    ) -> Context:
+        """Return a step's context with its memory read into it, last (ADR 0172).
+
+        A step resumed before its layer committed is given what it read
+        then, as its journal recorded it. Otherwise its memory is read now
+        and, when the run is journaled, recorded before its first attempt.
+
+        Raises:
+            WorkflowMemoryReadError: A read cannot be read.
+            RunJournalError: The read could not be recorded.
+        """
+
+        if recorded is not None:
+            for event in recorded:
+                context = context.append(event)
+
+            return context
+
+        read = await read_step_memory(
+            step.reads,
+            step_id=step.id,
+            context=context,
+            access=self._memory_of(),
+            lineage=lineage,
+            at=datetime.now(tz=UTC),
+        )
+
+        if journal is not None:
+            journal.record(
+                JournalMemoryRead(
+                    step_id=step.id,
+                    layer_index=layer_index,
+                    events=read.events[len(context.events) :],
+                )
+            )
+
+        return read
 
     @property
     def replay(
@@ -1389,6 +1438,7 @@ class WorkflowRunner:
             blocked_step_ids: set[UUID] = set()
             first_layer = 0
             prior_attempts: Mapping[UUID, tuple[WorkflowStepAttempt, ...]] = {}
+            prior_reads: Mapping[UUID, tuple[ContextEvent, ...]] = {}
             halted = False
             halting_step_id: UUID | None = None
         else:
@@ -1401,6 +1451,7 @@ class WorkflowRunner:
             blocked_step_ids = set(resume.blocked_step_ids)
             first_layer = resume.next_layer
             prior_attempts = resume.attempts
+            prior_reads = resume.reads
             halted = resume.halting_step_id is not None
             halting_step_id = resume.halting_step_id
 
@@ -1411,6 +1462,7 @@ class WorkflowRunner:
                 continue
 
             layer_prior = prior_attempts if layer_index == first_layer else {}
+            layer_reads = prior_reads if layer_index == first_layer else {}
             layer_context = current_context
             committed_count = len(completed_steps)
             layer_results: list[_LayerStepResult] = []
@@ -1495,13 +1547,13 @@ class WorkflowRunner:
                     )
 
                     if step.reads:
-                        step_context = await read_step_memory(
-                            step.reads,
-                            step_id=step.id,
+                        step_context = await self._read_memory(
+                            step=step,
                             context=step_context,
-                            access=self._memory_of(),
+                            recorded=layer_reads.get(step.id),
                             lineage=lineage,
-                            at=datetime.now(tz=UTC),
+                            layer_index=layer_index,
+                            journal=journal,
                         )
                 except WorkflowInputResolutionError as error:
                     failure = self._input_resolution_failure(
@@ -1616,6 +1668,11 @@ class WorkflowRunner:
                             attempts=result.attempts,
                             values=(),
                             passed_over=step.passed_over,
+                            reads=(
+                                ()
+                                if result.step_context is None
+                                else recorded_reads(result.step_context)
+                            ),
                         )
                     )
 
@@ -1666,6 +1723,7 @@ class WorkflowRunner:
                         values=values,
                         confidence=confidence,
                         passed_over=step.passed_over,
+                        reads=recorded_reads(result.step_context),
                     )
                 )
 

@@ -1,7 +1,8 @@
 """Tests that a run the service API starts reads the instance's own memory (ADR 0172).
 
 A step that reads the mutable context is shown what the instance holds,
-wherever Azathoth's environment points, and only what its run may see.
+wherever Azathoth's environment points, and only what its run may see. The
+run's step detail records what each read read, by its text's digest.
 """
 
 from collections.abc import Iterator
@@ -14,6 +15,7 @@ from pydantic import JsonValue
 from azathoth import api
 from azathoth.persistence.repositories import open_repositories
 from azathoth.providers import LanguageModelRegistry, ModelResponse, Prompt
+from azathoth.revisions import json_digest
 from tests.api.test_check import ALPHA, STRATEGY_ID, StaticDirectory, identifier
 from tests.cli.test_workflow_run import configure_database
 
@@ -139,3 +141,22 @@ def test_a_run_is_not_shown_a_value_filed_where_it_may_not_read(
     instance.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"))
 
     assert echo.prompts == ["tone: no value | claim 412"]
+
+
+def test_a_runs_step_detail_records_what_each_read_read(
+    instance: api.Azathoth,
+) -> None:
+    instance.context.set("tone", "formal")
+    instance.workflows.import_document(reading())
+
+    result = instance.runs.run(WORKFLOW_ID, input=api.RunInput(payload="claim 412"))
+    (step,) = instance.runs.get(result.run_id).steps
+    (read,) = step.reads
+
+    assert (read.variable, read.kind.value, read.target) == (
+        "held",
+        "context",
+        {"slice": "instance", "key": "tone"},
+    )
+    assert read.digest == json_digest('tone = "formal"')
+    assert read.revision == 1

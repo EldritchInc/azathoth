@@ -15,6 +15,7 @@ from azathoth.workflows import (
     WorkflowRun,
     WorkflowStepRun,
     WorkflowStepStatus,
+    describe_recorded,
 )
 
 
@@ -116,6 +117,8 @@ def _append_execution(
 
     if step.passed_over:
         lines.append(f"Passed Over: {', '.join(step.passed_over)}")
+
+    lines.extend(f"Read: {describe_recorded(read)}" for read in step.reads)
 
     if metrics is not None:
         if metrics.prompt_tokens is not None:

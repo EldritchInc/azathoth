@@ -4,7 +4,8 @@
 what fills it, up to how many tokens, and `workflow export` keeps the reads
 as they were imported, with each default a read took written out, so a
 default changed later never changes what a document means. A step that
-reads nothing shows and exports nothing of them.
+reads nothing shows and exports nothing of them. `run show` names, after
+a step run's model, what each of its reads read.
 """
 
 import json
@@ -15,16 +16,22 @@ import pytest
 from pydantic import JsonValue
 
 from azathoth import api
-from azathoth.cli import main
+from azathoth.cli import main, render_workflow_run
+from azathoth.revisions import json_digest
 from azathoth.workflows import (
     ContextRead,
     LinksRead,
+    MemoryReadKind,
     PageRead,
     RecallRead,
+    RecordedRead,
     TopicRead,
+    WorkflowRun,
+    WorkflowStepRun,
     describe_read,
 )
 from tests.api.test_check import ANSWER_STEP_ID, STRATEGY_ID, WORKFLOW_ID, document
+from tests.cli.test_rendering import successful_run
 from tests.cli.test_workflow_run import configure_database
 
 SUBJECT = UUID("8a000000-0000-4000-8000-000000000701")
@@ -132,3 +139,35 @@ def test_each_kind_of_read_is_described_in_a_line() -> None:
     assert describe_read(ContextRead(variable="held", max_tokens=9)) == (
         "held: every value of the context, up to 9 tokens"
     )
+
+
+HELD = RecordedRead(
+    variable="held",
+    kind=MemoryReadKind.CONTEXT,
+    target={"slice": "instance", "key": "tone"},
+    revision=4,
+    digest=json_digest('tone = "formal"'),
+)
+
+
+def reading_run() -> WorkflowRun:
+    """Return a run whose one step read the context's tone."""
+
+    run = successful_run()
+
+    return run.model_copy(update={"steps": (run.steps[0].model_copy(update={"reads": (HELD,)}),)})
+
+
+def test_run_show_names_what_each_read_read_after_the_model() -> None:
+    assert (
+        "Model: example/model\n"
+        f"Read: held: the context's value of tone at revision 4, digest {HELD.digest[:12]}\n"
+        "Prompt Tokens:"
+    ) in render_workflow_run(reading_run())
+
+
+def test_a_step_run_keeps_what_it_read() -> None:
+    step = reading_run().steps[0]
+
+    assert WorkflowStepRun.model_validate(step.model_dump(mode="json")) == step
+    assert "Read:" not in render_workflow_run(successful_run())

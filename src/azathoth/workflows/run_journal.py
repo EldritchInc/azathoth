@@ -49,6 +49,22 @@ class JournalRunStarted(BaseModel):
     replay_mode: ReplayMode = ReplayMode.SLOTS
 
 
+class JournalMemoryRead(BaseModel):
+    """A step read the memory it declares, before its first attempt (ADR 0172).
+
+    `events` are the step's `memory.read` events, text and all, so a run
+    resumed before the step's layer commits gives the step what it read
+    then, not what memory holds now.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["memory.read"] = "memory.read"
+    step_id: UUID
+    layer_index: int = Field(ge=0)
+    events: tuple[ContextEvent, ...] = Field(min_length=1)
+
+
 class JournalAttemptStarted(BaseModel):
     """One attempt of one step started."""
 
@@ -112,6 +128,7 @@ class JournalRunFinished(BaseModel):
 
 RunJournalEvent = Annotated[
     JournalRunStarted
+    | JournalMemoryRead
     | JournalAttemptStarted
     | JournalAttemptFinished
     | JournalLayerCommitted
@@ -457,6 +474,7 @@ __all__ = [
     "JournalAttemptFinished",
     "JournalAttemptStarted",
     "JournalLayerCommitted",
+    "JournalMemoryRead",
     "JournalRunFinished",
     "JournalRunResumed",
     "JournalRunStarted",

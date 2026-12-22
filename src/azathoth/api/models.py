@@ -36,6 +36,7 @@ from azathoth.wiki import (
     WikiWorkflowSetting,
     WorkflowRevision,
 )
+from azathoth.workflows.reads import RecordedRead
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -1926,6 +1927,14 @@ class RunStepDetail(RunStep):
         description=(
             "The models the step preferred to the one it ran on, which steps it must differ "
             "from took first (ADR 0171), in the order it preferred them."
+        ),
+    )
+
+    reads: tuple[RecordedRead, ...] = Field(
+        default=(),
+        description=(
+            "What each read of memory the step declares read, in order: its kind, target, "
+            "the revision it read at and the digest of its text (ADR 0172)."
         ),
     )
 

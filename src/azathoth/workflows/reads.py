@@ -18,14 +18,16 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
     model_validator,
 )
 
+from azathoth.context import Context
 from azathoth.mutable_context import check_key
-from azathoth.prompting import template_variables
+from azathoth.prompting import MEMORY_READ_EVENT_TYPE, template_variables
 from azathoth.wiki.pages import MAX_TOPIC_DEPTH
 from azathoth.wiki.recall import MAX_RECALLED
 
@@ -212,6 +214,63 @@ MemoryRead = Annotated[
 """One read a step declares, told apart by its `kind`."""
 
 
+class RecordedRead(BaseModel):
+    """What one read of a step read, as its step run records it (ADR 0172).
+
+    `target` is what it read: a subject's ID, what a recall asked, or the
+    context's slice and key. `revision` is the revision of the wiki, or of
+    the context's slice, it read at; `digest` is the digest of the text it
+    filled its variable with, which the step's context holds; `cut` is how
+    many lines were cut to fit its budget.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    variable: str
+    kind: MemoryReadKind
+    target: JsonValue
+    revision: int = Field(ge=0)
+    digest: str = Field(min_length=1)
+    cut: int = Field(default=0, ge=0)
+
+
+def recorded_reads(
+    context: Context,
+) -> tuple[RecordedRead, ...]:
+    """Return what a step's context says its reads read, in the order they were read."""
+
+    return tuple(
+        RecordedRead.model_validate(
+            {
+                name: event.payload[name]
+                for name in RecordedRead.model_fields
+                if name in event.payload
+            }
+        )
+        for event in context.by_type(MEMORY_READ_EVENT_TYPE)
+    )
+
+
+def describe_recorded(
+    read: RecordedRead,
+) -> str:
+    """Return one line saying what a read read, as `run show` prints it."""
+
+    target = read.target
+
+    if read.kind is MemoryReadKind.CONTEXT:
+        key = target.get("key") if isinstance(target, dict) else None
+        what = "every value of the context" if key is None else f"the context's value of {key}"
+    elif read.kind is MemoryReadKind.RECALL:
+        what = f"what the wiki recalls of {target!r}"
+    else:
+        what = f"the {read.kind.value} of subject {target}"
+
+    cut = f", {_counted(read.cut, 'line')} cut" if read.cut else ""
+
+    return f"{read.variable}: {what} at revision {read.revision}, digest {read.digest[:12]}{cut}"
+
+
 def _counted(
     count: int,
     noun: str,
@@ -265,7 +324,10 @@ __all__ = [
     "MemoryReadKind",
     "PageRead",
     "RecallRead",
+    "RecordedRead",
     "TopicRead",
     "describe_read",
+    "describe_recorded",
+    "recorded_reads",
     "template_variables",
 ]

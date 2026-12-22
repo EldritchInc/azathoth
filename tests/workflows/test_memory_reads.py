@@ -1,4 +1,4 @@
-"""Tests that a step's memory is read as its run reads, and rendered for its model (ADR 0172).
+"""Tests that a step's memory is read as its run reads, rendered, and recorded (ADR 0172).
 
 Each read is rendered as lines: a page's subject, then a line for each
 claim with its claim ID, confidence and lifetime, an overlay in place of
@@ -7,6 +7,11 @@ run may see is shown, through the wiki's grants for both. A read longer
 than its budget is cut, saying how many lines were. Each lands in the
 step's context as a `memory.read` event, which fills its variable when the
 template renders, beside the step's bound inputs, never in the run's log.
+
+A step run records what each read read, by its digest, and a journaled run
+records the reads themselves before the step's first attempt, so a run
+resumed before the step's layer commits gives it what it read then. What a
+step's model is asked, memory and all, is what its answers are kept under.
 """
 
 import asyncio
@@ -33,19 +38,26 @@ from azathoth.mutable_context import (
 )
 from azathoth.prompting import (
     MEMORY_READ_EVENT_TYPE,
+    ContextPromptStrategy,
     ContextPromptStrategySpec,
+    ModelBinding,
     PortfolioModelSelection,
     PromptBinding,
     PromptInputBinding,
+    PromptOutputFormat,
     PromptTemplate,
+    prompt_replay_key,
 )
 from azathoth.providers import (
+    LanguageModel,
     LanguageModelRegistry,
     ModelCatalog,
     ModelMetadata,
     ModelRequirements,
+    ModelResponse,
     Prompt,
 )
+from azathoth.revisions import json_digest
 from azathoth.sensitivity import Sensitivity
 from azathoth.strategies import StrategyMetadata
 from azathoth.wiki import (
@@ -64,10 +76,15 @@ from azathoth.wiki import (
 from azathoth.workflows import (
     WORKFLOW_INPUT_EVENT_TYPE,
     ContextRead,
+    InMemoryRunJournalRepository,
+    JournalMemoryRead,
     LinksRead,
     MemoryAccess,
+    MemoryReadKind,
     PageRead,
     RecallRead,
+    RecordedRead,
+    RunResumeError,
     TopicRead,
     WorkflowConstantValue,
     WorkflowInputBinding,
@@ -80,8 +97,10 @@ from azathoth.workflows import (
     WorkflowValueBinding,
     WorkflowValueReference,
     create_workflow_input_event,
+    describe_recorded,
     providing_memory,
     read_memory,
+    resume_point,
 )
 from azathoth.workflows.memory import claim_line, context_lines, cut_to, page_lines
 from tests.model_authorization import generate_workflow_candidate
@@ -486,15 +505,13 @@ def reading_workflow(
     )
 
 
-def run_reading(
-    memory: MemoryAccess,
+def candidate_of(
+    model: LanguageModel,
     *reads: Any,
-    given: bool = True,
-) -> tuple[Any, EchoModel]:
-    """Run the reading workflow as Alice, with its memory given to the runner or made current."""
+) -> Any:
+    """Return the reading workflow made executable on a model."""
 
-    model = EchoModel()
-    candidate = generate_workflow_candidate(
+    return generate_workflow_candidate(
         specification=reading_workflow(*reads),
         catalog=ModelCatalog(
             models=(
@@ -508,7 +525,12 @@ def run_reading(
         ),
         registry=LanguageModelRegistry(models={MODEL: model}),
     )
-    context = Context(
+
+
+def started() -> Context:
+    """Return the initial context of a run Alice started."""
+
+    return Context(
         events=(
             create_workflow_input_event(STORY, producer="test"),
             create_input_sensitivity_event(Sensitivity.INTERNAL, producer="test"),
@@ -516,11 +538,30 @@ def run_reading(
         )
     )
 
+
+def run_reading(
+    memory: MemoryAccess,
+    *reads: Any,
+    given: bool = True,
+    journal: InMemoryRunJournalRepository | None = None,
+    model: Any = None,
+) -> tuple[Any, Any]:
+    """Run the reading workflow as Alice, with its memory given to the runner or made current."""
+
+    model = EchoModel() if model is None else model
+    candidate = candidate_of(model, *reads)
+
     if given:
-        run = asyncio.run(WorkflowRunner(memory=memory).run_recording_failures(candidate, context))
+        run = asyncio.run(
+            WorkflowRunner(memory=memory, journal=journal).run_recording_failures(
+                candidate, started()
+            )
+        )
     else:
         with providing_memory(memory):
-            run = asyncio.run(WorkflowRunner().run_recording_failures(candidate, context))
+            run = asyncio.run(
+                WorkflowRunner(journal=journal).run_recording_failures(candidate, started())
+            )
 
     return run, model
 
@@ -569,3 +610,227 @@ def test_a_step_whose_memory_cannot_be_read_fails_once(
     assert len(step.attempts) == 1
     assert step.attempts[0].failure is not None
     assert step.attempts[0].failure.exception_type == "WorkflowMemoryReadError"
+
+
+# Recording
+
+
+TONE = ContextRead(variable="held", key="tone", max_tokens=100)
+
+
+def test_a_step_run_records_what_each_read_read(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+
+    run, _ = run_reading(memory, TONE)
+    (step,) = run.steps
+
+    assert step.reads == (
+        RecordedRead(
+            variable="held",
+            kind=MemoryReadKind.CONTEXT,
+            target={"slice": "instance", "key": "tone"},
+            revision=1,
+            digest=json_digest('tone = "formal"'),
+        ),
+    )
+    assert step.model_dump(mode="json")["reads"] == [
+        {
+            "variable": "held",
+            "kind": "context",
+            "target": {"slice": "instance", "key": "tone"},
+            "revision": 1,
+            "digest": json_digest('tone = "formal"'),
+            "cut": 0,
+        }
+    ]
+
+
+def test_a_step_that_reads_nothing_records_and_serializes_no_reads(
+    memory: MemoryAccess,
+) -> None:
+    run, _ = run_reading(memory)
+    (step,) = run.steps
+
+    assert step.reads == ()
+    assert "reads" not in step.model_dump(mode="json")
+
+
+class FailingModel(EchoModel):
+    """Keep each prompt, then fail."""
+
+    async def complete(
+        self,
+        prompt: Prompt,
+    ) -> ModelResponse:
+        """Keep the prompt, and fail."""
+
+        self.prompts.append(prompt.text)
+
+        raise RuntimeError("The model is away.")
+
+
+def test_a_step_that_failed_records_what_it_read(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+
+    run, model = run_reading(memory, TONE, model=FailingModel())
+    (step,) = run.steps
+
+    assert model.prompts == [f'tone = "formal"\nAbout: {PARK.id}\n{STORY}']
+    assert step.status is WorkflowStepStatus.FAILED
+    assert [read.digest for read in step.reads] == [json_digest('tone = "formal"')]
+
+
+def test_a_journaled_run_records_its_reads_before_the_first_attempt(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+    journal = InMemoryRunJournalRepository()
+
+    run, _ = run_reading(memory, TONE, journal=journal)
+    entries = journal.entries(run.id)
+
+    assert [entry.event.type for entry in entries][:3] == [
+        "run.started",
+        "memory.read",
+        "attempt.started",
+    ]
+
+    read = entries[1].event
+
+    assert isinstance(read, JournalMemoryRead)
+    assert read.step_id == STEP_ID
+    assert [event.payload["text"] for event in read.events] == ['tone = "formal"']
+
+
+def test_a_run_resumed_before_its_layer_commits_is_given_what_it_read_then(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+    journal = InMemoryRunJournalRepository()
+    first, _ = run_reading(memory, TONE, journal=journal)
+
+    #
+    # The run stopped once the step had read, before its first attempt.
+    #
+    stopped = InMemoryRunJournalRepository()
+
+    for entry in journal.entries(first.id)[:2]:
+        stopped.append(entry)
+
+    put(memory, "tone", "brisk")
+    model = EchoModel()
+    resumed = asyncio.run(
+        WorkflowRunner(memory=memory, journal=stopped).resume(
+            candidate_of(model, TONE), run_id=first.id
+        )
+    )
+
+    assert model.prompts == [f'tone = "formal"\nAbout: {PARK.id}\n{STORY}']
+    assert resumed.steps[0].reads == first.steps[0].reads
+    assert [entry.event.type for entry in stopped.entries(first.id)].count("memory.read") == 1
+
+
+def test_a_journal_reads_a_steps_memory_once_in_its_layer(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+    journal = InMemoryRunJournalRepository()
+    run, model = run_reading(memory, TONE, journal=journal)
+    entries = journal.entries(run.id)
+    twice = [*entries[:2], entries[1].model_copy(update={"position": 3})]
+
+    with pytest.raises(RunResumeError, match="reads memory twice in one layer"):
+        resume_point(twice, run_id=run.id, workflow=candidate_of(model, TONE))
+
+
+def test_changed_memory_is_a_changed_prompt_and_so_another_replay_key() -> None:
+    template = PromptTemplate(text="{held}")
+    strategy = ContextPromptStrategy(
+        metadata=StrategyMetadata(id=UUID(int=902), name="answer", description="Answer."),
+        template=template,
+        language_model=EchoModel(),
+        model_binding=ModelBinding(identifier=MODEL),
+    )
+
+    def keyed(
+        text: str,
+    ) -> str | None:
+        return strategy.replay_key(
+            Context(
+                events=(
+                    ContextEvent(
+                        event_type=MEMORY_READ_EVENT_TYPE,
+                        payload={"variable": "held", "text": text},
+                        producer="test",
+                    ),
+                )
+            )
+        )
+
+    assert keyed('tone = "formal"') == keyed('tone = "formal"')
+    assert keyed('tone = "formal"') != keyed('tone = "brisk"')
+    assert keyed('tone = "formal"') == prompt_replay_key(
+        model=MODEL,
+        prompt=Prompt(text='tone = "formal"'),
+        output_format=PromptOutputFormat.TEXT,
+    )
+
+
+def test_run_show_says_what_each_read_read() -> None:
+    digest = json_digest("x")
+
+    assert (
+        describe_recorded(
+            RecordedRead(
+                variable="held",
+                kind=MemoryReadKind.CONTEXT,
+                target={"slice": "instance", "key": "tone"},
+                revision=3,
+                digest=digest,
+                cut=2,
+            )
+        )
+        == f"held: the context's value of tone at revision 3, digest {digest[:12]}, 2 lines cut"
+    )
+    assert (
+        describe_recorded(
+            RecordedRead(
+                variable="held",
+                kind=MemoryReadKind.CONTEXT,
+                target={"slice": "instance", "key": None},
+                revision=3,
+                digest=digest,
+            )
+        )
+        == f"held: every value of the context at revision 3, digest {digest[:12]}"
+    )
+    assert (
+        describe_recorded(
+            RecordedRead(
+                variable="known",
+                kind=MemoryReadKind.RECALL,
+                target="the park",
+                revision=7,
+                digest=digest,
+                cut=1,
+            )
+        )
+        == f"known: what the wiki recalls of 'the park' at revision 7, digest {digest[:12]}, "
+        "1 line cut"
+    )
+    assert (
+        describe_recorded(
+            RecordedRead(
+                variable="about",
+                kind=MemoryReadKind.LINKS,
+                target=str(PARK.id),
+                revision=7,
+                digest=digest,
+            )
+        )
+        == f"about: the links of subject {PARK.id} at revision 7, digest {digest[:12]}"
+    )

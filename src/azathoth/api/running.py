@@ -1686,6 +1686,7 @@ def _step_detail(
             else ()
         ),
         passed_over=step.passed_over,
+        reads=step.reads,
     )
 
 
