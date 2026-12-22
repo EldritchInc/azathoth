@@ -28,7 +28,7 @@ from pydantic import (
 )
 
 from azathoth.revisions import Author
-from azathoth.sensitivity import Sensitivity
+from azathoth.sensitivity import Sensitivity, stored_sensitivity
 from azathoth.wiki.compartments import EVERYONE_COMPARTMENT
 from azathoth.wiki.shapes import MAX_COMPARTMENT_LENGTH, MAX_COMPARTMENTS
 
@@ -140,6 +140,15 @@ def _check_compartments(
         ValueError: One is named twice, is empty, too long, or more than one line.
     """
 
+    if not compartments:
+        raise ValueError("A context value is filed in at least one compartment.")
+
+    if len(compartments) > MAX_COMPARTMENTS:
+        raise ValueError(
+            f"A context value is filed in at most {MAX_COMPARTMENTS} compartments, "
+            f"not {len(compartments)}."
+        )
+
     for name in compartments:
         if not name or len(name) > MAX_COMPARTMENT_LENGTH or len(name.splitlines()) != 1:
             raise ValueError(
@@ -207,11 +216,7 @@ class _Written(BaseModel):
 
     slice: str
     key: str
-    compartments: tuple[str, ...] = Field(
-        default=(EVERYONE_COMPARTMENT,),
-        min_length=1,
-        max_length=MAX_COMPARTMENTS,
-    )
+    compartments: tuple[str, ...] = (EVERYONE_COMPARTMENT,)
     sensitivity: Sensitivity | None = None
     revision: int = Field(ge=1)
     written_by: ContextWriter
@@ -247,6 +252,16 @@ class _Written(BaseModel):
 
         return _check_compartments(compartments)
 
+    @field_validator("sensitivity")
+    @classmethod
+    def as_kept(
+        cls,
+        label: Sensitivity | None,
+    ) -> Sensitivity | None:
+        """Keep a label as data keeps it: none for internal."""
+
+        return None if label is None else stored_sensitivity(label)
+
     @field_validator("written_at")
     @classmethod
     def in_utc(
@@ -269,8 +284,9 @@ class ContextWrite(_Written):
     """One write to a slice, kept as it was made: a set with its value, or an unset.
 
     `revision` is the slice's revision the write raised it to. An unset
-    carries no value; its compartments and label are what any write has
-    unless told otherwise, and say nothing.
+    carries no value, and is filed in the compartments, and labelled, as the
+    value it removed was, so a reader who could not see the value does not
+    see it removed either.
     """
 
     kind: ContextWriteKind

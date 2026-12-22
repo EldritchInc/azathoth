@@ -265,6 +265,24 @@ azathoth
 │       └── clear
 │           └── --output text|json
 │
+├── context
+│   ├── list
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── show <KEY>
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── set <KEY> <JSON>
+│   │   ├── --slice <SLICE>
+│   │   ├── --compartment <COMPARTMENT>
+│   │   └── --sensitivity public|internal|restricted
+│   ├── unset <KEY>
+│   │   └── --slice <SLICE>
+│   └── history
+│       ├── --key <KEY>
+│       ├── --slice <SLICE>
+│       └── --output text|json
+│
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
 │   ├── list
@@ -4412,6 +4430,47 @@ is its `run_workflow` action too, since embedding spends: a model is named,
 nothing is named as asked, and a text it would compare has no vector kept. A pass answers while the command waits, so `--limit`
 keeps one on a remote short. A remote submits as the principal it
 authenticated, so evidence that says it comes from the caller is attested.
+
+# Read and Write the Mutable Context
+
+`context set` sets a key of the mutable context to a value, given as JSON,
+and `context unset` removes it; the last writer wins:
+
+```bash
+azathoth context set tone '"formal"'
+```
+
+```text
+Set tone in slice instance at revision 1.
+tone = "formal"  (revision 1, by Eris Discordia, 2026-12-16T17:00:00+00:00)
+```
+
+A value is filed in `everyone`, and internal, unless `--compartment
+<COMPARTMENT>`, repeated for more, and `--sensitivity` say otherwise, as wiki
+evidence is. `context list` lists every value by key, `context show <KEY>`
+one, and `context history` every set and unset, oldest first, or with
+`--key <KEY>` one key's; none is ever changed or removed:
+
+```bash
+azathoth context history
+```
+
+```text
+History of slice instance, revision 2:
+  1 set tone = "formal"  (by Eris Discordia, 2026-12-16T17:00:00+00:00)
+  2 unset tone  (by Eris Discordia, 2026-12-16T17:05:00+00:00)
+```
+
+Each reads or writes the instance's own slice unless `--slice` names an
+agent's, `agent:` and its ID. `--output json` prints the service API's
+`ContextValues`, `ContextValue` or `ContextHistory`. A key with no value is
+refused, read or unset, as is a slice, key, value or compartment the context
+does not take.
+
+Given `--remote`, `list`, `show` and `history` are the remote's
+`read_context` action, and its `read_restricted` action too for restricted
+values; `set` and `unset` are its `write_context` action, and each write is
+recorded as the principal it authenticated.
 
 # Trace Model Usage
 

@@ -38,8 +38,10 @@ The last writer wins: a key's value is what its latest set wrote, until an
 unset removes it. Each slice has a revision, 0 until it is first written,
 raised by one with every set and unset. Every write is kept as a
 `ContextWrite`, in the order made, and none is ever changed or removed, so
-a context's history can always be read back. Unsetting a key that has no
-value writes nothing.
+a context's history can always be read back. An unset is filed in the
+compartments, and labelled, as the value it removed was, so a reader who
+could not see the value does not see it removed either. Unsetting a key
+that has no value writes nothing.
 
 A `ContextRepository` (in memory, SQLite, or the SQL database
 `Repositories.context` opens) keeps values in `context_values` and writes
@@ -61,3 +63,7 @@ context.set_value(
 context.values(CONTEXT_INSTANCE_SLICE)
 context.history(CONTEXT_INSTANCE_SLICE, key="tone")
 ```
+
+The service API's `context` reads and writes it, recording the author the
+instance records with each write, and `azathoth context` asks that, here or
+on a remote.

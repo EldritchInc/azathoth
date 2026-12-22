@@ -31,10 +31,12 @@ from azathoth.cli.benchmarks import (
 )
 from azathoth.cli.budgets import clear_budget, set_budget, show_budgets
 from azathoth.cli.configuration import CliRuntimeConfiguration
+from azathoth.cli.context import CONTEXT_HANDLERS
 from azathoth.cli.dispatching import (
     dispatch_benchmark_authoring_command,
     dispatch_benchmark_command,
     dispatch_budget_command,
+    dispatch_context_command,
     dispatch_diff_command,
     dispatch_experiment_command,
     dispatch_goal_command,
@@ -82,6 +84,7 @@ from azathoth.cli.parsing import (
     BENCHMARK_COMMAND,
     BUDGET_COMMAND,
     COMMAND_ATTRIBUTE,
+    CONTEXT_COMMAND,
     EXPERIMENT_COMMAND,
     GOAL_COMMAND,
     INIT_COMMAND,
@@ -468,6 +471,9 @@ def _dispatch(
 
     if command == WIKI_COMMAND:
         return dispatch_wiki_command(arguments, handlers=WIKI_HANDLERS)
+
+    if command == CONTEXT_COMMAND:
+        return dispatch_context_command(arguments, handlers=CONTEXT_HANDLERS)
 
     if command == SPEND_COMMAND:
         return dispatch_spend_command(arguments, report_spend=spend_command)

@@ -134,8 +134,17 @@ def test_a_value_is_filed_in_each_compartment_once() -> None:
 
 
 def test_a_value_is_filed_in_some_compartment() -> None:
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError, match="filed in at least one compartment"):
         write(compartments=())
+
+
+def test_a_value_is_filed_in_at_most_fifty_compartments() -> None:
+    with pytest.raises(ValidationError, match="filed in at most 50 compartments, not 51"):
+        write(compartments=tuple(f"c{number}" for number in range(51)))
+
+
+def test_an_internal_label_is_kept_as_none() -> None:
+    assert write(sensitivity=Sensitivity.INTERNAL).sensitivity is None
 
 
 # Writers

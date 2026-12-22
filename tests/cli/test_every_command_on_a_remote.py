@@ -256,6 +256,21 @@ def script(
         ("budget", "clear", "--per-day"),
         ("budget", "clear", "--output-allowance"),
         ("budget", "show"),
+        # The mutable context
+        ("context", "list"),
+        ("context", "set", "tone", '"formal"'),
+        ("context", "set", "about", '"likes tea"', "--compartment", "team:a"),
+        ("context", "set", "tone", '{"warm": true}', "--sensitivity", "public"),
+        ("context", "set", "tone", '"brisk"', "--slice", f"agent:{MISSING_ID}"),
+        ("context", "show", "tone"),
+        ("context", "show", "mood"),
+        ("context", "list", "--output", "json"),
+        ("context", "unset", "about"),
+        ("context", "unset", "about"),
+        ("context", "history"),
+        ("context", "history", "--key", "tone", "--output", "json"),
+        ("context", "list", "--slice", "people"),
+        ("context", "list", "--slice", f"agent:{MISSING_ID}"),
     ]
 
 

@@ -757,6 +757,34 @@ waiting or due is next. A remote asks `read_restricted` as well as
 telling so from `wiki.waiting` before anything runs. A pass answers while
 the request waits, so `limit` keeps a pass on a remote short.
 
+## The Mutable Context
+
+`instance.context` reads and writes an instance's mutable context: slices of
+keyed values that runs and operators read and write (ADR 0172). A call reads
+or writes the instance's own slice, `instance`, unless `slice` names an
+agent's, `agent:` and its ID. Read here, a slice is read whole, every
+compartment, of any label.
+
+| Call | Returns |
+| --- | --- |
+| `context.list(slice="instance")` | `ContextValues`: every `ContextValue` of the slice, by key, and its revision. |
+| `context.get(key, slice="instance")` | The key's `ContextValue`. |
+| `context.set(key, value, *, slice="instance", compartments=("everyone",), sensitivity=None)` | Sets the key's value, and returns the `ContextValue` kept. |
+| `context.unset(key, *, slice="instance")` | Removes the key's value, and returns the `ContextWrite` kept. |
+| `context.history(*, slice="instance", key=None)` | `ContextHistory`: every `ContextWrite` to the slice, or to one key, oldest first. |
+
+The last writer wins: a key's value is what its latest set wrote. A value is
+any JSON value, null included, filed in compartments and labelled as wiki
+evidence is: `everyone` and internal unless the call names others. Every set
+and unset is kept with the author the instance records and when, under the
+slice's revision it raised, and none is ever changed or removed. An unset is
+filed, and labelled, as the value it removed was. `ContextValues` and
+`ContextHistory` name in `sensitivity` the most sensitive label of what they
+show. A slice, key, value or compartment refused is an
+`InvalidArgumentError`; a key with no value, read or unset, is a
+`NotFoundError`. On a remote, reading is `read_context`, with
+`read_restricted` too for restricted values, and writing is `write_context`.
+
 ## Invocations
 
 `instance.invocations.get(invocation_id)` reads one invocation back, as
@@ -1142,6 +1170,11 @@ refused.
 | `wiki.judge` | `judge_wiki` | `read_restricted` for a pass over restricted evidence | `wiki_verdict`, `restricted_read` |
 | `wiki.weigh` | `judge_wiki` | `read_restricted` for a weighing pass over restricted evidence | `wiki_weight`, `restricted_read` |
 | `wiki.waiting` | `read_wiki_evidence` | `read_restricted` for what waits of restricted evidence | `wiki_read`, `restricted_read` |
+| `context.list` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
+| `context.get` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
+| `context.set` | `write_context` |  | `context_set` |
+| `context.unset` | `write_context` |  | `context_unset` |
+| `context.history` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

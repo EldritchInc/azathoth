@@ -188,6 +188,8 @@ def test_the_catalog_is_every_action_of_adrs_0127_0133_0164_and_0165_in_their_or
         "submit_wiki",
         "grant_wiki",
         "judge_wiki",
+        "read_context",
+        "write_context",
         "manage_tokens",
     ]
 
@@ -234,6 +236,8 @@ def test_actions_are_named_as_messages_name_them() -> None:
         Action.SUBMIT_WIKI: "submit to the wiki",
         Action.GRANT_WIKI: "grant wiki compartments",
         Action.JUDGE_WIKI: "name and run the wiki judge and weigher",
+        Action.READ_CONTEXT: "read context",
+        Action.WRITE_CONTEXT: "write context",
         Action.MANAGE_TOKENS: "manage tokens",
     }
 
@@ -324,6 +328,9 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "wiki_weight",
         "wiki_embedding_set",
         "wiki_embedding_cleared",
+        "context_read",
+        "context_set",
+        "context_unset",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -385,6 +392,9 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.WIKI_WEIGHT: Action.JUDGE_WIKI,
         AuditEventKind.WIKI_EMBEDDING_SET: Action.JUDGE_WIKI,
         AuditEventKind.WIKI_EMBEDDING_CLEARED: Action.JUDGE_WIKI,
+        AuditEventKind.CONTEXT_READ: Action.READ_CONTEXT,
+        AuditEventKind.CONTEXT_SET: Action.WRITE_CONTEXT,
+        AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 

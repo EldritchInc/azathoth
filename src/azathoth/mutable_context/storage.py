@@ -130,7 +130,9 @@ class ContextRepository(Protocol):
     ) -> ContextWrite | None:
         """Remove a key's value, raising its slice's revision, and return the unset kept.
 
-        A key with no value is left as it is, and nothing is written.
+        A key with no value is left as it is, and nothing is written. The
+        unset is filed in the compartments, and labelled, as the value it
+        removes was.
 
         Raises:
             ValueError: The slice or key is refused.
@@ -205,19 +207,20 @@ def _set(
 
 
 def _unset(
-    slice_id: str,
-    key: str,
+    removed: ContextValue,
     *,
     revision: int,
     written_by: ContextWriter,
     written_at: datetime,
 ) -> ContextWrite:
-    """Return the write that unsets a key, at the revision it raises its slice to."""
+    """Return the write that unsets a key, filed as the value it removes was."""
 
     return ContextWrite(
-        slice=slice_id,
-        key=key,
+        slice=removed.slice,
+        key=removed.key,
         kind=ContextWriteKind.UNSET,
+        compartments=removed.compartments,
+        sensitivity=removed.sensitivity,
         revision=revision,
         written_by=written_by,
         written_at=written_at,
@@ -308,8 +311,7 @@ class InMemoryContextRepository:
                 return None
 
             write = _unset(
-                slice_id,
-                key,
+                held[key],
                 revision=len(self._writes[slice_id]) + 1,
                 written_by=written_by,
                 written_at=written_at,
@@ -496,7 +498,7 @@ class SqlContextRepository:
 
         with self._database.transaction(lock="context_writes") as session:
             held = session.fetchone(
-                "SELECT revision FROM context_values WHERE slice = ? AND key = ?",
+                "SELECT document FROM context_values WHERE slice = ? AND key = ?",
                 (slice_id, key),
             )
 
@@ -504,8 +506,7 @@ class SqlContextRepository:
                 return None
 
             write = _unset(
-                slice_id,
-                key,
+                ContextValue.model_validate_json(_document(held)),
                 revision=_revision(session, slice_id) + 1,
                 written_by=written_by,
                 written_at=written_at,

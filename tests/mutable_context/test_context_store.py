@@ -212,6 +212,27 @@ def test_an_unset_removes_the_value_and_is_returned(
     assert store.values(CONTEXT_INSTANCE_SLICE) == ()
 
 
+def test_an_unset_is_filed_as_the_value_it_removed_was(
+    store: ContextRepository,
+) -> None:
+    store.set_value(
+        CONTEXT_INSTANCE_SLICE,
+        "about",
+        "tea",
+        written_by=BY_RUN,
+        written_at=AT,
+        compartments=("team:a",),
+        sensitivity=Sensitivity.RESTRICTED,
+    )
+
+    unset = store.unset_value(CONTEXT_INSTANCE_SLICE, "about", written_by=BY_RUN, written_at=at(1))
+
+    assert unset is not None
+    assert unset.compartments == ("team:a",)
+    assert unset.sensitivity is Sensitivity.RESTRICTED
+    assert store.history(CONTEXT_INSTANCE_SLICE)[-1] == unset
+
+
 def test_unsetting_a_key_with_no_value_writes_nothing(
     store: ContextRepository,
 ) -> None:
