@@ -37,6 +37,7 @@ from azathoth.api.errors import (
 )
 from azathoth.api.feedback import latest_dispositions, record_feedback, run_feedback
 from azathoth.api.files import INLINE_ONLY, INPUT_FILE_NAME, MAX_INPUT_FILE_BYTES, file_input
+from azathoth.api.memory import memory_of
 from azathoth.api.models import (
     Annotations,
     ChildStatus,
@@ -442,6 +443,7 @@ class Runs:
             replay=RunReplay.configured(
                 answers=repositories.replay_answers, runs=repositories.runs
             ).with_mode(mode),
+            memory=memory_of(repositories),
         )
 
         run_id = uuid4()
@@ -573,6 +575,7 @@ class Runs:
             replay=RunReplay.production(
                 answers=repositories.replay_answers, runs=repositories.runs
             ),
+            memory=memory_of(repositories),
         )
 
         def load_runtime() -> AzathothRuntime:
@@ -983,6 +986,7 @@ class Runs:
             replay=RunReplay.configured(
                 answers=repositories.replay_answers, runs=repositories.runs
             ).with_mode(mode),
+            memory=memory_of(repositories),
         )
 
         observer.emit(RunStarted(workflow_id=entries[0].workflow_id, run_id=run_id))
@@ -1147,7 +1151,11 @@ class Runs:
         candidate = _candidate(specification, _alone(step, plain | resolved), runtime, sensitivity)
 
         observer = _CallbackObserver(on_event)
-        runner = WorkflowRunner(observer=observer, content=repositories.tool_content)
+        runner = WorkflowRunner(
+            observer=observer,
+            content=repositories.tool_content,
+            memory=memory_of(repositories),
+        )
 
         run = asyncio.run(
             _until_cancelled(

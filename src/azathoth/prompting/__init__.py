@@ -54,12 +54,14 @@ from azathoth.prompting.model_selection import (
     PortfolioModelSelection,
 )
 from azathoth.prompting.models import (
+    MEMORY_READ_EVENT_TYPE,
     WORKFLOW_INPUT_BOUND_EVENT_TYPE,
     ModelBinding,
     PromptBinding,
     PromptInputBinding,
     PromptTemplate,
     render_prompt_value,
+    template_variables,
 )
 from azathoth.prompting.output_format import (
     PromptOutputFormat,
@@ -104,6 +106,7 @@ __all__ = [
     "generate_context_decision_candidates",
     "PROMPT_SPECIFICATIONS",
     "TEMPLATED_SPECIFICATIONS",
+    "MEMORY_READ_EVENT_TYPE",
     "WORKFLOW_INPUT_BOUND_EVENT_TYPE",
     "ContextPromptStrategy",
     "ContextPromptStrategySpec",
@@ -134,6 +137,7 @@ __all__ = [
     "read_prompt_content",
     "render_extraction",
     "render_prompt_value",
+    "template_variables",
     "CITATION_KEYS",
     "CITATIONS_RESOURCE_KIND",
     "CitationCheckError",

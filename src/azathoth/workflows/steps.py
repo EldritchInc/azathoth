@@ -1,7 +1,5 @@
 """Workflow step specifications."""
 
-import re
-import string
 from typing import Any, Self
 from uuid import UUID, uuid4
 
@@ -19,6 +17,7 @@ from azathoth.prompting import (
     PromptInputBinding,
     PromptSpecification,
     ReplaySettings,
+    template_variables,
 )
 from azathoth.revisions.digest import json_digest
 from azathoth.tools import ToolRequirement
@@ -38,18 +37,6 @@ class ToolStepSpecification(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     requirement: ToolRequirement
-
-
-def template_variables(
-    text: str,
-) -> frozenset[str]:
-    """Return the names of the variables a template's text uses, as `str.format_map` reads them."""
-
-    return frozenset(
-        re.split(r"[.\[]", field, maxsplit=1)[0]
-        for _, field, _, _ in string.Formatter().parse(text)
-        if field
-    )
 
 
 class WorkflowStepSpecification(BaseModel):

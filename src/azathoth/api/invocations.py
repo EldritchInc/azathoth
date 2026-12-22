@@ -22,6 +22,7 @@ from azathoth.api.errors import (
     InvalidArgumentError,
     NotFoundError,
 )
+from azathoth.api.memory import memory_of
 from azathoth.api.models import (
     Annotations,
     CitationRecord,
@@ -191,6 +192,7 @@ class Invocations:
             replay=RunReplay.production(
                 answers=repositories.replay_answers, runs=repositories.runs
             ),
+            memory=memory_of(repositories),
         )
 
         observer.emit(RunStarted(workflow_id=invocation.workflow_id))

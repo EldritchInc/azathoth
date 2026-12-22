@@ -14,6 +14,7 @@ is visible is not shown, and what stands is worked out from the claims that
 are. The engine reads no meaning into a compartment's name (ADR 0165).
 """
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final, Protocol
 
@@ -77,21 +78,34 @@ class Reader(BaseModel):
 
         return json_digest({"compartments": compartments, "ceiling": ceiling})
 
+    def may_see(
+        self,
+        compartments: Iterable[str],
+        sensitivity: Sensitivity | None,
+    ) -> bool:
+        """Return whether this reader may see what is filed in compartments under a label.
+
+        Unlabelled is internal. Evidence and the mutable context's values are
+        seen alike, so one grant decides who may read both (ADR 0172).
+        """
+
+        if self.ceiling is not None:
+            label = effective_sensitivity(sensitivity)
+
+            if label.rank > self.ceiling.rank:
+                return False
+
+        return self.everything or any(
+            compartment in self.compartments for compartment in compartments
+        )
+
     def sees(
         self,
         recorded: RecordedEvidence,
     ) -> bool:
         """Return whether this reader may see an item of evidence."""
 
-        if self.ceiling is not None:
-            label = effective_sensitivity(recorded.sensitivity)
-
-            if label.rank > self.ceiling.rank:
-                return False
-
-        return self.everything or any(
-            compartment in self.compartments for compartment in recorded.evidence.compartments
-        )
+        return self.may_see(recorded.evidence.compartments, recorded.sensitivity)
 
     def visible(
         self,

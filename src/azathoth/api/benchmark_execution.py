@@ -24,6 +24,7 @@ from azathoth.api.errors import (
     RunNotStartedError,
     WorkflowResultMissingError,
 )
+from azathoth.api.memory import memory_of
 from azathoth.api.models import BenchmarkEvent, CaseFinished, CaseStarted
 from azathoth.evaluation import (
     BenchmarkCase,
@@ -71,6 +72,7 @@ def case_runner(
         journal=stored.run_journal,
         children=stored.run_children,
         content=stored.tool_content,
+        memory=memory_of(stored),
     )
 
 

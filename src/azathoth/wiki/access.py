@@ -37,7 +37,8 @@ from azathoth.wiki.compartments import (
     run_reader,
 )
 from azathoth.wiki.contracts import judged_records
-from azathoth.wiki.pages import SubjectPage, page_of
+from azathoth.wiki.judging import Veracity, WikiJudging
+from azathoth.wiki.pages import ReachedSubject, SubjectPage, page_of, reached_members
 from azathoth.wiki.recall import RecallAnswer, recall
 from azathoth.wiki.shapes import (
     Receipt,
@@ -382,6 +383,45 @@ class WikiAccess:
         moment = at if at is not None else datetime.now(UTC)
 
         return page_of(self._wiki, subject_id, reader=shown_to, at=moment)
+
+    def revision(
+        self,
+    ) -> int:
+        """Return the wiki's revision: how many times what it accepted has changed."""
+
+        return self._wiki.revision()
+
+    def veracity(
+        self,
+        claim_id: UUID,
+        *,
+        reader: Reader,
+        at: datetime,
+    ) -> Veracity:
+        """Return how far a reader may trust a claim, its confidence the weigher in production's."""
+
+        return WikiJudging(self._wiki).veracity(
+            claim_id,
+            at=at,
+            weigher=None if self._weigher is None else self._weigher(),
+            reader=reader,
+        )
+
+    def members(
+        self,
+        topic_id: UUID,
+        *,
+        reader: Reader,
+        at: datetime,
+        depth: int = 1,
+    ) -> tuple[ReachedSubject, ...]:
+        """Return the subjects in a topic, and in theirs, down to a depth, as a reader sees them.
+
+        Raises:
+            ValueError: The depth is below 1 or above `MAX_TOPIC_DEPTH`.
+        """
+
+        return reached_members(self._wiki, topic_id, reader=reader, at=at, depth=depth)
 
     def recall(
         self,

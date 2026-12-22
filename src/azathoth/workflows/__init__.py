@@ -127,6 +127,13 @@ from azathoth.workflows.input import (
     create_workflow_input_event,
     create_workflow_input_events,
 )
+from azathoth.workflows.memory import (
+    MemoryAccess,
+    WorkflowMemoryReadError,
+    active_memory,
+    providing_memory,
+    read_memory,
+)
 from azathoth.workflows.memory_benchmark_execution_repository import (
     InMemoryWorkflowBenchmarkExecutionRepository,
     require_workflow_benchmark_execution_repository,
@@ -267,6 +274,7 @@ from azathoth.workflows.reads import (
     RecallRead,
     TopicRead,
     describe_read,
+    template_variables,
 )
 from azathoth.workflows.references import (
     WorkflowOutputDeclaringStep,
@@ -486,7 +494,6 @@ from azathoth.workflows.statistics import (
 from azathoth.workflows.steps import (
     ToolStepSpecification,
     WorkflowStepSpecification,
-    template_variables,
 )
 from azathoth.workflows.usage import (
     WorkflowHistoricalModelUsage,
@@ -662,6 +669,11 @@ __all__ = [
     "MAX_CONFIDENCE",
     "MAX_IDEMPOTENCY_KEY_LENGTH",
     "MAX_LINK_HOPS",
+    "MemoryAccess",
+    "WorkflowMemoryReadError",
+    "active_memory",
+    "providing_memory",
+    "read_memory",
     "MAX_READ_TOKENS",
     "ContextRead",
     "LinksRead",

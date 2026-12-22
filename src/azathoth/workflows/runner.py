@@ -39,6 +39,12 @@ from azathoth.workflows.execution import (
     WorkflowStepStatus,
 )
 from azathoth.workflows.failure import WorkflowFailurePolicy
+from azathoth.workflows.memory import (
+    MemoryAccess,
+    active_memory,
+    environment_memory,
+    read_step_memory,
+)
 from azathoth.workflows.observation import (
     WorkflowRunEvent,
     WorkflowRunObserver,
@@ -239,6 +245,12 @@ class WorkflowRunner:
     the model (ADR 0153). A retry always asks. A run that succeeds records
     its own answers as the replay's source says; one whose answers cannot
     be recorded still returns as it ran.
+
+    A step that declares reads has its memory read once its inputs are
+    bound, as its run reads, into its context (ADR 0172): from the memory
+    the runner is given, else the one made current for the work, else the
+    one Azathoth's environment configures. A read that cannot be read fails
+    the step as an input that cannot be resolved does.
     """
 
     def __init__(
@@ -253,6 +265,7 @@ class WorkflowRunner:
         children: RunChildRepository | None = None,
         content: ToolContentAccess | None = None,
         replay: RunReplay | None = None,
+        memory: MemoryAccess | None = None,
     ) -> None:
         if leases is not None and journal is None:
             raise ValueError("A runner that leases its runs must journal them.")
@@ -266,6 +279,22 @@ class WorkflowRunner:
         self._children = children
         self._content = content
         self._replay = replay
+        self._memory = memory
+
+    @property
+    def memory(
+        self,
+    ) -> MemoryAccess | None:
+        """Return the memory this runner's steps read, if it was given one (ADR 0172)."""
+
+        return self._memory
+
+    def _memory_of(
+        self,
+    ) -> MemoryAccess:
+        """Return the memory a step reads: this runner's, the current one, or the environment's."""
+
+        return self._memory or active_memory() or environment_memory()
 
     @property
     def replay(
@@ -1464,6 +1493,16 @@ class WorkflowRunner:
                         workflow_steps=workflow.steps,
                         completed_steps=completed_steps,
                     )
+
+                    if step.reads:
+                        step_context = await read_step_memory(
+                            step.reads,
+                            step_id=step.id,
+                            context=step_context,
+                            access=self._memory_of(),
+                            lineage=lineage,
+                            at=datetime.now(tz=UTC),
+                        )
                 except WorkflowInputResolutionError as error:
                     failure = self._input_resolution_failure(
                         step=step,

@@ -25,6 +25,7 @@ from pydantic import (
 )
 
 from azathoth.mutable_context import check_key
+from azathoth.prompting import template_variables
 from azathoth.wiki.pages import MAX_TOPIC_DEPTH
 from azathoth.wiki.recall import MAX_RECALLED
 
@@ -266,4 +267,5 @@ __all__ = [
     "RecallRead",
     "TopicRead",
     "describe_read",
+    "template_variables",
 ]

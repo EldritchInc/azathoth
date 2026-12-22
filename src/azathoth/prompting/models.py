@@ -3,6 +3,7 @@
 import json
 import re
 import secrets
+import string
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -56,6 +57,40 @@ class ModelBinding(BaseModel):
 
 WORKFLOW_INPUT_BOUND_EVENT_TYPE = "workflow.input.bound"
 """The event a workflow runner records for each value bound to a step input."""
+
+MEMORY_READ_EVENT_TYPE = "memory.read"
+"""The event a workflow runner records for each read of memory a step declares (ADR 0172).
+
+Its payload names the `variable` the read fills and holds the `text` it
+fills it with.
+"""
+
+
+def template_variables(
+    text: str,
+) -> frozenset[str]:
+    """Return the names of the variables a template's text uses, as `str.format_map` reads them."""
+
+    return frozenset(
+        re.split(r"[.\[]", field, maxsplit=1)[0]
+        for _, field, _, _ in string.Formatter().parse(text)
+        if field
+    )
+
+
+def _read_into(
+    context: Context,
+    variable: str,
+) -> str | None:
+    """Return the text the latest memory read into a variable filled it with, if one did."""
+
+    for event in reversed(context.by_type(MEMORY_READ_EVENT_TYPE)):
+        if event.payload.get("variable") == variable:
+            text = event.payload.get("text")
+
+            return text if isinstance(text, str) else None
+
+    return None
 
 
 class PromptBinding(BaseModel):
@@ -166,6 +201,9 @@ class PromptTemplate(BaseModel):
     ) -> tuple[Prompt, dict[str, SegmentedText]]:
         """Render this template, and return the extractions it showed by variable (ADR 0116).
 
+        A variable no binding fills takes the text the latest memory read
+        into it filled it with, if one did (ADR 0172).
+
         Raises:
             PromptContentError: A variable is bound to an extraction this run
                 cannot give.
@@ -209,6 +247,18 @@ class PromptTemplate(BaseModel):
                 binding.variable_name,
                 event.payload[binding.field_name],
             )
+
+        #
+        # A variable no binding fills takes what the step's memory read into
+        # it: the runner reads a step's memory last, just before it renders
+        # (ADR 0172). A template that names no such variable renders as it
+        # always did.
+        #
+        for variable in sorted(template_variables(self.text) - values.keys()):
+            read = _read_into(context, variable)
+
+            if read is not None:
+                values[variable] = read
 
         return contents.prompt(self.text.format_map(values)), dict(contents.sources)
 
