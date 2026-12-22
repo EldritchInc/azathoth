@@ -12,7 +12,7 @@
 # tested with. Dependabot proposes each new digest of the tag as a pull
 # request, in both lines (ADR 0109).
 #
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS builder
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS builder
 
 WORKDIR /src
 
@@ -31,7 +31,7 @@ RUN python -m build --wheel --outdir /dist \
 # MCP server (ADR 0111), into a venv that is first on PATH, so the standard
 # tools' child workflows run Azathoth's own Python.
 #
-FROM python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.13-slim-trixie@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 
 LABEL org.opencontainers.image.title="Azathoth" \
       org.opencontainers.image.description="An empirical optimization engine for context-aware AI workflows." \
