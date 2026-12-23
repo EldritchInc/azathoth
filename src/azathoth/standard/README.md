@@ -103,7 +103,8 @@ output keeps it, so a run keeps what each of its tools read.
 `context_get` and `context_set` each have one implementation, on the
 `context` runtime: the engine's own `get` and `set` operations, run in the
 step's process. They run only in a step of a run, as that step, on the
-instance's slice of the mutable context (ADR 0172). `context_get` declares
+instance's slice of the mutable context
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)). `context_get` declares
 it reads, and `context_set` that it writes.
 
 `context_get` takes a `key`, or none for every value, and returns the

@@ -90,7 +90,7 @@ def test_the_decision_is_accepted_indexed_and_amends_0104_and_0165() -> None:
     assert "This amends ADR 0165" in flat(ADR)
     assert "It amends ADR 0104" in flat(ADR)
     assert status(ADRS / "0165-give-workflows-the-mechanics-of-a-wiki.md").endswith(
-        ", ADR 0169, ADR 0170"
+        ", ADR 0169, ADR 0170, ADR 0172"
     )
     assert status(ADRS / "0104-record-lineage-in-a-childs-initial-context.md").endswith(
         ", ADR 0169"

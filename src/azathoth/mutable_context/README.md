@@ -2,7 +2,8 @@
 
 `azathoth.mutable_context` keeps the mutable context: slices of keyed
 values that runs and operators read and write, and every write ever made
-to them.
+to them
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)).
 
 ```python
 from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE, ContextWriter
@@ -67,3 +68,21 @@ context.history(CONTEXT_INSTANCE_SLICE, key="tone")
 The service API's `context` reads and writes it, recording the author the
 instance records with each write, and `azathoth context` asks that, here or
 on a remote.
+
+# Reading It in a Step
+
+A step reads the context as its run reads: its caller's compartment, the
+compartments granted that caller, and `everyone`, under the run's label,
+through the same grants as the wiki. A value it may not see reads as no
+value. A step declares a `context` read, of one key or every value of the
+instance's slice, and is given it rendered as each key and its JSON; the
+standard `context_get` and `context_set` tools read and write it from a
+step at run time, `context_set` writing as the step.
+
+`MemoryAccess` holds the wiki and the context a step reads.
+`providing_memory` makes one current for the work inside it, and
+`environment_memory` opens the one Azathoth's environment configures:
+
+```python
+from azathoth.mutable_context.memory import MemoryAccess, providing_memory
+```

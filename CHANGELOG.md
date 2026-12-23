@@ -21,7 +21,9 @@ the engine keeps what they submit and what the instance's judge decides,
 works out what stands, and shows each run only the evidence its caller may
 see. Steps and operators recall what it knows by a name or a description,
 with how far to trust each claim. A step can check another on a model of
-its own, never the one whose work it checks.
+its own, never the one whose work it checks. And a step can declare the
+memory it reads, from the wiki and from a mutable context of keyed values
+that runs and operators set, read as its run reads and recorded with it.
 
 ### Child Workflows
 
@@ -320,6 +322,40 @@ its own, never the one whose work it checks.
   over, in `passed_over` and after its model in `run show`. `workflow show`
   and `workflow production` name the steps each must differ from, and
   `workflow export` keeps them.
+
+### Memory in a Step
+
+- The mutable context keeps keyed values that runs and operators read and
+  write ([ADR 0172](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0172-give-a-step-the-memory-it-reads.md)), in slices: the
+  instance's, `instance`, and an agent's, `agent:` and its ID. The last
+  writer wins, and every set and unset is kept, never changed or removed.
+  Values are filed in compartments and labelled as wiki evidence is, and
+  the wiki's grants decide who reads both. Schema version 11 adds
+  `context_values` and `context_writes`.
+- `azathoth context list`, `show`, `set`, `unset` and `history` read and
+  write it, and the service API's `context` does. On a remote, reading is
+  the new `read_context` action and writing the new `write_context`,
+  audited as `context_read`, `context_set` and `context_unset`.
+- A step whose template renders its prompt or decision may declare
+  `reads`: a subject's `page`, the pages it `links` to, a `topic`, what
+  the wiki would `recall` of a question, or the `context`'s values. Each
+  fills one variable no binding fills, up to `max_tokens`, cut saying how
+  many lines were. A subject or question is named, or the input that holds
+  it. `workflow show` lists them under the step, and a step that declares
+  none serializes as it always did.
+- A step is read its memory as its run reads, once its inputs are bound,
+  and given it in its own context as `memory.read` events, never the run's
+  log. A read that cannot be read fails the step once.
+- A step run keeps what each read read, its revision and the digest of
+  what the step was shown, as `reads`; `run show` names them after the
+  model. A journaled run records them before the step's first attempt, so
+  a resumed step is given what it read then. A step whose memory changed
+  asks its model anew, since its prompt did.
+- The standard `context_get` and `context_set` tools read and write the
+  context from a step, on the new `context` runtime, `context_set`
+  labelling each write at least as the run is. `context_get`, `wiki_page`
+  and `wiki_recall` return a `read` saying what they read. `azathoth init`
+  installs the two tools.
 
 ### Runs Stored Once
 

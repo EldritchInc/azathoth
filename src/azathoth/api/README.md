@@ -760,7 +760,8 @@ the request waits, so `limit` keeps a pass on a remote short.
 ## The Mutable Context
 
 `instance.context` reads and writes an instance's mutable context: slices of
-keyed values that runs and operators read and write (ADR 0172). A call reads
+keyed values that runs and operators read and write
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)). A call reads
 or writes the instance's own slice, `instance`, unless `slice` names an
 agent's, `agent:` and its ID. Read here, a slice is read whole, every
 compartment, of any label.

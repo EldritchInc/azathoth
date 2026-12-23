@@ -2010,6 +2010,25 @@ Model: openrouter/example/beta
 Passed Over: openrouter/example/alpha
 ```
 
+`workflow show` lists, under a step that declares reads, each variable it
+fills and what fills it, up to how many tokens
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)), and `workflow export` keeps the reads with
+each default they took written out:
+
+```text
+Reads: 2
+  about: the page of subject <SUBJECT_ID>, up to 800 tokens
+  held: the context's value of tone, up to 200 tokens
+```
+
+A step run names what each read read after its model: the memory's
+revision and the start of the digest of what the step was shown:
+
+```text
+Model: openrouter/example/beta
+Read: held: the context's value of tone at revision 4, digest 3f2a9c0e1b7d
+```
+
 Each executed step also lists the resources its strategy bound:
 
 ```text
@@ -4440,7 +4459,8 @@ authenticated, so evidence that says it comes from the caller is attested.
 # Read and Write the Mutable Context
 
 `context set` sets a key of the mutable context to a value, given as JSON,
-and `context unset` removes it; the last writer wins:
+and `context unset` removes it; the last writer wins
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)):
 
 ```bash
 azathoth context set tone '"formal"'
