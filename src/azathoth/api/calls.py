@@ -101,6 +101,11 @@ RESTRICTED_WIKI: Final = Condition(
     when="for a reading of restricted evidence",
 )
 
+RESTRICTED_CONTEXT: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for restricted values",
+)
+
 RESTRICTED_RECEIPT: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for a receipt of restricted evidence",
@@ -519,6 +524,27 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         (Action.READ_WIKI_EVIDENCE,),
         also=(RESTRICTED_WAITING,),
         audit=(AuditEventKind.WIKI_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    # The mutable context
+    ServiceCall(
+        "context.list",
+        (Action.READ_CONTEXT,),
+        also=(RESTRICTED_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall(
+        "context.get",
+        (Action.READ_CONTEXT,),
+        also=(RESTRICTED_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall("context.set", (Action.WRITE_CONTEXT,), audit=(AuditEventKind.CONTEXT_SET,)),
+    ServiceCall("context.unset", (Action.WRITE_CONTEXT,), audit=(AuditEventKind.CONTEXT_UNSET,)),
+    ServiceCall(
+        "context.history",
+        (Action.READ_CONTEXT,),
+        also=(RESTRICTED_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
     ),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),

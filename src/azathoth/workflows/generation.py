@@ -129,6 +129,7 @@ def generate_workflow_candidate(
                 replay=workflow_step.replay,
                 definition_digest=workflow_step.definition_digest,
                 passed_over=passed.get(workflow_step.id, ()),
+                reads=workflow_step.reads,
             )
         )
 

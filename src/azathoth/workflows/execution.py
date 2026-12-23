@@ -19,6 +19,7 @@ from azathoth.execution import ExecutionResult
 from azathoth.workflows.attempt import WorkflowStepAttempt
 from azathoth.workflows.evaluation import WorkflowEvaluation
 from azathoth.workflows.models import WorkflowMetadata
+from azathoth.workflows.reads import RecordedRead
 from azathoth.workflows.reliability import WorkflowReliabilityMetrics
 from azathoth.workflows.statistics import WorkflowRunStatistics
 from azathoth.workflows.value import WorkflowValue
@@ -42,6 +43,10 @@ class WorkflowStepRun(BaseModel):
     `passed_over` names the models a step that ran preferred to the one it
     ran on, which steps it must differ from took first (ADR 0171). A step
     that passed over none records none.
+
+    `reads` is what each read of memory the step declares read, in order:
+    its kind, target, revision and the digest of its text (ADR 0172). A
+    step that reads nothing records none.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -58,18 +63,22 @@ class WorkflowStepRun(BaseModel):
         le=1.0,
     )
     passed_over: tuple[str, ...] = ()
+    reads: tuple[RecordedRead, ...] = ()
 
     @model_serializer(mode="wrap")
     def serialize_step_run(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, object]:
-        """Serialize the step, omitting the models it passed over when it passed over none."""
+        """Serialize the step, omitting what it passed over and read when it did neither."""
 
         serialized = cast(dict[str, object], handler(self))
 
         if not serialized.get("passed_over"):
             serialized.pop("passed_over", None)
+
+        if not serialized.get("reads"):
+            serialized.pop("reads", None)
 
         return serialized
 

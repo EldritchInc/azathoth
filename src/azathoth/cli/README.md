@@ -265,6 +265,24 @@ azathoth
 │       └── clear
 │           └── --output text|json
 │
+├── context
+│   ├── list
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── show <KEY>
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── set <KEY> <JSON>
+│   │   ├── --slice <SLICE>
+│   │   ├── --compartment <COMPARTMENT>
+│   │   └── --sensitivity public|internal|restricted
+│   ├── unset <KEY>
+│   │   └── --slice <SLICE>
+│   └── history
+│       ├── --key <KEY>
+│       ├── --slice <SLICE>
+│       └── --output text|json
+│
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
 │   ├── list
@@ -538,6 +556,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 `init` opens the database that `AZATHOTH_DATABASE` names, or `azathoth.db`
@@ -569,6 +589,8 @@ Tool wiki_receipt@1.0.0 is already installed (revision 1).
 Tool wiki_read@1.0.0 is already installed (revision 1).
 Tool wiki_page@1.0.0 is already installed (revision 1).
 Tool wiki_recall@1.0.0 is already installed (revision 1).
+Tool context_get@1.0.0 is already installed (revision 1).
+Tool context_set@1.0.0 is already installed (revision 1).
 ```
 
 A database that cannot be opened, for example because the path is a
@@ -602,6 +624,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 It is the only command that creates a PostgreSQL schema. Several processes
@@ -1984,6 +2008,25 @@ differ from took the ones it preferred, names those after its model:
 ```text
 Model: openrouter/example/beta
 Passed Over: openrouter/example/alpha
+```
+
+`workflow show` lists, under a step that declares reads, each variable it
+fills and what fills it, up to how many tokens
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)), and `workflow export` keeps the reads with
+each default they took written out:
+
+```text
+Reads: 2
+  about: the page of subject <SUBJECT_ID>, up to 800 tokens
+  held: the context's value of tone, up to 200 tokens
+```
+
+A step run names what each read read after its model: the memory's
+revision and the start of the digest of what the step was shown:
+
+```text
+Model: openrouter/example/beta
+Read: held: the context's value of tone at revision 4, digest 3f2a9c0e1b7d
 ```
 
 Each executed step also lists the resources its strategy bound:
@@ -4413,6 +4456,55 @@ nothing is named as asked, and a text it would compare has no vector kept. A pas
 keeps one on a remote short. A remote submits as the principal it
 authenticated, so evidence that says it comes from the caller is attested.
 
+# Read and Write the Mutable Context
+
+`context set` sets a key of the mutable context to a value, given as JSON,
+and `context unset` removes it; the last writer wins
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)):
+
+```bash
+azathoth context set tone '"formal"'
+```
+
+```text
+Set tone in slice instance at revision 1.
+tone = "formal"  (revision 1, by Eris Discordia, 2026-12-16T17:00:00+00:00)
+```
+
+A value is filed in `everyone`, and internal, unless `--compartment
+<COMPARTMENT>`, repeated for more, and `--sensitivity` say otherwise, as wiki
+evidence is. `context list` lists every value by key, `context show <KEY>`
+one, and `context history` every set and unset, oldest first, or with
+`--key <KEY>` one key's; none is ever changed or removed:
+
+```bash
+azathoth context history
+```
+
+```text
+History of slice instance, revision 2:
+  1 set tone = "formal"  (by Eris Discordia, 2026-12-16T17:00:00+00:00)
+  2 unset tone  (by Eris Discordia, 2026-12-16T17:05:00+00:00)
+```
+
+Each reads or writes the instance's own slice unless `--slice` names an
+agent's, `agent:` and its ID, or a tree's, `run:` and its root run's ID,
+where a benchmark, an experiment or a run not invoked keeps what its steps
+wrote. A tree's slice is read and never written:
+
+```text
+Slice run:<RUN_ID> is a run tree's, written only by its own steps.
+```
+
+`--output json` prints the service API's `ContextValues`, `ContextValue` or
+`ContextHistory`. A key with no value is refused, read or unset, as is a
+slice, key, value or compartment the context does not take.
+
+Given `--remote`, `list`, `show` and `history` are the remote's
+`read_context` action, and its `read_restricted` action too for restricted
+values; `set` and `unset` are its `write_context` action, and each write is
+recorded as the principal it authenticated.
+
 # Trace Model Usage
 
 Show everywhere one exact model is depended upon with:
@@ -4990,7 +5082,7 @@ Commands that act on one exact definition version take:
 cannot execute, before anything is saved:
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, wiki, workflow.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: context, mcp, process, python, wiki, workflow.
 ```
 
 `tool implementation-show` renders a process implementation's command,
@@ -5298,6 +5390,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 For each standard document, in that order, the command compares its content
@@ -5358,6 +5452,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 # Trace Tool Usage

@@ -17,11 +17,13 @@ from azathoth.prompting import (
     PromptInputBinding,
     PromptSpecification,
     ReplaySettings,
+    template_variables,
 )
 from azathoth.revisions.digest import json_digest
 from azathoth.tools import ToolRequirement
 from azathoth.workflows.condition import WorkflowCondition
 from azathoth.workflows.failure import WorkflowFailurePolicy
+from azathoth.workflows.reads import MemoryRead
 from azathoth.workflows.retry import WorkflowRetryPolicy
 from azathoth.workflows.value import (
     WorkflowInputBinding,
@@ -94,6 +96,9 @@ class WorkflowStepSpecification(BaseModel):
     distinct_from: tuple[UUID, ...] = ()
     """The steps whose model this step must never run on, nor they on its (ADR 0171)."""
 
+    reads: tuple[MemoryRead, ...] = ()
+    """The memory this step reads, each read filling one variable of its template (ADR 0172)."""
+
     @model_validator(mode="after")
     def validate_confidence_output(self) -> Self:
         """Ensure a declared confidence names one of the step's declared outputs.
@@ -154,6 +159,61 @@ class WorkflowStepSpecification(BaseModel):
                     f"Workflow step {self.id} prompt variable {binding.variable_name!r} "
                     f"binds input {binding.input_name!r}, which the step does not declare."
                 )
+
+        return self
+
+    @model_validator(mode="after")
+    def validate_reads(self) -> Self:
+        """Ensure each read fills a variable its template uses and nothing else fills (ADR 0172).
+
+        Raises:
+            ValueError: A step no template renders declares reads, or a read
+                fills a variable the template does not use, a binding fills
+                too, or another read fills, or takes what it reads from an
+                input the step does not declare.
+        """
+
+        if not self.reads:
+            return self
+
+        if not isinstance(self.specification, TEMPLATED_SPECIFICATIONS):
+            raise ValueError(
+                f"Workflow step {self.id} declares reads, and only a step whose prompt a "
+                "template renders reads memory into it."
+            )
+
+        template = self.specification.template
+        used = template_variables(template.text)
+        bound = {binding.variable_name for binding in template.bindings}
+        declared = {binding.name for binding in self.inputs}
+        filled: set[str] = set()
+
+        for read in self.reads:
+            if read.variable not in used:
+                raise ValueError(
+                    f"Workflow step {self.id} reads into variable {read.variable!r}, which its "
+                    "template does not use."
+                )
+
+            if read.variable in bound:
+                raise ValueError(
+                    f"Workflow step {self.id} binds variable {read.variable!r} and reads into "
+                    "it too."
+                )
+
+            if read.variable in filled:
+                raise ValueError(
+                    f"Workflow step {self.id} reads into variable {read.variable!r} more than once."
+                )
+
+            filled.add(read.variable)
+
+            for name in read.inputs:
+                if name not in declared:
+                    raise ValueError(
+                        f"Workflow step {self.id} reads variable {read.variable!r} from input "
+                        f"{name!r}, which the step does not declare."
+                    )
 
         return self
 
@@ -240,5 +300,8 @@ class WorkflowStepSpecification(BaseModel):
 
         if not serialized.get("distinct_from"):
             serialized.pop("distinct_from", None)
+
+        if not serialized.get("reads"):
+            serialized.pop("reads", None)
 
         return serialized

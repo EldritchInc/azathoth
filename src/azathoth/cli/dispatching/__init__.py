@@ -5,6 +5,7 @@ from azathoth.cli.dispatching.benchmarks import (
     dispatch_benchmark_command,
 )
 from azathoth.cli.dispatching.budgets import dispatch_budget_command
+from azathoth.cli.dispatching.context import dispatch_context_command
 from azathoth.cli.dispatching.experiments import dispatch_experiment_command
 from azathoth.cli.dispatching.goals import dispatch_goal_command
 from azathoth.cli.dispatching.invocations import dispatch_invocation_command
@@ -24,6 +25,7 @@ __all__ = [
     "dispatch_benchmark_authoring_command",
     "dispatch_benchmark_command",
     "dispatch_budget_command",
+    "dispatch_context_command",
     "dispatch_wiki_command",
     "dispatch_diff_command",
     "dispatch_experiment_command",

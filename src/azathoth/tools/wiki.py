@@ -6,6 +6,10 @@ a step of a run, as that step, so what it writes goes where the step's tree
 writes, keyed by the step's attempt, and as the tree's caller. The wiki used
 is the one made current inside `providing_wiki`; otherwise, the one
 Azathoth's own environment configures.
+
+`page` and `recall` say what they read, as a step's declared reads are
+recorded: its kind, target, the wiki's revision and the digest of what the
+step was shown (ADR 0172).
 """
 
 import asyncio
@@ -19,6 +23,7 @@ from uuid import UUID
 from pydantic import JsonValue, ValidationError
 
 from azathoth.context import active_step_lineage
+from azathoth.tools.context import read_record
 from azathoth.tools.exceptions import ToolExecutionError, UnsupportedToolRuntimeError
 from azathoth.tools.implementation import (
     WIKI_PAGE_OPERATION,
@@ -185,10 +190,13 @@ class WikiToolExecutor:
         if implementation.entrypoint == WIKI_PAGE_OPERATION:
             subject_id = _uuid(implementation, inputs.get("subject_id"), "subject_id")
             page = await asyncio.to_thread(access.page, subject_id, step=step)
+            revision = await asyncio.to_thread(access.revision)
+            summary = render_summary(page)
 
             return {
                 "page": page.model_dump(mode="json", exclude_none=True),
-                "summary": render_summary(page),
+                "summary": summary,
+                "read": read_record("page", str(subject_id), revision=revision, shown=summary),
             }
 
         if implementation.entrypoint == WIKI_RECALL_OPERATION:
@@ -212,7 +220,12 @@ class WikiToolExecutor:
             except ValueError as exc:
                 raise ToolExecutionError(str(exc)) from exc
 
-            return {"answer": answer.model_dump(mode="json", exclude_none=True)}
+            shown = answer.model_dump(mode="json", exclude_none=True)
+
+            return {
+                "answer": shown,
+                "read": read_record("recall", asked, revision=answer.revision, shown=shown),
+            }
 
         raise ToolExecutionError(
             f"Tool implementation {implementation.id} names operation "

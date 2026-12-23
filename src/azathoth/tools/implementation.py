@@ -71,6 +71,18 @@ WIKI_OPERATIONS = (
 )
 """The operations a wiki implementation may name as its entrypoint."""
 
+CONTEXT_TOOL_RUNTIME = "context"
+"""The runtime name of tool implementations that read and write the mutable context (ADR 0172)."""
+
+CONTEXT_GET_OPERATION = "get"
+"""The operation that reads one key of the mutable context, or all of it, as the run may see it."""
+
+CONTEXT_SET_OPERATION = "set"
+"""The operation that sets one key of the mutable context, written by the step."""
+
+CONTEXT_OPERATIONS = (CONTEXT_GET_OPERATION, CONTEXT_SET_OPERATION)
+"""The operations a context implementation may name as its entrypoint."""
+
 PROCESS_TOOL_TIMEOUT_ENVIRONMENT_VARIABLE = "AZATHOTH_TOOL_TIMEOUT_SECONDS"
 """The variable that tells a process tool its own timeout, in seconds (ADR 0093)."""
 
@@ -316,6 +328,21 @@ class ToolImplementation(BaseModel):
                 raise ValueError(
                     f"Wiki tool implementation entrypoint {self.entrypoint!r} names no "
                     f"operation; operations: {', '.join(WIKI_OPERATIONS)}."
+                )
+
+            return self
+
+        if self.runtime == CONTEXT_TOOL_RUNTIME:
+            if self.source is not None:
+                raise ValueError(
+                    "A context tool implementation runs the engine's operation its entrypoint "
+                    "names, so it declares no source."
+                )
+
+            if self.entrypoint not in CONTEXT_OPERATIONS:
+                raise ValueError(
+                    f"Context tool implementation entrypoint {self.entrypoint!r} names no "
+                    f"operation; operations: {', '.join(CONTEXT_OPERATIONS)}."
                 )
 
             return self

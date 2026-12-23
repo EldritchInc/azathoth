@@ -410,6 +410,57 @@ The step's evidence records exactly what it was given. Its events are still
 committed to the run's context, so the run's final context is its start and
 every step's events, in declared order.
 
+### Memory a Step Reads
+
+A step whose template renders its prompt or decision may declare the memory
+it reads as `reads` ([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)). Each read fills one variable of the
+template that no binding fills, cut to at most `max_tokens`:
+
+```json
+"reads": [
+  {"kind": "page", "variable": "about", "subject_input": "customer", "max_tokens": 800},
+  {"kind": "context", "variable": "held", "key": "tone", "max_tokens": 200}
+]
+```
+
+| Kind | Reads |
+| --- | --- |
+| `page` | A subject's page: the subject, then a line for each claim. |
+| `links` | The pages up to `hops` links from a subject, 1 to 3, 1 unless named. |
+| `topic` | The page of each subject in a topic, `depth` levels deep, 1 to 8, 1 unless named. |
+| `recall` | What the wiki recalls of a question, at most `limit` subjects, 1 to 50, 10 unless named. |
+| `context` | One `key`'s value of the instance's mutable context, or every value. |
+
+A wiki read names its `subject`, or `subject_input`, the step input that
+holds it; a recall names what it is `asked`, or `asked_input`. A tool step
+reads nothing. Reads are part of the step's definition and digests, and a
+step that declares none serializes as it always did. A read is refused at
+import when its variable is not one its template uses, a binding fills it,
+another read fills it, or it names an input the step does not declare.
+
+The runner reads a step's memory once its inputs are bound, as the step's
+run reads: its caller's compartment, the compartments granted that caller,
+and `everyone`, under the run's label, the wiki and the context alike. A
+step of a benchmark, an experiment or a run not invoked, a tree not
+started for production, reads the instance's context with its tree's
+slice, `run:` and its root run's ID, over it. A claim is a line with its scope and value, then its claim ID, confidence and
+lifetime; a context value is its key and its JSON. A read longer than its
+budget, as `tokens_at_most` counts it, keeps the lines that fit and ends
+saying how many were cut. Each lands in the step's own context as a
+`memory.read` event, never in the run's log, and fills its variable when
+the template renders. A read that cannot be read, such as an input holding
+no subject, fails the step once with a `WorkflowMemoryReadError`.
+
+The runner reads the `MemoryAccess` it is given as `memory`, else the one
+`providing_memory` made current, else the one Azathoth's environment
+configures. A step run keeps a `RecordedRead` for each read in `reads`:
+the variable, kind and target, the memory's revision, the digest of what
+the step was shown, and how many lines were cut. A journaled run records
+them as a `memory.read` entry before the step's first attempt, so a run
+resumed before the step's layer commits gives the step what it read then.
+What the step's model is asked, memory and all, is what its answers are
+replayed under (ADR 0153), so a step whose memory changed asks anew.
+
 ### Run Success
 
 A run that completes has succeeded, even when steps whose failure policy
@@ -493,6 +544,7 @@ invocation it executes, if any:
 | Entry | Recorded |
 | --- | --- |
 | `run.started` | Once the run's lineage is read: the workflow, its revision and the initial context. |
+| `memory.read` | Once a step that declares reads has read its memory, before its first attempt: the step and its `memory.read` events (ADR 0172). |
 | `attempt.started` | Before each attempt of a step executes. |
 | `attempt.finished` | After each attempt, with the whole `WorkflowStepAttempt`. |
 | `layer.committed` | Once a layer commits: its step runs, the events it added to the run's context, and every step blocked so far. |

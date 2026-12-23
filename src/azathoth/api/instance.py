@@ -9,6 +9,7 @@ from azathoth.api.authorship import author_access
 from azathoth.api.browsing import Benchmarks, Tools, Workflows
 from azathoth.api.budgets import Budgeting
 from azathoth.api.catalog import Models, Portfolio
+from azathoth.api.context import MutableContext
 from azathoth.api.errors import (
     InstanceClosedError,
     InstanceNotFoundError,
@@ -62,7 +63,7 @@ class Azathoth:
     `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
     `production` and `invocations`; `spend` and `budgets` say what it
     spends and cap it; `wiki` reads, submits to and grants compartments of
-    its wiki; `remote`
+    its wiki; `context` reads and writes its mutable context; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -147,6 +148,7 @@ class Azathoth:
         self._wiki = Wiki(
             self._open_repositories, self._caller, self._author, self._models, self._runs
         )
+        self._context = MutableContext(self._open_repositories, self._author)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(
@@ -273,6 +275,14 @@ class Azathoth:
         """Read, submit to and grant compartments of this instance's wiki (ADR 0165)."""
 
         return self._wiki
+
+    @property
+    def context(
+        self,
+    ) -> MutableContext:
+        """Read and write this instance's mutable context (ADR 0172)."""
+
+        return self._context
 
     @property
     def runs(

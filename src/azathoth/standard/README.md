@@ -8,8 +8,9 @@ an explicit import of each exact tool version.
 The library holds five kinds of tool. The composition tools run other
 workflows, the data-shaping tools reshape the values that pass between
 steps, the S3 tools work with objects too large to pass between steps at
-all, the document tools read the documents a workflow is given, and the
-wiki tools reach the instance's wiki from a step:
+all, the document tools read the documents a workflow is given, the wiki
+tools reach the instance's wiki from a step, and the context tools its
+mutable context:
 
 | Tool              | Version | Implementation | Purpose                                     |
 | ----------------- | ------- | -------------- | ------------------------------------------- |
@@ -32,6 +33,8 @@ wiki tools reach the instance's wiki from a step:
 | `wiki_read`       | 1.0.0   | 1.0.0          | Read what stands of a subject in a scope.   |
 | `wiki_page`       | 1.0.0   | 1.0.0          | Show a subject's page and its summary.      |
 | `wiki_recall`     | 1.0.0   | 1.0.0          | Recall subjects by name or description.     |
+| `context_get`     | 1.0.0   | 1.0.0          | Read the mutable context (ADR 0172).        |
+| `context_set`     | 1.0.0   | 1.0.0          | Set one key of the mutable context.         |
 
 `standard_tool_documents()` decodes them in that fixed order:
 
@@ -85,9 +88,54 @@ embeds, so it never spends on a model to recall:
     "complete": true,
     "revision": 12,
     "...": "..."
+  },
+  "read": {"kind": "recall", "target": "The way home from NetCost", "revision": 12, "...": "..."}
+}
+```
+
+`wiki_page` and `wiki_recall` also return a `read`, saying what they read
+as a step's declared reads are recorded: the kind, the target, the wiki's
+revision, and the `digest` of what the step was shown (ADR 0172). The step's
+output keeps it, so a run keeps what each of its tools read.
+
+## The Context Tools
+
+`context_get` and `context_set` each have one implementation, on the
+`context` runtime: the engine's own `get` and `set` operations, run in the
+step's process. They run only in a step of a run, as that step, on the
+instance's slice of the mutable context
+([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)). `context_get` declares
+it reads, and `context_set` that it writes.
+
+`context_get` takes a `key`, or none for every value, and returns the
+`values` the step's run may see, through the wiki's grants, the `text` a
+model is shown of them, and the `read` it made. A step of a tree not
+started for production, such as a benchmark's, is shown the instance's
+values with its tree's over them, and its read's `target` names its
+tree's slice as `over`:
+
+```json
+{
+  "values": {"tone": "formal"},
+  "text": "tone = \"formal\"",
+  "read": {
+    "kind": "context",
+    "target": {"slice": "instance", "key": "tone"},
+    "revision": 3,
+    "digest": "<DIGEST>",
+    "cut": 0
   }
 }
 ```
+
+`context_set` takes a `key` and a `value`, any JSON value, and optionally
+the `compartments` to file it in, `everyone` unless given, and a
+`sensitivity`. It is labelled at least as sensitive as the step's run, and
+written by the step's run and step, to the instance's slice in a tree
+started for production and to the tree's own slice, `run:` and its root
+run's ID, in any other; the last writer wins, and the `value`
+it returns is the one kept, with the slice's revision. A step retried sets
+its key again, and every write is kept.
 
 ## The Composition Tools
 
@@ -926,6 +974,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 A database that already holds a later revision, 1.0.1 to 1.0.7 and 1.1.1 to

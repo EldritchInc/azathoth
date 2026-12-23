@@ -312,6 +312,21 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
         _also("wiki.waiting", "for what waits of restricted evidence"),
         after=_restricted_result,
     ),
+    ConditionCheck(
+        "context.list",
+        _also("context.list", "for restricted values"),
+        after=_restricted_result,
+    ),
+    ConditionCheck(
+        "context.get",
+        _also("context.get", "for restricted values"),
+        after=_restricted_result,
+    ),
+    ConditionCheck(
+        "context.history",
+        _also("context.history", "for restricted values"),
+        after=_restricted_result,
+    ),
 )
 """How a remote tells, for each call, each condition the catalog names; in the catalog's order."""
 

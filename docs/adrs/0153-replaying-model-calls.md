@@ -1,6 +1,6 @@
 # ADR 0153: Replaying Model Calls
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0172
 - Date: 2026-12-02
 
 ## Context

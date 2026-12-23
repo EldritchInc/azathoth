@@ -51,6 +51,7 @@ from azathoth.cli.parsing.budgets import (
     dollars,
 )
 from azathoth.cli.parsing.common import COMMAND_ATTRIBUTE
+from azathoth.cli.parsing.context import CONTEXT_COMMAND, add_context_parser
 from azathoth.cli.parsing.experiments import (
     EXPERIMENT_ACTION_ATTRIBUTE,
     EXPERIMENT_COMMAND,
@@ -344,6 +345,8 @@ def build_parser() -> ArgumentParser:
 
     add_wiki_parser(commands)
 
+    add_context_parser(commands)
+
     add_init_parser(commands)
     add_job_parser(commands)
     add_worker_parser(commands)
@@ -366,7 +369,9 @@ __all__ = [
     "BUDGET_SET_ACTION",
     "BUDGET_SHOW_ACTION",
     "BUDGET_WORKFLOW_ATTRIBUTE",
+    "CONTEXT_COMMAND",
     "add_budget_parser",
+    "add_context_parser",
     "WIKI_COMMAND",
     "add_wiki_parser",
     "dollars",

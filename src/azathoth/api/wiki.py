@@ -36,6 +36,8 @@ from azathoth.api.errors import (
     ProviderConfigurationError,
     ProviderUnavailableError,
 )
+from azathoth.api.memory import access_of
+from azathoth.api.memory import role_in_production as _in_production
 from azathoth.api.models import (
     WikiEmbeddingModel,
     WikiJudged,
@@ -1292,19 +1294,6 @@ def _access(
     return access_of(repositories)
 
 
-def access_of(
-    repositories: Repositories,
-) -> WikiAccess:
-    """Return what reaches the wiki of these repositories, its weigher the one in production."""
-
-    return WikiAccess(
-        repositories.wiki,
-        repositories.run_memory,
-        repositories.wiki_grants,
-        weigher=lambda: _in_production(repositories, WikiRole.WEIGHER),
-    )
-
-
 def _receipt(
     repositories: Repositories,
     submission_id: UUID,
@@ -1637,25 +1626,6 @@ def _reviewed(
         named[end.by if ender is None else ender.record.submission_id] = None
 
     return tuple(made for each in named if (made := wiki.submission(each)) is not None)
-
-
-def _in_production(
-    repositories: Repositories,
-    role: WikiRole,
-) -> WorkflowRevision | None:
-    """Return the revision of a role's workflow in production, or None when there is none."""
-
-    setting = repositories.wiki_workflows.current(role)
-
-    if setting is None or setting.workflow_id is None:
-        return None
-
-    state = repositories.production_states.get(setting.workflow_id)
-
-    if state is None or state.specification_revision is None:
-        return None
-
-    return WorkflowRevision(workflow_id=setting.workflow_id, revision=state.specification_revision)
 
 
 def _role_options(

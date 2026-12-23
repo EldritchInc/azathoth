@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.costs import CostBasis
+from azathoth.mutable_context import ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
@@ -35,6 +36,7 @@ from azathoth.wiki import (
     WikiWorkflowSetting,
     WorkflowRevision,
 )
+from azathoth.workflows.reads import RecordedRead
 
 ApiStability = Literal["provisional", "stable"]
 """Whether the API is still provisional, or covered by the 1.x promise."""
@@ -1928,6 +1930,14 @@ class RunStepDetail(RunStep):
         ),
     )
 
+    reads: tuple[RecordedRead, ...] = Field(
+        default=(),
+        description=(
+            "What each read of memory the step declares read, in order: its kind, target, "
+            "the revision it read at and the digest of its text (ADR 0172)."
+        ),
+    )
+
 
 class RunLineage(ApiModel):
     """Where a run a step of another run started came from (ADRs 0104 and 0140)."""
@@ -3034,6 +3044,44 @@ class WikiEmbeddingModel(ApiModel):
     )
 
 
+class ContextValues(ApiModel):
+    """Every value of one slice of the mutable context, by key, at its revision (ADR 0172)."""
+
+    slice: str = Field(description="The slice read: `instance`, or `agent:` and an agent's ID.")
+
+    revision: int = Field(
+        ge=0,
+        description="The slice's revision: that of its latest write, or 0 if never written.",
+    )
+
+    values: tuple[ContextValue, ...] = Field(description="Every value the slice holds, by key.")
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the values shown, or None when internal.",
+    )
+
+
+class ContextHistory(ApiModel):
+    """Every write to one slice of the mutable context, or to one key of it (ADR 0172)."""
+
+    slice: str = Field(description="The slice read: `instance`, or `agent:` and an agent's ID.")
+
+    key: str | None = Field(description="The key whose writes alone are shown, or None for all.")
+
+    revision: int = Field(
+        ge=0,
+        description="The slice's revision: that of its latest write, or 0 if never written.",
+    )
+
+    writes: tuple[ContextWrite, ...] = Field(
+        description="Every set and unset, oldest first, none of them ever changed or removed.",
+    )
+
+    sensitivity: Sensitivity | None = Field(
+        description="The most sensitive label of the writes shown, or None when internal.",
+    )
+
+
 class WikiRecall(ApiModel):
     """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
 
@@ -3401,6 +3449,8 @@ __all__ = [
     "BudgetScope",
     "Budgets",
     "ContextChanged",
+    "ContextHistory",
+    "ContextValues",
     "DocumentProblem",
     "EvaluationEvidence",
     "Initialization",

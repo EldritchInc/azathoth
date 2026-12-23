@@ -25,6 +25,7 @@ from azathoth.workflows import (
     ToolStepSpecification,
     WorkflowResultReference,
     decode_workflow_document,
+    describe_read,
     describe_value_reference,
 )
 
@@ -123,6 +124,12 @@ def show_workflow(
             PROMPT_SPECIFICATIONS,
         ):
             print(f"Strategy: {step.specification.metadata.name}")
+
+            if step.reads:
+                print(f"Reads: {len(step.reads)}")
+
+                for read in step.reads:
+                    print(f"  {describe_read(read)}")
 
         elif isinstance(
             step.specification,

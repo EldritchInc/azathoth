@@ -10,6 +10,7 @@ from azathoth.strategies import Strategy
 from azathoth.workflows.condition import WorkflowCondition
 from azathoth.workflows.failure import WorkflowFailurePolicy
 from azathoth.workflows.models import WorkflowMetadata
+from azathoth.workflows.reads import MemoryRead
 from azathoth.workflows.references import declaring_step_ids
 from azathoth.workflows.retry import WorkflowRetryPolicy
 from azathoth.workflows.value import (
@@ -60,6 +61,9 @@ class WorkflowCandidateStep:
 
     `passed_over` names the models the step preferred to the one it runs
     on, which steps it must differ from took first (ADR 0171).
+
+    `reads` is the memory the step reads, once its inputs are bound, each
+    read filling one variable of its template (ADR 0172).
     """
 
     id: UUID
@@ -78,6 +82,7 @@ class WorkflowCandidateStep:
     replay: ReplaySettings | None = None
     definition_digest: str | None = None
     passed_over: tuple[str, ...] = ()
+    reads: tuple[MemoryRead, ...] = ()
 
 
 @dataclass(frozen=True)

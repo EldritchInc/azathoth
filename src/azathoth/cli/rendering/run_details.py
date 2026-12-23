@@ -16,6 +16,7 @@ from azathoth.cli.rendering.costs import render_step_cost_lines
 from azathoth.cli.rendering.resumes import render_child_count_lines, render_resume_lines
 from azathoth.cli.rendering.run_summaries import UNJUDGED_RUN_DISPOSITION
 from azathoth.cli.rendering.sensitivity import render_sensitivity_lines
+from azathoth.workflows.reads import describe_recorded
 
 HALTED_CODE = "workflow_execution_failed"
 """The code of the error of a run that halted on a failed step, which is a run that failed."""
@@ -170,6 +171,8 @@ def _append_execution(
 
     if step.passed_over:
         lines.append(f"Passed Over: {', '.join(step.passed_over)}")
+
+    lines.extend(f"Read: {describe_recorded(read)}" for read in step.reads)
 
     if metrics is not None:
         if metrics.prompt_tokens is not None:

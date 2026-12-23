@@ -1,0 +1,61 @@
+{
+  "definition": {
+    "id": "c6000000-0000-4000-8000-000000000001",
+    "name": "context_get",
+    "description": "Read the mutable context as the run may see it: one key's value, or every value without a key, the lines a model is shown, and what was read at which revision.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object"
+          },
+          "text": {
+            "type": "string"
+          },
+          "read": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "values",
+          "text",
+          "read"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c6000000-0000-4000-8000-000000000011",
+      "tool_id": "c6000000-0000-4000-8000-000000000001",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "context",
+      "entrypoint": "get",
+      "side_effects": [
+        "read"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

@@ -29,6 +29,7 @@ from azathoth.workflows.failure import WorkflowFailurePolicy
 from azathoth.workflows.run_journal import (
     JournalAttemptFinished,
     JournalLayerCommitted,
+    JournalMemoryRead,
     JournalRunFinished,
     JournalRunResumed,
     JournalRunStarted,
@@ -68,7 +69,8 @@ class RunResumePoint:
 
     `steps` and `context` are the run's committed steps and its context
     after the last committed layer. `next_layer` is the first layer not
-    committed, and `attempts` the attempts its steps finished, by step.
+    committed, `attempts` the attempts its steps finished, by step, and
+    `reads` the memory its steps read, by step (ADR 0172).
     `halting_step_id` names the step a committed layer halted on, when the
     run stopped after that layer but before it finished.
     """
@@ -85,6 +87,7 @@ class RunResumePoint:
     next_position: int
     attempts: Mapping[UUID, tuple[WorkflowStepAttempt, ...]] = field(default_factory=dict)
     halting_step_id: UUID | None = None
+    reads: Mapping[UUID, tuple[ContextEvent, ...]] = field(default_factory=dict)
 
 
 def _revision(
@@ -222,6 +225,7 @@ def resume_point(
     next_layer = 0
     halting_step_id: UUID | None = None
     attempts: dict[UUID, list[WorkflowStepAttempt]] = {}
+    reads: dict[UUID, tuple[ContextEvent, ...]] = {}
 
     for entry in entries[1:]:
         event = entry.event
@@ -255,6 +259,26 @@ def resume_point(
 
             next_layer += 1
             attempts = {}
+            reads = {}
+
+            continue
+
+        if isinstance(event, JournalMemoryRead):
+            if event.layer_index != next_layer:
+                raise mismatch(
+                    f"step {event.step_id} reads memory in layer {event.layer_index}, "
+                    f"not layer {next_layer}"
+                )
+
+            if next_layer >= len(layers) or event.step_id not in {
+                step.id for step in layers[next_layer]
+            }:
+                raise mismatch(f"step {event.step_id} is not in layer {next_layer}")
+
+            if event.step_id in reads:
+                raise mismatch(f"step {event.step_id} reads memory twice in one layer")
+
+            reads[event.step_id] = event.events
 
             continue
 
@@ -293,6 +317,7 @@ def resume_point(
         next_position=len(entries) + 1,
         attempts={step_id: tuple(finished) for step_id, finished in attempts.items()},
         halting_step_id=halting_step_id,
+        reads=reads,
     )
 
 

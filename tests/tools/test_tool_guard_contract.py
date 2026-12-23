@@ -264,6 +264,12 @@ STANDARD = {
     ("wiki_recall", "1.0.0", "wiki", "1.0.0"): (
         "135b9e4d3039eb927525552fe9f9ad456d48536fb004bfb65f40271bee163d70"
     ),
+    ("context_get", "1.0.0", "context", "1.0.0"): (
+        "b7f5085c97688ea1ffa72588b7c30f1cc0b59a7d9b724013cd10bc37f49827d9"
+    ),
+    ("context_set", "1.0.0", "context", "1.0.0"): (
+        "739d493ef5d98d7ed2863686552207707fa0fa85eba4e4c7de7e044628f77ae4"
+    ),
 }
 """Every standard implementation, by its tool, runtime and version: its digest."""
 

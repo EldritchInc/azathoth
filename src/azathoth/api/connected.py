@@ -47,6 +47,7 @@ from azathoth.api.browsing import Benchmarks, Tools, Workflows
 from azathoth.api.budgets import Budgeting
 from azathoth.api.calls import service_call
 from azathoth.api.catalog import Models, Portfolio
+from azathoth.api.context import MutableContext
 from azathoth.api.errors import (
     InstanceClosedError,
     RemoteUnreachableError,
@@ -685,6 +686,11 @@ class Instance(Protocol):
     ) -> Wiki: ...
 
     @property
+    def context(
+        self,
+    ) -> MutableContext: ...
+
+    @property
     def runs(
         self,
     ) -> Runs: ...
@@ -1019,6 +1025,14 @@ class ConnectedInstance:
         """Read, submit to and grant compartments of the remote's wiki."""
 
         return cast(Wiki, self._collection("wiki"))
+
+    @property
+    def context(
+        self,
+    ) -> MutableContext:
+        """Read and write the remote's mutable context."""
+
+        return cast(MutableContext, self._collection("context"))
 
     @property
     def runs(

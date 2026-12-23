@@ -22,6 +22,7 @@ from azathoth.api.catalog import (
     Portfolio,
 )
 from azathoth.api.connected import ConnectedInstance, Instance
+from azathoth.api.context import MutableContext
 from azathoth.api.errors import (
     CANCELLED_MESSAGE,
     CLOSED_MESSAGE,
@@ -103,6 +104,8 @@ from azathoth.api.models import (
     ComparisonCount,
     ComparisonTally,
     ContextChanged,
+    ContextHistory,
+    ContextValues,
     DocumentExport,
     DocumentProblem,
     Embeddings,
@@ -338,6 +341,8 @@ __all__ = [
     "ExperimentNotFoundError",
     "FeedbackDisposition",
     "ContextChanged",
+    "ContextHistory",
+    "ContextValues",
     "DataPolicy",
     "Document",
     "DocumentProblem",
@@ -411,6 +416,7 @@ __all__ = [
     "Embeddings",
     "ModelSummary",
     "Models",
+    "MutableContext",
     "NamedRemote",
     "NotFoundError",
     "NothingToRollBackToError",

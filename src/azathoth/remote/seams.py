@@ -108,6 +108,8 @@ class Action(StrEnum):
     SUBMIT_WIKI = "submit_wiki"
     GRANT_WIKI = "grant_wiki"
     JUDGE_WIKI = "judge_wiki"
+    READ_CONTEXT = "read_context"
+    WRITE_CONTEXT = "write_context"
     MANAGE_TOKENS = "manage_tokens"
 
     @property
@@ -251,6 +253,9 @@ class AuditEventKind(StrEnum):
     WIKI_WEIGHT = "wiki_weight"
     WIKI_EMBEDDING_SET = "wiki_embedding_set"
     WIKI_EMBEDDING_CLEARED = "wiki_embedding_cleared"
+    CONTEXT_READ = "context_read"
+    CONTEXT_SET = "context_set"
+    CONTEXT_UNSET = "context_unset"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -312,6 +317,9 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.WIKI_WEIGHT: Action.JUDGE_WIKI,
     AuditEventKind.WIKI_EMBEDDING_SET: Action.JUDGE_WIKI,
     AuditEventKind.WIKI_EMBEDDING_CLEARED: Action.JUDGE_WIKI,
+    AuditEventKind.CONTEXT_READ: Action.READ_CONTEXT,
+    AuditEventKind.CONTEXT_SET: Action.WRITE_CONTEXT,
+    AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

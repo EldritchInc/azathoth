@@ -45,6 +45,8 @@ UPGRADED = (
     "Installed tool wiki_read@1.0.0 revision 1.\n"
     "Installed tool wiki_page@1.0.0 revision 1.\n"
     "Installed tool wiki_recall@1.0.0 revision 1.\n"
+    "Installed tool context_get@1.0.0 revision 1.\n"
+    "Installed tool context_set@1.0.0 revision 1.\n"
 )
 
 

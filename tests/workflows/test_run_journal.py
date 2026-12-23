@@ -245,6 +245,7 @@ def test_the_readme_names_every_entry_type_in_order() -> None:
     assert documented == [kind.model_fields["type"].default for kind in get_args(union)]
     assert documented == [
         "run.started",
+        "memory.read",
         "attempt.started",
         "attempt.finished",
         "layer.committed",

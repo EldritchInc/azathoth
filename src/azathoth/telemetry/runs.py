@@ -35,6 +35,7 @@ from azathoth.workflows import (
     WorkflowStepStatus,
     combine_observers,
 )
+from azathoth.workflows.memory import MemoryAccess
 from azathoth.workflows.replaying import RunReplay
 from azathoth.workflows.run_children import RunChildRepository
 from azathoth.workflows.run_journal import RunJournalRepository
@@ -242,6 +243,7 @@ class TracingWorkflowRunner(WorkflowRunner):
         children: RunChildRepository | None = None,
         content: ToolContentAccess | None = None,
         replay: RunReplay | None = None,
+        memory: MemoryAccess | None = None,
     ) -> None:
         super().__init__(
             executor=executor,
@@ -253,6 +255,7 @@ class TracingWorkflowRunner(WorkflowRunner):
             children=children,
             content=content,
             replay=replay,
+            memory=memory,
         )
 
         self._telemetry = telemetry
@@ -273,6 +276,7 @@ class TracingWorkflowRunner(WorkflowRunner):
             children=self._children,
             content=self._content,
             replay=self._replay,
+            memory=self._memory,
         )
 
     async def run(
@@ -356,13 +360,15 @@ def tracing_runner(
     children: RunChildRepository | None = None,
     content: ToolContentAccess | None = None,
     replay: RunReplay | None = None,
+    memory: MemoryAccess | None = None,
 ) -> WorkflowRunner:
     """Return a runner that traces its runs when telemetry is on, and a plain one otherwise.
 
     Either records each run's journal in the given repository, holds each
     run's lease in the given one, indexes each child run under its parent in
     the given one (ADR 0105), gives its tools the given content access
-    (ADR 0114), and replays recorded answers from the given replay (ADR 0153).
+    (ADR 0114), replays recorded answers from the given replay (ADR 0153),
+    and reads its steps' memory from the given memory (ADR 0172).
     """
 
     if not telemetry.enabled:
@@ -373,6 +379,7 @@ def tracing_runner(
             children=children,
             content=content,
             replay=replay,
+            memory=memory,
         )
 
     return TracingWorkflowRunner(
@@ -383,6 +390,7 @@ def tracing_runner(
         children=children,
         content=content,
         replay=replay,
+        memory=memory,
     )
 
 

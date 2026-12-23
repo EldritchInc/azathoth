@@ -180,6 +180,8 @@ def test_the_standard_tools_declare_what_the_docs_say() -> None:
     assert declared.pop("wiki_submit") == {("write",)}
     assert declared.pop("wiki_receipt") == declared.pop("wiki_read") == {("read",)}
     assert declared.pop("wiki_page") == declared.pop("wiki_recall") == {("read",)}
+    assert declared.pop("context_get") == {("read",)}
+    assert declared.pop("context_set") == {("write",)}
     assert {name: effects for name, effects in declared.items() if effects != {()}} == {}
 
     for name in ("run_workflow", "loop_workflow", "map_workflow"):
