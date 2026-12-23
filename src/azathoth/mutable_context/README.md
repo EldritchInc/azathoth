@@ -13,7 +13,9 @@ from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE, ContextWriter
 
 A context is kept in slices. The instance has a slice of its own,
 `instance`. An agent's slice is `agent:` and the agent's ID, so agents add
-slices without changing what a slice is. A key is one line of up to 255
+slices without changing what a slice is. A tree of runs not started for
+production, a benchmark, an experiment or a run not invoked, writes a
+slice of its own, `run:` and its root run's ID, which no other tree reads. A key is one line of up to 255
 characters, with no space around it. A value is any JSON value, null
 included, of up to 65536 characters of compact JSON.
 
@@ -74,7 +76,11 @@ on a remote.
 A step reads the context as its run reads: its caller's compartment, the
 compartments granted that caller, and `everyone`, under the run's label,
 through the same grants as the wiki. A value it may not see reads as no
-value. A step declares a `context` read, of one key or every value of the
+value. A step of a tree started for production reads and writes the
+instance's slice. A step of any other tree writes its tree's slice, and
+reads the instance's values with its tree's over them: `tree_slice` names
+the slice a lineage's tree writes, or none for production's, and
+`visible_values` what a reader is shown of them. A step declares a `context` read, of one key or every value of the
 instance's slice, and is given it rendered as each key and its JSON; the
 standard `context_get` and `context_set` tools read and write it from a
 step at run time, `context_set` writing as the step.

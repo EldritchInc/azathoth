@@ -35,7 +35,9 @@ from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
     ContextWriter,
     InMemoryContextRepository,
+    run_slice,
 )
+from azathoth.mutable_context.memory import tree_slice
 from azathoth.prompting import (
     MEMORY_READ_EVENT_TYPE,
     ContextPromptStrategy,
@@ -102,7 +104,13 @@ from azathoth.workflows import (
     read_memory,
     resume_point,
 )
-from azathoth.workflows.memory import claim_line, context_lines, cut_to, page_lines
+from azathoth.workflows.memory import (
+    claim_line,
+    context_lines,
+    cut_to,
+    page_lines,
+    read_step_memory,
+)
 from tests.model_authorization import generate_workflow_candidate
 from tests.wiki.test_wiki_pages import COMMUTES, accepted, claim
 from tests.wiki.test_wiki_shapes import GIVEN, short_lived
@@ -424,6 +432,78 @@ def test_a_key_the_run_may_not_see_reads_as_no_value(
     assert payload["text"] == "theirs: no value"
 
 
+def test_a_trial_trees_context_read_shows_its_own_values_over_the_instances(
+    memory: MemoryAccess,
+) -> None:
+    run = LineageRun(workflow_id=UUID(int=1), run_id=UUID(int=2))
+    trial = RunLineage(run=run, depth=0, root=run, caller=ALICE)
+    put(memory, "tone", "formal")
+    put(memory, "pace", "slow")
+    memory.context.set_value(
+        run_slice(run.run_id),
+        "tone",
+        "trial",
+        written_by=ContextWriter.of_run(run.run_id),
+        written_at=GIVEN,
+    )
+
+    assert tree_slice(trial) == f"run:{run.run_id}"
+    assert tree_slice(trial.model_copy(update={"production": True})) is None
+    assert tree_slice(None) is None
+
+    (payload,) = [
+        dict(event.payload)
+        for event in read_memory(
+            (ContextRead(variable="held", max_tokens=800),),
+            step_id=STEP_ID,
+            context=Context(),
+            access=memory,
+            reader=alices(memory),
+            at=NOW,
+            over=tree_slice(trial),
+        )
+    ]
+
+    assert payload["text"] == 'pace = "slow"\ntone = "trial"'
+    assert payload["target"] == {"slice": "instance", "key": None, "over": f"run:{run.run_id}"}
+    assert payload["revision"] == 2
+
+
+def test_a_trial_runs_step_is_read_its_trees_values_and_a_production_runs_is_not(
+    memory: MemoryAccess,
+) -> None:
+    run = LineageRun(workflow_id=UUID(int=1), run_id=UUID(int=2))
+    trial = RunLineage(run=run, depth=0, root=run, caller=ALICE)
+    put(memory, "tone", "formal")
+    memory.context.set_value(
+        run_slice(run.run_id),
+        "tone",
+        "trial",
+        written_by=ContextWriter.of_run(run.run_id),
+        written_at=GIVEN,
+    )
+
+    def held(
+        lineage: RunLineage,
+    ) -> Any:
+        read = asyncio.run(
+            read_step_memory(
+                (ContextRead(variable="held", key="tone", max_tokens=800),),
+                step_id=STEP_ID,
+                context=Context(),
+                access=memory,
+                lineage=lineage,
+                at=NOW,
+            )
+        )
+        (event,) = read.by_type(MEMORY_READ_EVENT_TYPE)
+
+        return event.payload["text"]
+
+    assert held(trial) == 'tone = "trial"'
+    assert held(trial.model_copy(update={"production": True})) == 'tone = "formal"'
+
+
 def test_a_run_with_no_lineage_reads_what_everyone_may_see() -> None:
     assert run_reader(None, frozenset(), None) == Reader(ceiling=Sensitivity.INTERNAL)
 
@@ -625,12 +705,13 @@ def test_a_step_run_records_what_each_read_read(
 
     run, _ = run_reading(memory, TONE)
     (step,) = run.steps
+    target: dict[str, Any] = {"slice": "instance", "key": "tone", "over": f"run:{run.id}"}
 
     assert step.reads == (
         RecordedRead(
             variable="held",
             kind=MemoryReadKind.CONTEXT,
-            target={"slice": "instance", "key": "tone"},
+            target=target,
             revision=1,
             digest=json_digest('tone = "formal"'),
         ),
@@ -639,7 +720,7 @@ def test_a_step_run_records_what_each_read_read(
         {
             "variable": "held",
             "kind": "context",
-            "target": {"slice": "instance", "key": "tone"},
+            "target": target,
             "revision": 1,
             "digest": json_digest('tone = "formal"'),
             "cut": 0,

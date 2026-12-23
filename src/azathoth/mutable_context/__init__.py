@@ -5,6 +5,7 @@ from azathoth.mutable_context.shapes import (
     CONTEXT_INSTANCE_SLICE,
     MAX_CONTEXT_KEY_LENGTH,
     MAX_CONTEXT_VALUE_LENGTH,
+    RUN_SLICE_PREFIX,
     ContextValue,
     ContextWrite,
     ContextWriteKind,
@@ -12,6 +13,8 @@ from azathoth.mutable_context.shapes import (
     agent_slice,
     check_key,
     check_slice,
+    is_run_slice,
+    run_slice,
 )
 from azathoth.mutable_context.storage import (
     CONTEXT_TABLES,
@@ -27,6 +30,7 @@ __all__ = [
     "CONTEXT_TABLES",
     "MAX_CONTEXT_KEY_LENGTH",
     "MAX_CONTEXT_VALUE_LENGTH",
+    "RUN_SLICE_PREFIX",
     "ContextRepository",
     "ContextValue",
     "ContextWrite",
@@ -38,4 +42,6 @@ __all__ = [
     "agent_slice",
     "check_key",
     "check_slice",
+    "is_run_slice",
+    "run_slice",
 ]

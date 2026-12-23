@@ -763,8 +763,10 @@ the request waits, so `limit` keeps a pass on a remote short.
 keyed values that runs and operators read and write
 ([ADR 0172](../../../docs/adrs/0172-give-a-step-the-memory-it-reads.md)). A call reads
 or writes the instance's own slice, `instance`, unless `slice` names an
-agent's, `agent:` and its ID. Read here, a slice is read whole, every
-compartment, of any label.
+agent's, `agent:` and its ID, or a tree's, `run:` and its root run's ID,
+which the tree's steps write when it was not started for production. Read
+here, a slice is read whole, every compartment, of any label. A tree's
+slice is read here and never written.
 
 | Call | Returns |
 | --- | --- |

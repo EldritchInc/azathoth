@@ -4488,10 +4488,17 @@ History of slice instance, revision 2:
 ```
 
 Each reads or writes the instance's own slice unless `--slice` names an
-agent's, `agent:` and its ID. `--output json` prints the service API's
-`ContextValues`, `ContextValue` or `ContextHistory`. A key with no value is
-refused, read or unset, as is a slice, key, value or compartment the context
-does not take.
+agent's, `agent:` and its ID, or a tree's, `run:` and its root run's ID,
+where a benchmark, an experiment or a run not invoked keeps what its steps
+wrote. A tree's slice is read and never written:
+
+```text
+Slice run:<RUN_ID> is a run tree's, written only by its own steps.
+```
+
+`--output json` prints the service API's `ContextValues`, `ContextValue` or
+`ContextHistory`. A key with no value is refused, read or unset, as is a
+slice, key, value or compartment the context does not take.
 
 Given `--remote`, `list`, `show` and `history` are the remote's
 `read_context` action, and its `read_restricted` action too for restricted

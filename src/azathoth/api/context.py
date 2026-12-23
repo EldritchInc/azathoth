@@ -2,7 +2,9 @@
 
 The context is kept in slices: the instance's own, `instance`, read and
 written unless another is named, and one for each agent, `agent:` and its
-ID. Read here, a slice is read whole: every compartment, of any label. Each
+ID. A tree of runs not started for production writes a slice of its own,
+`run:` and its root run's ID, which is read here and never written. Read
+here, a slice is read whole: every compartment, of any label. Each
 reading names the most sensitive label of what it shows, so a remote asks
 `read_restricted` too when that is restricted. Reading is `read_context`,
 and setting or unsetting a key is `write_context`; each write is kept with
@@ -27,6 +29,7 @@ from azathoth.mutable_context import (
     ContextWriter,
     check_key,
     check_slice,
+    is_run_slice,
 )
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import EVERYONE_COMPARTMENT
@@ -58,7 +61,7 @@ class MutableContext:
 
         Raises:
             InstanceClosedError: The instance was closed.
-            InvalidArgumentError: The slice is neither the instance's nor an agent's.
+            InvalidArgumentError: The slice is not the instance's, an agent's or a tree's.
         """
 
         _checked(slice)
@@ -117,10 +120,11 @@ class MutableContext:
         Raises:
             InstanceClosedError: The instance was closed.
             InvalidArgumentError: The slice, key, value or compartments are
-                refused; nothing is written.
+                refused, or the slice is a tree's; nothing is written.
             InvalidAuthorError: Who is setting it could not be told.
         """
 
+        _writable(slice)
         writer = ContextWriter.of_author(self._author())
         label = None if sensitivity is None else stored_sensitivity(sensitivity)
 
@@ -151,12 +155,14 @@ class MutableContext:
 
         Raises:
             InstanceClosedError: The instance was closed.
-            InvalidArgumentError: The slice or the key is refused.
+            InvalidArgumentError: The slice or the key is refused, or the
+                slice is a tree's.
             InvalidAuthorError: Who is unsetting it could not be told.
             NotFoundError: The key has no value in the slice; nothing is written.
         """
 
         _checked(slice, key)
+        _writable(slice)
         writer = ContextWriter.of_author(self._author())
         unset = self._repositories().context.unset_value(
             slice, key, written_by=writer, written_at=datetime.now(UTC)
@@ -200,7 +206,7 @@ def _checked(
     slice_id: str,
     key: str | None = None,
 ) -> None:
-    """Refuse a slice that is neither the instance's nor an agent's, or a key that is no key.
+    """Refuse a slice the context does not keep, or a key that is no key.
 
     Raises:
         InvalidArgumentError: Either is refused.
@@ -213,6 +219,21 @@ def _checked(
             check_key(key)
     except ValueError as exc:
         raise InvalidArgumentError(str(exc)) from exc
+
+
+def _writable(
+    slice_id: str,
+) -> None:
+    """Refuse to write a tree's slice, which only its own steps write.
+
+    Raises:
+        InvalidArgumentError: The slice is a tree's.
+    """
+
+    if is_run_slice(slice_id):
+        raise InvalidArgumentError(
+            f"Slice {slice_id} is a run tree's, written only by its own steps."
+        )
 
 
 def _refusing(

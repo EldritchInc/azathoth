@@ -41,6 +41,15 @@ definition, and read only as declared.
   the `ContextWriter` that made it: a run and maybe its step, an author,
   or no one named. Schema version 11 adds `context_values` and
   `context_writes`, which `Repositories.context` opens.
+- **A tree not started for production keeps its writes to itself.** As
+  the wiki keeps such a tree's submissions to it (ADR 0165), a step of a
+  benchmark, an experiment or a run not invoked writes its tree's own
+  slice, `run:` and its root run's ID, and reads the instance's values
+  with its tree's over them: a key the tree holds a value for that the
+  step may see shows that value. No other tree reads it, production's
+  included. Only a step of a tree started for production, or of a run
+  with no lineage, writes the instance's slice. An operator reads a
+  tree's slice as any other, and never writes it.
 - **The context is filed as wiki evidence is, under the wiki's grants.**
   A value is filed in compartments, `everyone` unless its writer names
   others, and labelled, internal unless its writer says otherwise. One
@@ -98,7 +107,7 @@ definition, and read only as declared.
   operations, only in a step of a run. `context_get` reads as the run
   reads, and `context_set` writes as the step, labelled at least as
   sensitive as the run, filed for `everyone` unless compartments are
-  given. Any run's step writes the instance's context. `context_get`,
+  given, in the slice its tree writes. `context_get`,
   `wiki_page` and `wiki_recall` return a `read` beside what they show,
   recorded as a declared read is, so a step's output keeps what each tool
   read.
@@ -117,13 +126,17 @@ definition, and read only as declared.
 - Every write is kept, so a context's history only grows. Compacting a
   long history into the values that matter, with the current context in
   hand, is a follow-up decision; nothing is removed until it is made.
-- A run that is not for production, a benchmark or an experiment, writes
-  the instance's context through `context_set` as a production run does.
-  The wiki keeps such a tree's submissions to itself; the context does not
-  yet.
+- A benchmark or experiment of a workflow that writes the context and
+  reads it back runs as the workflow would, without changing what any
+  other run reads. A run not invoked, such as one to try a change out,
+  changes nothing another run reads either; only invocations do.
+- A read of the context in a tree not started for production names the
+  tree's slice in its target, beside the instance's. Its revision is the
+  instance slice's, and its digest covers what the step was shown.
 - Which slice an agent's steps read and write, and how an agent is named,
-  is the agents decision's to make. Steps read and write the instance's
-  slice until then.
+  is the agents decision's to make, and with it how a tree not started for
+  production keeps an agent's writes. Steps read and write the instance's
+  slice, or their tree's, until then.
 - A step reads its memory once, before its first attempt; its retries are
   given the same memory.
 
@@ -152,6 +165,11 @@ revision, and compaction would have no history to compact from.
 
 Finer control. But one team would then be granted twice, once for the
 wiki and once for the context, and the two would drift apart.
+
+### Refuse writes from trees not started for production
+
+Simpler. But a benchmark or experiment of any workflow that writes the
+context could not run at all, and so could not be compared or tuned.
 
 ### Add memory to the run's log
 

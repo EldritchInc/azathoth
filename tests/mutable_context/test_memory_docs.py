@@ -14,6 +14,7 @@ from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
     CONTEXT_TABLES,
     MAX_CONTEXT_KEY_LENGTH,
+    RUN_SLICE_PREFIX,
 )
 from azathoth.mutable_context.shapes import MAX_CONTEXT_VALUE_LENGTH
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE
@@ -106,6 +107,20 @@ def test_the_decision_names_the_contexts_slices_limits_and_tables() -> None:
         assert f"`{table.name}`" in decision, table.name
 
     assert "Schema version 11" in decision
+
+
+def test_the_decision_and_changelog_say_a_trial_tree_keeps_its_writes_to_itself() -> None:
+    decision = flat(ADR)
+    entry = unreleased()
+
+    assert f"`{RUN_SLICE_PREFIX}`" in decision
+    assert f"`{RUN_SLICE_PREFIX}`" in entry
+    assert "A tree not started for production keeps its writes to itself." in decision
+    assert "so it changes nothing another run reads" in entry
+    assert "a `run:` slice is read there, never written" in entry
+
+    for readme in READMES:
+        assert f"`{RUN_SLICE_PREFIX}`" in readme.read_text(encoding="utf-8"), readme
 
 
 def test_the_decision_names_the_actions_and_audits_a_remote_has() -> None:

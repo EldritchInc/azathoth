@@ -109,7 +109,10 @@ it reads, and `context_set` that it writes.
 
 `context_get` takes a `key`, or none for every value, and returns the
 `values` the step's run may see, through the wiki's grants, the `text` a
-model is shown of them, and the `read` it made:
+model is shown of them, and the `read` it made. A step of a tree not
+started for production, such as a benchmark's, is shown the instance's
+values with its tree's over them, and its read's `target` names its
+tree's slice as `over`:
 
 ```json
 {
@@ -128,7 +131,9 @@ model is shown of them, and the `read` it made:
 `context_set` takes a `key` and a `value`, any JSON value, and optionally
 the `compartments` to file it in, `everyone` unless given, and a
 `sensitivity`. It is labelled at least as sensitive as the step's run, and
-written by the step's run and step; the last writer wins, and the `value`
+written by the step's run and step, to the instance's slice in a tree
+started for production and to the tree's own slice, `run:` and its root
+run's ID, in any other; the last writer wins, and the `value`
 it returns is the one kept, with the slice's revision. A step retried sets
 its key again, and every write is kept.
 

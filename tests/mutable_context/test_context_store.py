@@ -328,7 +328,7 @@ def test_a_write_keeps_its_compartments_and_label(
 def test_a_write_to_an_unknown_slice_is_refused_and_writes_nothing(
     store: ContextRepository,
 ) -> None:
-    with pytest.raises(ValidationError, match="A context slice is `instance` or `agent:`"):
+    with pytest.raises(ValidationError, match="A context slice is `instance`, `agent:`"):
         put(store, "tone", "formal", slice_id="people")
 
     assert store.history("instance") == ()
@@ -346,7 +346,7 @@ def test_a_bad_key_is_refused_and_writes_nothing(
 def test_reading_an_unknown_slice_is_refused(
     store: ContextRepository,
 ) -> None:
-    with pytest.raises(ValueError, match="A context slice is `instance` or `agent:`"):
+    with pytest.raises(ValueError, match="A context slice is `instance`, `agent:`"):
         store.values("people")
 
 

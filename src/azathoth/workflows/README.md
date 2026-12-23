@@ -441,7 +441,9 @@ another read fills it, or it names an input the step does not declare.
 The runner reads a step's memory once its inputs are bound, as the step's
 run reads: its caller's compartment, the compartments granted that caller,
 and `everyone`, under the run's label, the wiki and the context alike. A
-claim is a line with its scope and value, then its claim ID, confidence and
+step of a benchmark, an experiment or a run not invoked, a tree not
+started for production, reads the instance's context with its tree's
+slice, `run:` and its root run's ID, over it. A claim is a line with its scope and value, then its claim ID, confidence and
 lifetime; a context value is its key and its JSON. A read longer than its
 budget, as `tokens_at_most` counts it, keeps the lines that fit and ends
 saying how many were cut. Each lands in the step's own context as a

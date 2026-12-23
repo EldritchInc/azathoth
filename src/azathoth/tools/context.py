@@ -3,7 +3,9 @@
 A context implementation names one of the engine's operations: `get` or
 `set`. It runs only in a step of a run, as that step: it reads the
 instance's slice as the step's run reads, through the wiki's grants, and
-writes it as the step, labelled at least as sensitive as the run. The
+writes it as the step, labelled at least as sensitive as the run. A step of
+a tree not started for production writes its tree's own slice instead, and
+reads the instance's values with its tree's over them. The
 memory used is the one made current inside `providing_memory`; otherwise,
 the one Azathoth's own environment configures.
 
@@ -27,6 +29,10 @@ from azathoth.mutable_context.memory import (
     active_memory,
     context_lines,
     environment_memory,
+    read_target,
+    tree_slice,
+    visible_values,
+    written_slice,
 )
 from azathoth.revisions import json_digest
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
@@ -122,22 +128,9 @@ class ContextToolExecutor:
         assert key is None or isinstance(key, str)
 
         if implementation.entrypoint == CONTEXT_GET_OPERATION:
-            reader = access.wiki.reader(step)
+            over = tree_slice(step)
             context = access.context
-            held = (
-                context.values(CONTEXT_INSTANCE_SLICE)
-                if key is None
-                else tuple(
-                    value
-                    for value in (context.value(CONTEXT_INSTANCE_SLICE, key),)
-                    if value is not None
-                )
-            )
-            shown = [
-                (value.key, value.value)
-                for value in held
-                if reader.may_see(value.compartments, value.sensitivity)
-            ]
+            shown = visible_values(context, access.wiki.reader(step), key=key, over=over)
             text = "\n".join(context_lines(shown, key=key))
 
             return {
@@ -145,7 +138,7 @@ class ContextToolExecutor:
                 "text": text,
                 "read": read_record(
                     "context",
-                    {"slice": CONTEXT_INSTANCE_SLICE, "key": key},
+                    read_target(key=key, over=over),
                     revision=context.revision(CONTEXT_INSTANCE_SLICE),
                     shown=text,
                 ),
@@ -207,7 +200,7 @@ class ContextToolExecutor:
 
         try:
             written = access.context.set_value(
-                CONTEXT_INSTANCE_SLICE,
+                written_slice(step),
                 key,
                 inputs["value"],
                 written_by=ContextWriter.of_run(step.step.run_id, step.step.step_id),

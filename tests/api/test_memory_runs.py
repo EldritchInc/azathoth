@@ -156,7 +156,7 @@ def test_a_runs_step_detail_records_what_each_read_read(
     assert (read.variable, read.kind.value, read.target) == (
         "held",
         "context",
-        {"slice": "instance", "key": "tone"},
+        {"slice": "instance", "key": "tone", "over": f"run:{result.run_id}"},
     )
     assert read.digest == json_digest('tone = "formal"')
     assert read.revision == 1

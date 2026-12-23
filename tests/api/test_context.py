@@ -21,6 +21,7 @@ from azathoth.mutable_context import (
     ContextWriteKind,
     ContextWriter,
     agent_slice,
+    run_slice,
 )
 from azathoth.persistence.repositories import open_repositories
 from azathoth.remote import Action, AuditEventKind
@@ -30,6 +31,8 @@ from azathoth.sensitivity import Sensitivity
 ERIS = Author(name="Eris Discordia", email="eris@example.com")
 
 AGENT = UUID("8a000000-0000-4000-8000-000000000401")
+
+TREE = UUID("8a000000-0000-4000-8000-000000000402")
 
 
 @pytest.fixture
@@ -163,6 +166,33 @@ def test_an_agents_slice_is_kept_apart_from_the_instances(
     assert instance.context.history(slice=agent_slice(AGENT)).slice == agent_slice(AGENT)
 
 
+def test_a_trees_slice_is_read_and_never_written(
+    location: str,
+    instance: api.Azathoth,
+) -> None:
+    open_repositories(location).context.set_value(
+        run_slice(TREE),
+        "tone",
+        "trial",
+        written_by=ContextWriter.of_run(TREE),
+        written_at=datetime.now().astimezone(),
+    )
+
+    assert instance.context.get("tone", slice=run_slice(TREE)).value == "trial"
+    assert instance.context.history(slice=run_slice(TREE)).revision == 1
+    assert instance.context.list().revision == 0
+
+    refused = f"Slice run:{TREE} is a run tree's, written only by its own steps."
+
+    with pytest.raises(api.InvalidArgumentError, match=refused):
+        instance.context.set("tone", "mine", slice=run_slice(TREE))
+
+    with pytest.raises(api.InvalidArgumentError, match=refused):
+        instance.context.unset("tone", slice=run_slice(TREE))
+
+    assert instance.context.history(slice=run_slice(TREE)).revision == 1
+
+
 # Refusals
 
 
@@ -171,7 +201,8 @@ def test_an_agents_slice_is_kept_apart_from_the_instances(
     [
         (
             lambda context: context.list(slice="people"),
-            "A context slice is `instance` or `agent:` and an agent's ID; got 'people'.",
+            "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+            "got 'people'.",
         ),
         (
             lambda context: context.get("two\nlines"),
@@ -192,7 +223,8 @@ def test_an_agents_slice_is_kept_apart_from_the_instances(
         ),
         (
             lambda context: context.unset("tone", slice="agent:someone"),
-            "A context slice is `instance` or `agent:` and an agent's ID; got 'agent:someone'.",
+            "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+            "got 'agent:someone'.",
         ),
         (
             lambda context: context.history(key=" tone"),

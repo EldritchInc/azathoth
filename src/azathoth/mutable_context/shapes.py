@@ -3,7 +3,9 @@
 A context is kept in slices, each with a revision raised by every write to
 it. The instance has a slice of its own, `instance`. An agent's slice is
 `agent:` and the agent's ID, so agents add slices without changing what a
-slice is.
+slice is. A tree of runs not started for production keeps what its steps
+write in a slice of its own, `run:` and its root run's ID, which no other
+tree reads.
 
 A value is any JSON value, null included, filed in compartments and given a
 label as wiki evidence is, so one grant decides who may read both. What a
@@ -44,7 +46,13 @@ MAX_CONTEXT_KEY_LENGTH: Final = 255
 MAX_CONTEXT_VALUE_LENGTH: Final = 65_536
 """The most characters a context value's compact JSON holds."""
 
-SLICE_REFUSAL: Final = "A context slice is `instance` or `agent:` and an agent's ID; got {slice!r}."
+RUN_SLICE_PREFIX: Final = "run:"
+"""What begins the slice of a tree not started for production: `run:` and its root run's ID."""
+
+SLICE_REFUSAL: Final = (
+    "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+    "got {slice!r}."
+)
 """Why a slice is refused."""
 
 KEY_REFUSAL: Final = (
@@ -63,29 +71,53 @@ def agent_slice(
     return f"{AGENT_SLICE_PREFIX}{agent_id}"
 
 
+def run_slice(
+    run_id: UUID,
+) -> str:
+    """Return the slice a tree not started for production writes: `run:` and its root's ID."""
+
+    return f"{RUN_SLICE_PREFIX}{run_id}"
+
+
+def is_run_slice(
+    slice_id: str,
+) -> bool:
+    """Return whether a slice is a tree's, `run:` and its root run's ID."""
+
+    return slice_id.startswith(RUN_SLICE_PREFIX)
+
+
+def _names_an_id(
+    slice_id: str,
+    prefix: str,
+) -> bool:
+    """Return whether a slice is a prefix and an ID in its canonical form."""
+
+    if not slice_id.startswith(prefix):
+        return False
+
+    named = slice_id.removeprefix(prefix)
+
+    try:
+        return str(UUID(named)) == named
+    except ValueError:
+        return False
+
+
 def check_slice(
     slice_id: str,
 ) -> str:
-    """Return a slice that is the instance's or an agent's.
+    """Return a slice that is the instance's, an agent's, or a tree's.
 
     Raises:
-        ValueError: It is neither, or names an agent by anything but its
-            ID's canonical form.
+        ValueError: It is none of them, or names an agent or a run by
+            anything but its ID's canonical form.
     """
 
-    if slice_id == CONTEXT_INSTANCE_SLICE:
+    if slice_id == CONTEXT_INSTANCE_SLICE or any(
+        _names_an_id(slice_id, prefix) for prefix in (AGENT_SLICE_PREFIX, RUN_SLICE_PREFIX)
+    ):
         return slice_id
-
-    if slice_id.startswith(AGENT_SLICE_PREFIX):
-        named = slice_id.removeprefix(AGENT_SLICE_PREFIX)
-
-        try:
-            agent_id = UUID(named)
-        except ValueError:
-            agent_id = None
-
-        if agent_id is not None and str(agent_id) == named:
-            return slice_id
 
     raise ValueError(SLICE_REFUSAL.format(slice=slice_id))
 

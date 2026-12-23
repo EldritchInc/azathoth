@@ -4,11 +4,14 @@
 its grants let it see, as the lines a model is shown, with a record of
 what it read beside them. `context_set` writes one key as the step,
 labelled at least as sensitive as the run, and every write is kept. Both
-run only in a step.
+run only in a step. A step of a tree not started for production writes its
+tree's own slice, and reads the instance's values with its tree's over
+them, so no other tree, production's included, sees what it wrote.
 """
 
 import asyncio
 from typing import Any
+from uuid import UUID
 
 import pytest
 from pydantic import JsonValue
@@ -18,6 +21,7 @@ from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
     ContextWriter,
     InMemoryContextRepository,
+    run_slice,
 )
 from azathoth.mutable_context.memory import MemoryAccess, providing_memory
 from azathoth.revisions import json_digest
@@ -39,7 +43,7 @@ from azathoth.wiki import (
     InMemoryWikiRepository,
     WikiAccess,
 )
-from tests.wiki.test_wiki_access import ROOT_RUN, STEP, step
+from tests.wiki.test_wiki_access import OTHER_ROOT_RUN, ROOT_RUN, STEP, step
 from tests.wiki.test_wiki_shapes import GIVEN
 
 
@@ -60,10 +64,13 @@ def implementation(
 
 def running(
     label: Sensitivity | None = None,
+    *,
+    production: bool = True,
+    root: UUID = ROOT_RUN,
 ) -> StepLineage:
-    """Return a step of a production run Eris started, labelled as given."""
+    """Return a step of a run Eris started, production or not, labelled as given."""
 
-    return step(production=True).model_copy(update={"sensitivity": label})
+    return step(production=production, root=root).model_copy(update={"sensitivity": label})
 
 
 def execute(
@@ -72,11 +79,16 @@ def execute(
     inputs: dict[str, JsonValue],
     *,
     label: Sensitivity | None = None,
+    production: bool = True,
+    root: UUID = ROOT_RUN,
 ) -> dict[str, JsonValue]:
-    """Run one context operation as a step of a run labelled as given."""
+    """Run one context operation as a step of a tree, production or not, labelled as given."""
 
     async def run() -> dict[str, JsonValue]:
-        with running_step(running(label)), providing_memory(memory):
+        with (
+            running_step(running(label, production=production, root=root)),
+            providing_memory(memory),
+        ):
             return await ContextToolExecutor().execute(implementation(operation), inputs)
 
     return asyncio.run(run())
@@ -266,6 +278,69 @@ def test_the_last_writer_wins_and_every_write_is_kept(
 
     assert execute(memory, "get", {"key": "tone"})["values"] == {"tone": "plain"}
     assert [write.value for write in history] == ["formal", "plain"]
+
+
+# Trees not started for production
+
+
+def test_a_trial_trees_write_is_kept_to_its_own_slice(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+
+    written = execute(memory, "set", {"key": "tone", "value": "trial"}, production=False)
+    kept = memory.context.value(run_slice(ROOT_RUN), "tone")
+
+    assert kept is not None
+    assert written["value"] == kept.model_dump(mode="json")
+    assert kept.written_by == ContextWriter.of_run(ROOT_RUN, STEP)
+    assert memory.context.value(CONTEXT_INSTANCE_SLICE, "tone") is not None
+    assert execute(memory, "get", {"key": "tone"})["values"] == {"tone": "formal"}
+
+
+def test_a_trial_tree_reads_its_own_writes_over_the_instances(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+    put(memory, "pace", "slow")
+    execute(memory, "set", {"key": "tone", "value": "trial"}, production=False)
+
+    shown = execute(memory, "get", {}, production=False)
+    text = 'pace = "slow"\ntone = "trial"'
+
+    assert shown["values"] == {"pace": "slow", "tone": "trial"}
+    assert shown["read"] == {
+        "kind": "context",
+        "target": {"slice": "instance", "key": None, "over": f"run:{ROOT_RUN}"},
+        "revision": 2,
+        "digest": json_digest(text),
+        "cut": 0,
+    }
+
+
+def test_another_tree_never_sees_a_trial_trees_writes(
+    memory: MemoryAccess,
+) -> None:
+    execute(memory, "set", {"key": "tone", "value": "trial"}, production=False)
+
+    other = execute(memory, "get", {"key": "tone"}, production=False, root=OTHER_ROOT_RUN)
+
+    assert other["values"] == {}
+    assert other["text"] == "tone: no value"
+
+
+def test_a_trial_trees_writes_are_read_through_the_grants_too(
+    memory: MemoryAccess,
+) -> None:
+    put(memory, "tone", "formal")
+    execute(
+        memory,
+        "set",
+        {"key": "tone", "value": "theirs", "compartments": ["team:b"]},
+        production=False,
+    )
+
+    assert execute(memory, "get", {}, production=False)["values"] == {"tone": "formal"}
 
 
 # What fails the step

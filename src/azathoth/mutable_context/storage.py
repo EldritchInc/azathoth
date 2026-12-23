@@ -95,7 +95,7 @@ class ContextRepository(Protocol):
         """Return a slice's revision: that of its latest write, or 0 if it was never written.
 
         Raises:
-            ValueError: The slice is neither the instance's nor an agent's.
+            ValueError: The slice is not the instance's, an agent's or a tree's.
         """
 
         ...
@@ -231,7 +231,7 @@ def _checked(
     slice_id: str,
     key: str | None = None,
 ) -> None:
-    """Refuse a slice that is neither the instance's nor an agent's, or a key that is no key.
+    """Refuse a slice the context does not keep, or a key that is no key.
 
     Raises:
         ValueError: Either is refused.

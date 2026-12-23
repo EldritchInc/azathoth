@@ -327,13 +327,17 @@ that runs and operators set, read as its run reads and recorded with it.
 
 - The mutable context keeps keyed values that runs and operators read and
   write ([ADR 0172](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0172-give-a-step-the-memory-it-reads.md)), in slices: the
-  instance's, `instance`, and an agent's, `agent:` and its ID. The last
+  instance's, `instance`, and an agent's, `agent:` and its ID. A
+  benchmark, an experiment or a run not invoked writes a slice of its own,
+  `run:` and its root run's ID, and reads the instance's values with its
+  own over them, so it changes nothing another run reads. The last
   writer wins, and every set and unset is kept, never changed or removed.
   Values are filed in compartments and labelled as wiki evidence is, and
   the wiki's grants decide who reads both. Schema version 11 adds
   `context_values` and `context_writes`.
 - `azathoth context list`, `show`, `set`, `unset` and `history` read and
-  write it, and the service API's `context` does. On a remote, reading is
+  write it, and the service API's `context` does; a `run:` slice is read
+  there, never written. On a remote, reading is
   the new `read_context` action and writing the new `write_context`,
   audited as `context_read`, `context_set` and `context_unset`.
 - A step whose template renders its prompt or decision may declare

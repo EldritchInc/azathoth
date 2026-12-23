@@ -20,11 +20,14 @@ from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
     MAX_CONTEXT_KEY_LENGTH,
     MAX_CONTEXT_VALUE_LENGTH,
+    RUN_SLICE_PREFIX,
     ContextValue,
     ContextWrite,
     ContextWriteKind,
     ContextWriter,
     agent_slice,
+    is_run_slice,
+    run_slice,
 )
 from azathoth.revisions import Author
 from azathoth.sensitivity import Sensitivity
@@ -71,15 +74,29 @@ def test_an_agent_slice_is_the_agents_id() -> None:
     assert write(slice=agent_slice(AGENT)).slice == f"agent:{AGENT}"
 
 
-@pytest.mark.parametrize("slice_id", ["", "agents", "agent:", "agent:not-an-id", "Instance"])
+def test_a_trees_slice_is_its_root_runs_id() -> None:
+    assert RUN_SLICE_PREFIX == "run:"
+    assert run_slice(AGENT) == f"run:{AGENT}"
+    assert write(slice=run_slice(AGENT)).slice == f"run:{AGENT}"
+    assert is_run_slice(run_slice(AGENT))
+    assert not is_run_slice(CONTEXT_INSTANCE_SLICE)
+    assert not is_run_slice(agent_slice(AGENT))
+
+
+@pytest.mark.parametrize(
+    "slice_id", ["", "agents", "agent:", "agent:not-an-id", "Instance", "run:", "run:not-an-id"]
+)
 def test_any_other_slice_is_refused(slice_id: str) -> None:
-    with pytest.raises(ValidationError, match="A context slice is `instance` or `agent:`"):
+    with pytest.raises(ValidationError, match="A context slice is `instance`, `agent:`"):
         write(slice=slice_id)
 
 
-def test_an_agent_slice_is_named_by_the_ids_canonical_form() -> None:
-    with pytest.raises(ValidationError, match="A context slice is `instance` or `agent:`"):
-        write(slice=f"agent:{str(AGENT).upper()}")
+@pytest.mark.parametrize("prefix", ["agent:", "run:"])
+def test_an_agent_or_run_slice_is_named_by_the_ids_canonical_form(
+    prefix: str,
+) -> None:
+    with pytest.raises(ValidationError, match="A context slice is `instance`, `agent:`"):
+        write(slice=f"{prefix}{str(AGENT).upper()}")
 
 
 # Keys and values

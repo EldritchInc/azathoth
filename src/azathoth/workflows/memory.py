@@ -3,10 +3,12 @@
 The runner reads a step's memory once its inputs are bound, as the step's
 run reads: its caller's compartment, the compartments granted that caller,
 and `everyone`, under the run's label. The wiki and the mutable context are
-read alike, through the same grants. Each read is rendered as lines a model
-reads easily, cut to its budget of tokens, and lands in the step's context
-as a `memory.read` event, beside its bound inputs, which fills the read's
-variable when the step's template renders.
+read alike, through the same grants. A step of a tree not started for
+production reads the instance's context with its tree's slice over it.
+Each read is rendered as lines a model reads easily, cut to its budget of
+tokens, and lands in the step's context as a `memory.read` event, beside
+its bound inputs, which fills the read's variable when the step's template
+renders.
 
 A claim is one line: its scope and value, and, in brackets, its claim ID,
 its confidence (the weigher in production's weight of it, when there is
@@ -36,6 +38,9 @@ from azathoth.mutable_context.memory import (
     context_lines,
     environment_memory,
     providing_memory,
+    read_target,
+    tree_slice,
+    visible_values,
 )
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE, WORKFLOW_INPUT_BOUND_EVENT_TYPE
 from azathoth.revisions import json_digest
@@ -330,10 +335,12 @@ class _Reading:
         *,
         reader: Reader,
         at: datetime,
+        over: str | None = None,
     ) -> None:
         self._access = access
         self._reader = reader
         self._at = at
+        self._over = over
 
     def _veracity(
         self,
@@ -469,21 +476,8 @@ class _Reading:
         """Return the context values the reader may see: one key's, or every one."""
 
         context = self._access.context
-        held = (
-            context.values(CONTEXT_INSTANCE_SLICE)
-            if read.key is None
-            else tuple(
-                value
-                for value in (context.value(CONTEXT_INSTANCE_SLICE, read.key),)
-                if value is not None
-            )
-        )
-        shown = [
-            (value.key, value.value)
-            for value in held
-            if self._reader.may_see(value.compartments, value.sensitivity)
-        ]
-        target: JsonValue = {"slice": CONTEXT_INSTANCE_SLICE, "key": read.key}
+        shown = visible_values(context, self._reader, key=read.key, over=self._over)
+        target: JsonValue = read_target(key=read.key, over=self._over)
 
         return (
             context_lines(shown, key=read.key),
@@ -500,8 +494,13 @@ def read_memory(
     access: MemoryAccess,
     reader: Reader,
     at: datetime,
+    over: str | None = None,
 ) -> tuple[ContextEvent, ...]:
     """Read each of a step's reads as `reader`, and return the `memory.read` event of each.
+
+    `over` is the slice of the step's tree, when it was not started for
+    production, whose values a read of the context shows over the
+    instance's.
 
     Each event names the step, the variable, the read's kind and what it
     read, the revision of the memory it read, the text it fills its variable
@@ -511,7 +510,7 @@ def read_memory(
         WorkflowMemoryReadError: A read's subject or question cannot be read.
     """
 
-    reading = _Reading(access, reader=reader, at=at)
+    reading = _Reading(access, reader=reader, at=at, over=over)
     events: list[ContextEvent] = []
 
     for read in reads:
@@ -564,6 +563,7 @@ async def read_step_memory(
         access=access,
         reader=reader,
         at=at,
+        over=tree_slice(lineage),
     )
 
     for event in events:

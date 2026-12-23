@@ -176,7 +176,26 @@ def test_a_slice_that_is_no_slice_is_refused(
     assert said(capsys, "context", "list", "--slice", "people") == (
         1,
         "",
-        "A context slice is `instance` or `agent:` and an agent's ID; got 'people'.\n",
+        "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+        "got 'people'.\n",
+    )
+
+
+@pytest.mark.usefixtures("database")
+def test_a_trees_slice_is_not_set_from_the_command_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    tree = "run:8a000000-0000-4000-8000-000000000402"
+
+    assert said(capsys, "context", "set", "tone", '"mine"', "--slice", tree) == (
+        1,
+        "",
+        f"Slice {tree} is a run tree's, written only by its own steps.\n",
+    )
+    assert said(capsys, "context", "list", "--slice", tree) == (
+        0,
+        f"Slice {tree}, revision 0: no values\n",
+        "",
     )
 
 
