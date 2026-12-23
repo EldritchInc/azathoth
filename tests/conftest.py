@@ -7,9 +7,14 @@ a run lists each one it left out: every test of the modules that test
 them, and the few tests of them in modules that test something else.
 Every other test, the client's of a remote included, runs on every
 platform.
+
+A test may record a property named with `TIMING_PREFIX`, such as what an
+SQLite transaction costs where the suite runs; each is reported once after
+the run, under "timings", beside the slowest tests, and fails nothing.
 """
 
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
@@ -66,6 +71,9 @@ SERVER_REASON: Final = (
 )
 """Why a server test is skipped on Windows, as the run lists it."""
 
+TIMING_PREFIX: Final = "timing: "
+"""What begins the name of a recorded property reported under "timings" after the run."""
+
 SERVER_MARKER: Final = (
     "server: tests of serving a remote or running the queue worker, skipped on Windows (ADR 0142)."
 )
@@ -113,3 +121,38 @@ def pytest_collection_modifyitems(
 
         for mark in marks_for(item.path, sys.platform, name):
             item.add_marker(mark)
+
+
+def timing_lines(
+    properties: Iterable[tuple[str, object]],
+) -> list[str]:
+    """Return a line for each recorded property named as a timing, without its prefix."""
+
+    return [
+        f"{name.removeprefix(TIMING_PREFIX)}: {value}"
+        for name, value in properties
+        if name.startswith(TIMING_PREFIX)
+    ]
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter,
+    exitstatus: int,
+    config: pytest.Config,
+) -> None:
+    """Report each test's timings once, after the run, from the report of its call."""
+
+    lines = [
+        line
+        for report in terminalreporter.stats.get("passed", [])
+        if getattr(report, "when", None) == "call"
+        for line in timing_lines(getattr(report, "user_properties", ()))
+    ]
+
+    if not lines:
+        return
+
+    terminalreporter.section("timings")
+
+    for line in lines:
+        terminalreporter.write_line(line)

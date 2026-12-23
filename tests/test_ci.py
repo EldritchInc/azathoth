@@ -5,10 +5,13 @@ and on macOS and Windows with the newest; a push to `main` runs it on every
 platform with every Python, the nine jobs a release is tagged after. The
 `quality` job lints, formats and type-checks, and leaves the tests to the
 matrix. A pull request's `sign-off` job checks that each of its commits is
-signed off by its author. The matrix runs the suite in parallel, one worker for each core;
-the PostgreSQL and image tests, which share a database and an image, run
-one at a time. The workflow is read as text, as the other workflow tests
-read it.
+signed off by its author. The matrix runs the suite in parallel, one worker for each core,
+each worker taking tests another has yet to start once its own run out; the
+PostgreSQL and image tests, which share a database and an image, run one at
+a time. A Windows job turns off Defender's real-time scanning before it
+installs anything, since a runner is thrown away after its job and the
+scanning slows every file the suite writes. The workflow is read as text,
+as the other workflow tests read it.
 """
 
 import itertools
@@ -31,6 +34,20 @@ PLATFORMS = ("ubuntu-latest", "macos-latest", "windows-latest")
 PYTHONS = ("3.11", "3.12", "3.13")
 
 NEWEST = PYTHONS[-1]
+
+SUITE = "        run: python -m pytest -n auto --dist worksteal --durations=25\n"
+"""How the matrix runs the suite: a worker per core, stealing work, naming its slowest tests."""
+
+UNSCANNED = (
+    "      - name: Turn off real-time scanning on Windows\n"
+    "        if: runner.os == 'Windows'\n"
+    "        continue-on-error: true\n"
+    "        shell: pwsh\n"
+    "        run: |\n"
+    "          Set-MpPreference -DisableRealtimeMonitoring $true\n"
+    "          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled\n"
+)
+"""The step that turns Defender's scanning off on a Windows runner, and says whether it did."""
 
 TYPE_CHECK = "mypy src/azathoth packages/azathoth-mcp/src/azathoth_mcp tests .github/scripts"
 """What every gate type-checks: both packages, the tests and CI's own scripts."""
@@ -121,18 +138,31 @@ def test_nothing_is_left_out_but_for_pull_requests() -> None:
     assert "github.event_name ==" not in tests.replace("github.event_name == 'pull_request'", "")
 
 
-def test_windows_has_longer_and_every_run_names_its_slowest_tests() -> None:
+def test_every_platform_has_the_same_limit_and_every_run_names_its_slowest_tests() -> None:
     tests = job("ci.yml", "tests")
 
-    assert "    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}\n" in tests
-    assert "        run: python -m pytest -n auto --durations=25\n" in tests
+    assert "    timeout-minutes: 25\n" in tests
+    assert "windows-latest' &&" not in tests
+    assert SUITE in tests
+
+
+def test_a_windows_job_turns_off_real_time_scanning_before_it_installs_anything() -> None:
+    tests = job("ci.yml", "tests")
+
+    assert tests.count(UNSCANNED) == 1
+    assert tests.index("Set up Python") < tests.index(UNSCANNED) < tests.index("Install project")
+
+
+def test_no_other_job_turns_off_real_time_scanning() -> None:
+    for name in ("quality", "postgres", "container", "sign-off"):
+        assert "Set-MpPreference" not in job("ci.yml", name), name
 
 
 def test_the_matrix_runs_the_suite_in_parallel_and_development_installs_what_does() -> None:
     project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
     assert PARALLEL in project["project"]["optional-dependencies"]["dev"]
-    assert "-n auto" in job("ci.yml", "tests")
+    assert "-n auto --dist worksteal" in job("ci.yml", "tests")
 
 
 def test_the_postgresql_and_image_tests_run_one_at_a_time() -> None:
