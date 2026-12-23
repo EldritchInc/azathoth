@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import re
 import socket
 import threading
 import time
@@ -416,6 +417,21 @@ def authorized(
     return application, resource
 
 
+def challenge(
+    header: str,
+) -> tuple[str, dict[str, str]]:
+    """Return a WWW-Authenticate challenge's scheme and its quoted parameters.
+
+    The MCP SDK decides which parameters a refusal carries beyond where the
+    resource's metadata is: some releases add `error="invalid_token"` to a
+    request with no token, and others, as RFC 6750 asks, leave it out.
+    """
+
+    scheme, _, rest = header.partition(" ")
+
+    return scheme, dict(re.findall(r'([a-z_]+)="([^"]*)"', rest))
+
+
 def test_a_request_without_a_token_is_pointed_to_the_metadata(
     tmp_path: Path,
 ) -> None:
@@ -428,11 +444,12 @@ def test_a_request_without_a_token_is_pointed_to_the_metadata(
             refused = httpx2.post(resource, json={})
             metadata = httpx2.get(f"{base}/.well-known/oauth-protected-resource/mcp")
 
+    scheme, parameters = challenge(refused.headers["www-authenticate"])
+
     assert refused.status_code == 401
-    assert refused.headers["www-authenticate"] == (
-        'Bearer error="invalid_token", error_description="Authentication required", '
-        f'resource_metadata="{base}/.well-known/oauth-protected-resource/mcp"'
-    )
+    assert scheme == "Bearer"
+    assert parameters["resource_metadata"] == f"{base}/.well-known/oauth-protected-resource/mcp"
+    assert parameters.get("error", "invalid_token") == "invalid_token"
     assert metadata.status_code == 200
     assert metadata.json() == {
         "resource": resource,
