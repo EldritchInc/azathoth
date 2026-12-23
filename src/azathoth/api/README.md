@@ -787,6 +787,36 @@ show. A slice, key, value or compartment refused is an
 `InvalidArgumentError`; a key with no value, read or unset, is a
 `NotFoundError`. On a remote, reading is `read_context`, with
 `read_restricted` too for restricted values, and writing is `write_context`.
+An agent's slice is written only while the agent exists and was not ended:
+one no agent is, is a `NotFoundError`, and an ended agent's a
+`ConflictError` (ADR 0174).
+
+## Agents
+
+`instance.agents` creates, reads and changes an instance's agents
+(ADR 0174). An agent is created active, and can be paused and resumed, stopped and resumed, and
+ended for ever.
+
+| Call | Returns |
+| --- | --- |
+| `agents.list(*, ended=False)` | `AgentList`: every `Agent`, oldest first, the ended ones only when asked for. |
+| `agents.get(agent_id)` | The `Agent` as it stands, ended or not. |
+| `agents.history(agent_id)` | `AgentHistory`: the `Agent` and every `AgentChange` made to it, oldest first. |
+| `agents.create(name, *, agent_id=None)` | Creates an active agent, under a new ID unless one is named, and returns it. |
+| `agents.pause(agent_id, *, reason=None)` | Pauses an active agent, and returns it. |
+| `agents.resume(agent_id, *, reason=None)` | Resumes a paused or stopped agent, and returns it. |
+| `agents.stop(agent_id, *, reason=None)` | Stops an active or paused agent, and returns it. |
+| `agents.end(agent_id, *, reason=None)` | Ends an agent for ever, and returns its tombstone. |
+
+Every change, its creation included, is kept with the author the instance
+records, when, and the reason given, and none is ever changed or removed.
+Ending an agent unsets every value of its slice first, each unset kept as a
+write by whoever ended it, so the slice's history stays; an ended agent is
+never changed, nor its slice written, again. No agent with the ID is a
+`NotFoundError`; a change its status does not allow, an ID already given, or
+an ended agent, a `ConflictError`; a name or reason refused, an
+`InvalidArgumentError`. On a remote, reading is `read_agents`, and creating
+and changing is `manage_agents`, one of the actions of high privilege.
 
 ## Invocations
 
@@ -1178,6 +1208,14 @@ refused.
 | `context.set` | `write_context` |  | `context_set` |
 | `context.unset` | `write_context` |  | `context_unset` |
 | `context.history` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
+| `agents.list` | `read_agents` |  | `agent_read` |
+| `agents.get` | `read_agents` |  | `agent_read` |
+| `agents.history` | `read_agents` |  | `agent_read` |
+| `agents.create` | `manage_agents` |  | `agent_created` |
+| `agents.pause` | `manage_agents` |  | `agent_paused` |
+| `agents.resume` | `manage_agents` |  | `agent_resumed` |
+| `agents.stop` | `manage_agents` |  | `agent_stopped` |
+| `agents.end` | `manage_agents` |  | `agent_ended` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

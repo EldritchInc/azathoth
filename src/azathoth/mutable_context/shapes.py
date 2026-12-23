@@ -71,6 +71,21 @@ def agent_slice(
     return f"{AGENT_SLICE_PREFIX}{agent_id}"
 
 
+def agent_of(
+    slice_id: str,
+) -> UUID | None:
+    """Return the ID of the agent whose slice it is, or None for any other slice.
+
+    Raises:
+        ValueError: The slice is not one the context keeps.
+    """
+
+    if not check_slice(slice_id).startswith(AGENT_SLICE_PREFIX):
+        return None
+
+    return UUID(slice_id.removeprefix(AGENT_SLICE_PREFIX))
+
+
 def run_slice(
     run_id: UUID,
 ) -> str:
@@ -391,6 +406,7 @@ __all__ = [
     "ContextWrite",
     "ContextWriteKind",
     "ContextWriter",
+    "agent_of",
     "agent_slice",
     "check_key",
     "check_slice",

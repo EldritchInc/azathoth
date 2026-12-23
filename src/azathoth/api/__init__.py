@@ -5,6 +5,7 @@ this one in-process, synchronous layer. Open an instance with `open`, and
 read what it returns as the API's own frozen models.
 """
 
+from azathoth.api.agents import Agents
 from azathoth.api.benchmark_cases import KEEP, Keep
 from azathoth.api.browsing import (
     LIMIT_MESSAGE,
@@ -71,6 +72,8 @@ from azathoth.api.invocations import Invocations
 from azathoth.api.judges import Judges
 from azathoth.api.models import (
     API_STABILITY,
+    AgentHistory,
+    AgentList,
     Annotations,
     ApiModel,
     ApiStability,
@@ -266,6 +269,9 @@ from azathoth.sensitivity import DataPolicy, PolicyAnswer, Sensitivity
 from azathoth.workflows.replaying import ReplayMode
 
 __all__ = [
+    "AgentHistory",
+    "AgentList",
+    "Agents",
     "BenchmarkEvent",
     "CaseFinished",
     "CaseStarted",

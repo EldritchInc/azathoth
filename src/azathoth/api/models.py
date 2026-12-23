@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
+from azathoth.agents import Agent, AgentChange
 from azathoth.costs import CostBasis
 from azathoth.mutable_context import ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
@@ -3061,6 +3062,24 @@ class ContextValues(ApiModel):
     )
 
 
+class AgentList(ApiModel):
+    """The instance's agents, oldest first (ADR 0174)."""
+
+    agents: tuple[Agent, ...] = Field(
+        description="Every agent, oldest first: the ended ones only when asked for.",
+    )
+
+
+class AgentHistory(ApiModel):
+    """Every change made to one agent, oldest first (ADR 0174)."""
+
+    agent: Agent = Field(description="The agent as it stands.")
+
+    changes: tuple[AgentChange, ...] = Field(
+        description="Every change, its creation included, none ever changed or removed.",
+    )
+
+
 class ContextHistory(ApiModel):
     """Every write to one slice of the mutable context, or to one key of it (ADR 0172)."""
 
@@ -3449,6 +3468,8 @@ __all__ = [
     "BudgetScope",
     "Budgets",
     "ContextChanged",
+    "AgentHistory",
+    "AgentList",
     "ContextHistory",
     "ContextValues",
     "DocumentProblem",

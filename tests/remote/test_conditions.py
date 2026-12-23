@@ -32,6 +32,7 @@ READS = frozenset(
         Action.READ_PORTFOLIO,
         Action.READ_WIKI_EVIDENCE,
         Action.READ_CONTEXT,
+        Action.READ_AGENTS,
     }
 )
 """The actions of a call that only reads."""

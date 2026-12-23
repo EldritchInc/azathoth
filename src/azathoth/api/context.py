@@ -8,8 +8,9 @@ here, a slice is read whole: every compartment, of any label. Each
 reading names the most sensitive label of what it shows, so a remote asks
 `read_restricted` too when that is restricted. Reading is `read_context`,
 and setting or unsetting a key is `write_context`; each write is kept with
-the author the instance records and when. `azathoth context` asks these,
-here or on a remote.
+the author the instance records and when. An agent's slice is written only
+while the agent exists and was not ended (ADR 0174). `azathoth context`
+asks these, here or on a remote.
 """
 
 from collections.abc import Callable, Iterable
@@ -18,15 +19,17 @@ from typing import TypeVar
 
 from pydantic import JsonValue, ValidationError
 
+from azathoth.agents import AgentStatus
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
-from azathoth.api.errors import InvalidArgumentError, NotFoundError
+from azathoth.api.errors import ConflictError, InvalidArgumentError, NotFoundError
 from azathoth.api.models import ContextHistory, ContextValues
 from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
     ContextValue,
     ContextWrite,
     ContextWriter,
+    agent_of,
     check_key,
     check_slice,
     is_run_slice,
@@ -122,9 +125,13 @@ class MutableContext:
             InvalidArgumentError: The slice, key, value or compartments are
                 refused, or the slice is a tree's; nothing is written.
             InvalidAuthorError: Who is setting it could not be told.
+            NotFoundError: The slice is an agent's that no agent is.
+            ConflictError: The slice is an ended agent's.
         """
 
+        _checked(slice)
         _writable(slice)
+        self._agent_writable(slice)
         writer = ContextWriter.of_author(self._author())
         label = None if sensitivity is None else stored_sensitivity(sensitivity)
 
@@ -163,6 +170,7 @@ class MutableContext:
 
         _checked(slice, key)
         _writable(slice)
+        self._agent_writable(slice)
         writer = ContextWriter.of_author(self._author())
         unset = self._repositories().context.unset_value(
             slice, key, written_by=writer, written_at=datetime.now(UTC)
@@ -172,6 +180,32 @@ class MutableContext:
             raise NotFoundError(_no_value(slice, key))
 
         return unset
+
+    def _agent_writable(
+        self,
+        slice_id: str,
+    ) -> None:
+        """Refuse to write the slice of an agent no agent is, or of one that was ended (ADR 0174).
+
+        Raises:
+            NotFoundError: No agent has the slice's ID.
+            ConflictError: The agent was ended; its slice is never written again.
+        """
+
+        agent_id = agent_of(slice_id)
+
+        if agent_id is None:
+            return
+
+        agent = self._repositories().agents.agent(agent_id)
+
+        if agent is None:
+            raise NotFoundError(f"No agent has ID {agent_id}.")
+
+        if agent.status is AgentStatus.ENDED:
+            raise ConflictError(
+                f"Agent {agent_id} was ended, and its slice is never written again."
+            )
 
     def history(
         self,

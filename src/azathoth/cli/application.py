@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import cast
 
 from azathoth import api
+from azathoth.cli.agents import AGENT_HANDLERS
 from azathoth.cli.annotations import (
     export_invocation_annotations,
     export_run_annotations,
@@ -33,6 +34,7 @@ from azathoth.cli.budgets import clear_budget, set_budget, show_budgets
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.context import CONTEXT_HANDLERS
 from azathoth.cli.dispatching import (
+    dispatch_agent_command,
     dispatch_benchmark_authoring_command,
     dispatch_benchmark_command,
     dispatch_budget_command,
@@ -81,6 +83,7 @@ from azathoth.cli.models import (
     show_model,
 )
 from azathoth.cli.parsing import (
+    AGENT_COMMAND,
     BENCHMARK_COMMAND,
     BUDGET_COMMAND,
     COMMAND_ATTRIBUTE,
@@ -474,6 +477,9 @@ def _dispatch(
 
     if command == CONTEXT_COMMAND:
         return dispatch_context_command(arguments, handlers=CONTEXT_HANDLERS)
+
+    if command == AGENT_COMMAND:
+        return dispatch_agent_command(arguments, handlers=AGENT_HANDLERS)
 
     if command == SPEND_COMMAND:
         return dispatch_spend_command(arguments, report_spend=spend_command)

@@ -110,6 +110,8 @@ class Action(StrEnum):
     JUDGE_WIKI = "judge_wiki"
     READ_CONTEXT = "read_context"
     WRITE_CONTEXT = "write_context"
+    READ_AGENTS = "read_agents"
+    MANAGE_AGENTS = "manage_agents"
     MANAGE_TOKENS = "manage_tokens"
 
     @property
@@ -128,7 +130,7 @@ class Action(StrEnum):
     def high_privilege(
         self,
     ) -> bool:
-        """Return whether the action is one of the five of high privilege (ADR 0127)."""
+        """Return whether the action is one of the six of high privilege (ADRs 0127 and 0174)."""
 
         return self in HIGH_PRIVILEGE_ACTIONS
 
@@ -150,15 +152,17 @@ HIGH_PRIVILEGE_ACTIONS: Final = frozenset(
         Action.TOOL_FROM_MCP,
         Action.INSTALL_STANDARD_TOOLS,
         Action.READ_RESTRICTED,
+        Action.MANAGE_AGENTS,
         Action.MANAGE_TOKENS,
     }
 )
-"""The five actions of high privilege (ADR 0127).
+"""The six actions of high privilege (ADRs 0127 and 0174).
 
-Each lets a caller run code on the remote, read what should not spread, or
-let others in: a process tool runs a command; making a tool from an MCP
-server starts one; the standard tools are installed for everyone;
-restricted data is not to spread; and tokens let others in.
+Each lets a caller run code on the remote, read what should not spread,
+let others in, or end what cannot come back: a process tool runs a
+command; making a tool from an MCP server starts one; the standard tools
+are installed for everyone; restricted data is not to spread; an agent
+ended is ended for ever, its memory unset; and tokens let others in.
 """
 
 
@@ -256,6 +260,12 @@ class AuditEventKind(StrEnum):
     CONTEXT_READ = "context_read"
     CONTEXT_SET = "context_set"
     CONTEXT_UNSET = "context_unset"
+    AGENT_READ = "agent_read"
+    AGENT_CREATED = "agent_created"
+    AGENT_PAUSED = "agent_paused"
+    AGENT_RESUMED = "agent_resumed"
+    AGENT_STOPPED = "agent_stopped"
+    AGENT_ENDED = "agent_ended"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -320,6 +330,12 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.CONTEXT_READ: Action.READ_CONTEXT,
     AuditEventKind.CONTEXT_SET: Action.WRITE_CONTEXT,
     AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
+    AuditEventKind.AGENT_READ: Action.READ_AGENTS,
+    AuditEventKind.AGENT_CREATED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_PAUSED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_RESUMED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_STOPPED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_ENDED: Action.MANAGE_AGENTS,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

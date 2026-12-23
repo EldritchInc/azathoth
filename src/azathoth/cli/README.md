@@ -283,6 +283,25 @@ azathoth
 │       ├── --slice <SLICE>
 │       └── --output text|json
 │
+├── agent
+│   ├── list
+│   │   ├── --ended
+│   │   └── --output text|json
+│   ├── show <AGENT_ID>
+│   │   └── --output text|json
+│   ├── history <AGENT_ID>
+│   │   └── --output text|json
+│   ├── create <NAME>
+│   │   └── --id <AGENT_ID>
+│   ├── pause <AGENT_ID>
+│   │   └── --reason <REASON>
+│   ├── resume <AGENT_ID>
+│   │   └── --reason <REASON>
+│   ├── stop <AGENT_ID>
+│   │   └── --reason <REASON>
+│   └── end <AGENT_ID>
+│       └── --reason <REASON>
+│
 ├── judge
 │   ├── add <MODEL_IDENTIFIER>
 │   ├── list
@@ -4503,7 +4522,58 @@ slice, key, value or compartment the context does not take.
 Given `--remote`, `list`, `show` and `history` are the remote's
 `read_context` action, and its `read_restricted` action too for restricted
 values; `set` and `unset` are its `write_context` action, and each write is
-recorded as the principal it authenticated.
+recorded as the principal it authenticated. An agent's slice is written
+only while the agent exists and was not ended (ADR 0174):
+
+```text
+Agent <AGENT_ID> was ended, and its slice is never written again.
+```
+
+# Manage Agents
+
+`agent create` creates an active agent, under a new ID unless `--id` names
+one (ADR 0174):
+
+```bash
+azathoth agent create Concierge
+```
+
+```text
+Created agent <AGENT_ID>: Concierge.
+```
+
+`agent pause`, `resume`, `stop` and `end` change one, each with an optional
+`--reason` kept with the change. A paused or stopped agent is resumed; an
+ended one is never changed again, and ending unsets every value of its
+slice of the context, keeping every write:
+
+```bash
+azathoth agent end <AGENT_ID> --reason "replaced"
+```
+
+```text
+Ended agent <AGENT_ID> at revision 2.
+```
+
+`agent list` lists the agents, oldest first, the ended ones too with
+`--ended`; `agent show <AGENT_ID>` shows one, its tombstone once ended; and
+`agent history <AGENT_ID>` every change made to it:
+
+```bash
+azathoth agent history <AGENT_ID>
+```
+
+```text
+History of agent <AGENT_ID>, revision 2:
+  1 created  (by Eris Discordia, 2026-12-23T17:00:00+00:00)
+  2 ended  (by Eris Discordia, 2026-12-23T17:05:00+00:00): replaced
+```
+
+`--output json` prints the service API's `AgentList`, `Agent` or
+`AgentHistory`. A change an agent's status does not allow, and an ID already
+given, are refused saying why. Given `--remote`, `list`, `show` and
+`history` are the remote's `read_agents` action, and `create` and each
+change its `manage_agents` action, one of the actions of high privilege.
 
 # Trace Model Usage
 

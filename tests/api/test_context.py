@@ -157,6 +157,7 @@ def test_a_null_value_is_a_value(
 def test_an_agents_slice_is_kept_apart_from_the_instances(
     instance: api.Azathoth,
 ) -> None:
+    instance.agents.create("Concierge", agent_id=AGENT)
     instance.context.set("tone", "formal")
     instance.context.set("tone", "brisk", slice=agent_slice(AGENT))
 
