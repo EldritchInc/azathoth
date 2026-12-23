@@ -206,8 +206,10 @@ def test_a_call_names_a_whole_step_or_none_of_it() -> None:
     with pytest.raises(ValidationError, match="names its workflow, run, step, attempt"):
         spent(1, root_run_id=None)
 
+    run_alone: dict[str, Any] = {**OUTSIDE_A_STEP, "run_id": RUN}
+
     with pytest.raises(ValidationError, match="names its workflow, run, step, attempt"):
-        spent(1, **(OUTSIDE_A_STEP | {"run_id": RUN}))
+        spent(1, **run_alone)
 
 
 def test_a_basis_needs_a_cost() -> None:
