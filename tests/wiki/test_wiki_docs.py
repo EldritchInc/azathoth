@@ -179,7 +179,7 @@ def test_the_decision_and_the_changelog_count_the_runtimes_as_the_code_does() ->
     runtimes = supported_tool_runtimes()
 
     assert WIKI_TOOL_RUNTIME in runtimes
-    assert len(runtimes) == 5
+    assert len(runtimes) == 6
     assert "A fifth tool runtime, `wiki`" in flat(ADR)
     assert "A fifth tool runtime, `wiki`" in unreleased()
     assert f"`{', '.join(sorted(runtimes))}`" in unreleased()

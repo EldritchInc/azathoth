@@ -29,6 +29,8 @@ STANDARD_TOOL_FILES = (
     "wiki-read.json",
     "wiki-page.json",
     "wiki-recall.json",
+    "context-get.json",
+    "context-set.json",
 )
 """The packaged tool documents, in the order they are installed."""
 

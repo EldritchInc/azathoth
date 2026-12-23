@@ -18,11 +18,8 @@ inside `providing_memory`, else the one Azathoth's environment configures.
 """
 
 import asyncio
-import importlib
 import json
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Final
 from uuid import UUID
@@ -31,7 +28,15 @@ from pydantic import JsonValue
 
 from azathoth.budgets.ceilings import tokens_at_most
 from azathoth.context import Context, ContextEvent, RunLineage, context_sensitivity
-from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE, ContextRepository
+from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE
+from azathoth.mutable_context.memory import (
+    ENVIRONMENT_MEMORY_MODULE,
+    MemoryAccess,
+    active_memory,
+    context_lines,
+    environment_memory,
+    providing_memory,
+)
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE, WORKFLOW_INPUT_BOUND_EVENT_TYPE
 from azathoth.revisions import json_digest
 from azathoth.wiki import (
@@ -43,7 +48,6 @@ from azathoth.wiki import (
     Standing,
     SubjectPage,
     Veracity,
-    WikiAccess,
     run_reader,
 )
 from azathoth.workflows.reads import (
@@ -56,13 +60,8 @@ from azathoth.workflows.reads import (
 )
 from azathoth.workflows.value import WorkflowInputResolutionError
 
-ENVIRONMENT_MEMORY_MODULE: Final = "azathoth.cli.memory"
-"""The module that opens the memory Azathoth's environment configures."""
-
 MEMORY_READ_PRODUCER: Final = "workflow-runner"
 """Who records each memory read in a step's context."""
-
-_ACTIVE: ContextVar["MemoryAccess | None"] = ContextVar("azathoth_active_memory", default=None)
 
 
 class WorkflowMemoryReadError(WorkflowInputResolutionError):
@@ -71,67 +70,6 @@ class WorkflowMemoryReadError(WorkflowInputResolutionError):
     Reading is part of resolving what a step is given, so a step whose
     memory cannot be read fails, once, under its own failure policy.
     """
-
-
-class MemoryAccess:
-    """Reach the wiki and the mutable context a step reads."""
-
-    def __init__(
-        self,
-        wiki: WikiAccess,
-        context: ContextRepository,
-    ) -> None:
-        self._wiki = wiki
-        self._context = context
-
-    @property
-    def wiki(
-        self,
-    ) -> WikiAccess:
-        """Return the wiki."""
-
-        return self._wiki
-
-    @property
-    def context(
-        self,
-    ) -> ContextRepository:
-        """Return the mutable context."""
-
-        return self._context
-
-
-def active_memory() -> MemoryAccess | None:
-    """Return the memory made current for the running work, if any."""
-
-    return _ACTIVE.get()
-
-
-@contextmanager
-def providing_memory(
-    access: MemoryAccess,
-) -> Iterator[MemoryAccess]:
-    """Read this memory for the work inside the block; the previous one is restored afterwards."""
-
-    token = _ACTIVE.set(access)
-
-    try:
-        yield access
-    finally:
-        _ACTIVE.reset(token)
-
-
-def environment_memory() -> MemoryAccess:
-    """Return the memory Azathoth's own environment configures.
-
-    It is opened by the command line, which the engine never imports, so the
-    module is found by name the first time it is needed.
-    """
-
-    module = importlib.import_module(ENVIRONMENT_MEMORY_MODULE)
-    access: MemoryAccess = module.environment_memory()
-
-    return access
 
 
 def step_reader(
@@ -268,19 +206,6 @@ def page_lines(
         lines.append("Nothing about it is known.")
 
     return lines
-
-
-def context_lines(
-    values: Sequence[tuple[str, JsonValue]],
-    *,
-    key: str | None,
-) -> list[str]:
-    """Return context values as lines: each key and its value as JSON."""
-
-    if not values:
-        return [f"{key}: no value"] if key is not None else ["No values are held."]
-
-    return [f"{held} = {_json(value)}" for held, value in values]
 
 
 def cut_to(

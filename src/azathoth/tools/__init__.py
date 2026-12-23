@@ -35,6 +35,7 @@ from azathoth.tools.content import (
     received_content,
     received_origin,
 )
+from azathoth.tools.context import ContextToolExecutor
 from azathoth.tools.definition import (
     ToolDefinition,
     ToolInputSchema,
@@ -75,6 +76,10 @@ from azathoth.tools.extraction import (
 )
 from azathoth.tools.implementation import (
     CONTENT_INPUT_NAME_PATTERN,
+    CONTEXT_GET_OPERATION,
+    CONTEXT_OPERATIONS,
+    CONTEXT_SET_OPERATION,
+    CONTEXT_TOOL_RUNTIME,
     ENVIRONMENT_GRANT_PATTERN,
     ENVIRONMENT_PREFIX_WILDCARD,
     LINEAGE_ENVIRONMENT_VARIABLE,
@@ -183,6 +188,10 @@ __all__ = [
     "WORKFLOW_OPERATIONS",
     "WORKFLOW_RUN_OPERATION",
     "WORKFLOW_TOOL_RUNTIME",
+    "CONTEXT_GET_OPERATION",
+    "CONTEXT_OPERATIONS",
+    "CONTEXT_SET_OPERATION",
+    "CONTEXT_TOOL_RUNTIME",
     "WIKI_OPERATIONS",
     "WIKI_PAGE_OPERATION",
     "WIKI_RECALL_OPERATION",
@@ -267,6 +276,7 @@ __all__ = [
     "ToolDocumentError",
     "ToolDocumentRevision",
     "ToolEntrypointError",
+    "ContextToolExecutor",
     "ToolExecutionError",
     "ToolExecutor",
     "ToolImplementation",

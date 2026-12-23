@@ -556,6 +556,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 `init` opens the database that `AZATHOTH_DATABASE` names, or `azathoth.db`
@@ -587,6 +589,8 @@ Tool wiki_receipt@1.0.0 is already installed (revision 1).
 Tool wiki_read@1.0.0 is already installed (revision 1).
 Tool wiki_page@1.0.0 is already installed (revision 1).
 Tool wiki_recall@1.0.0 is already installed (revision 1).
+Tool context_get@1.0.0 is already installed (revision 1).
+Tool context_set@1.0.0 is already installed (revision 1).
 ```
 
 A database that cannot be opened, for example because the path is a
@@ -620,6 +624,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 It is the only command that creates a PostgreSQL schema. Several processes
@@ -5049,7 +5055,7 @@ Commands that act on one exact definition version take:
 cannot execute, before anything is saved:
 
 ```text
-Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: mcp, process, python, wiki, workflow.
+Tool implementation <ID> uses unsupported runtime 'javascript'; supported runtimes: context, mcp, process, python, wiki, workflow.
 ```
 
 `tool implementation-show` renders a process implementation's command,
@@ -5357,6 +5363,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 For each standard document, in that order, the command compares its content
@@ -5417,6 +5425,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 # Trace Tool Usage

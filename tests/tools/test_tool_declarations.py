@@ -184,12 +184,15 @@ STANDARD_SIDE_EFFECTS = {
     "wiki_read": ("read",),
     "wiki_page": ("read",),
     "wiki_recall": ("read",),
+    "context_get": ("read",),
+    "context_set": ("write",),
 }
 """What each standard tool does beyond returning its output.
 
 A composition tool's children are runs of their own, each step of which
 declares and is guarded for itself; recording them is Azathoth's own work.
-A wiki tool writes to, or reads, the instance's wiki (ADR 0165).
+A wiki tool writes to, or reads, the instance's wiki (ADR 0165), and a
+context tool its mutable context (ADR 0172).
 """
 
 

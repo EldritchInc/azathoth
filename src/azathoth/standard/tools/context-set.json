@@ -1,0 +1,74 @@
+{
+  "definition": {
+    "id": "c6000000-0000-4000-8000-000000000002",
+    "name": "context_set",
+    "description": "Set one key of the mutable context to a JSON value, filed in compartments and labelled at least as the run is; the last writer wins, and every write is kept.",
+    "version": "1.0.0",
+    "input_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "value": {},
+          "compartments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "sensitivity": {
+            "type": "string",
+            "enum": [
+              "public",
+              "internal",
+              "restricted"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "output_schema": {
+      "json_schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    }
+  },
+  "implementations": [
+    {
+      "id": "c6000000-0000-4000-8000-000000000022",
+      "tool_id": "c6000000-0000-4000-8000-000000000002",
+      "tool_version": "1.0.0",
+      "version": "1.0.0",
+      "runtime": "context",
+      "entrypoint": "set",
+      "side_effects": [
+        "write"
+      ],
+      "data_labels": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    }
+  ],
+  "test_cases": []
+}

@@ -5,12 +5,14 @@ from collections.abc import Mapping
 from pydantic import JsonValue
 
 from azathoth.tools.children import WorkflowToolExecutor
+from azathoth.tools.context import ContextToolExecutor
 from azathoth.tools.exceptions import UnsupportedToolRuntimeError
 from azathoth.tools.execution import (
     PYTHON_TOOL_RUNTIME,
     PythonToolExecutor,
 )
 from azathoth.tools.implementation import (
+    CONTEXT_TOOL_RUNTIME,
     PROCESS_TOOL_RUNTIME,
     WIKI_TOOL_RUNTIME,
     WORKFLOW_TOOL_RUNTIME,
@@ -27,6 +29,7 @@ def default_tool_executors() -> dict[str, ToolExecutor]:
     """Return a fresh executor for every runtime Azathoth supports."""
 
     return {
+        CONTEXT_TOOL_RUNTIME: ContextToolExecutor(),
         MCP_TOOL_RUNTIME: McpToolExecutor(),
         PROCESS_TOOL_RUNTIME: ProcessToolExecutor(),
         PYTHON_TOOL_RUNTIME: PythonToolExecutor(),

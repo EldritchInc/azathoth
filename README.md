@@ -68,10 +68,11 @@ compose workflows from other workflows; `json_select`, `json_object`,
 between steps; `chunk_text`, `join_text` and `render_template` split, join
 and fill in text; `split_s3_object` and `read_s3_object` work with data in
 S3 too large to pass between steps; `segment_pdf` divides a PDF into
-segments a model can cite; and `wiki_submit`, `wiki_receipt`, `wiki_read`,
+segments a model can cite; `wiki_submit`, `wiki_receipt`, `wiki_read`,
 `wiki_page` and `wiki_recall` let a step submit to the instance's wiki, ask
 after a submission, read what stands, read a subject's page, and recall
-subjects by name or description.
+subjects by name or description; and `context_get` and `context_set` let a
+step read and set the instance's mutable context.
 
 Then take a workflow through its whole life, from a clone of this
 repository. It needs no model and no API key:

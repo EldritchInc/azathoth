@@ -17,6 +17,7 @@ from pydantic import JsonValue
 
 from azathoth.context import running_step
 from azathoth.persistence.repositories import open_repositories
+from azathoth.revisions import json_digest
 from azathoth.standard import standard_tool_documents
 from azathoth.tools import (
     WIKI_OPERATIONS,
@@ -219,6 +220,13 @@ def test_a_step_reads_a_subjects_page_and_its_summary_as_its_run() -> None:
     assert page["subject"]["name"] == "The way home from NetCost"
     assert isinstance(page["claims"], list) and len(page["claims"]) == 1
     assert (page["links"], page["backlinks"], page["topics"], page["members"]) == ([], [], [], [])
+    assert shown["read"] == {
+        "kind": "page",
+        "target": str(SUBJECT),
+        "revision": wiki.revision(),
+        "digest": json_digest(shown["summary"]),
+        "cut": 0,
+    }
 
 
 def test_a_step_is_shown_by_id_a_subject_it_may_see_nothing_of() -> None:
@@ -284,6 +292,22 @@ def test_a_step_recalls_by_name_or_description_as_its_run_with_the_weighers_weig
     assert [each["matched"] for each in answer["matches"] if isinstance(each, dict)] == [
         "description"
     ]
+
+
+def test_a_recall_says_what_it_read(
+    access: WikiAccess,
+) -> None:
+    shown = execute(access, "recall", {"asked": "The way home from NetCost"})
+    answer = shown["answer"]
+
+    assert isinstance(answer, dict)
+    assert shown["read"] == {
+        "kind": "recall",
+        "target": "The way home from NetCost",
+        "revision": answer["revision"],
+        "digest": json_digest(answer),
+        "cut": 0,
+    }
 
 
 def test_a_step_recalls_nothing_it_may_see_nothing_of() -> None:

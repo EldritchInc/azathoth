@@ -235,8 +235,19 @@ UNDECLARED_IMPLEMENTATION_DIGESTS = {
     "segment_pdf": "b3435b5d6a6a2253f3406417d690e21c3244815159ecacf1d5ed11218deb36d8",
 }
 
-SINCE_1_7_2 = ("wiki_submit", "wiki_receipt", "wiki_read", "wiki_page", "wiki_recall")
-"""The standard tools added after Azathoth 1.7.2, installed at their first revision (ADR 0165)."""
+SINCE_1_7_2 = (
+    "wiki_submit",
+    "wiki_receipt",
+    "wiki_read",
+    "wiki_page",
+    "wiki_recall",
+    "context_get",
+    "context_set",
+)
+"""The standard tools added after Azathoth 1.7.2, installed at their first revision.
+
+The wiki's tools came with ADR 0165, and the mutable context's with ADR 0172.
+"""
 
 IN_PROCESS_OPERATIONS = {"run_workflow": "run", "loop_workflow": "loop", "map_workflow": "map"}
 """The operation each composition tool's workflow implementation runs (ADR 0159)."""
@@ -280,6 +291,8 @@ UPGRADED = (
     "Installed tool wiki_read@1.0.0 revision 1.\n"
     "Installed tool wiki_page@1.0.0 revision 1.\n"
     "Installed tool wiki_recall@1.0.0 revision 1.\n"
+    "Installed tool context_get@1.0.0 revision 1.\n"
+    "Installed tool context_set@1.0.0 revision 1.\n"
 )
 
 
@@ -602,6 +615,8 @@ def test_installing_again_after_the_upgrade_writes_nothing(
         "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
         "Tool wiki_recall@1.0.0 is already installed (revision 1).\n"
+        "Tool context_get@1.0.0 is already installed (revision 1).\n"
+        "Tool context_set@1.0.0 is already installed (revision 1).\n"
     )
 
 
@@ -910,7 +925,13 @@ def test_installing_over_1_7_5_tools_appends_the_declared_revisions(
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == "".join(
         line
-        if line.startswith(("Installed tool wiki_", "Installed tool run_workflow@1.1.0 "))
+        if line.startswith(
+            (
+                "Installed tool wiki_",
+                "Installed tool context_",
+                "Installed tool run_workflow@1.1.0 ",
+            )
+        )
         else line.replace("revision 1.", "revision 2.")
         for line in UPGRADED.splitlines(keepends=True)
     )
@@ -938,7 +959,7 @@ def test_installing_over_1_7_6_tools_appends_the_declared_and_in_process_revisio
     assert install_standard_tools() == 0
     assert capsys.readouterr().out == "".join(
         line
-        if line.startswith("Installed tool wiki_")
+        if line.startswith(("Installed tool wiki_", "Installed tool context_"))
         else line.replace("revision 1.", "revision 2.")
         for line in UPGRADED.splitlines(keepends=True)
     )

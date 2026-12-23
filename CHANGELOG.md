@@ -45,7 +45,8 @@ its own, never the one whose work it checks.
 - Two refusals read differently: "Only process, MCP and workflow tool
   implementations may declare a timeout." and "Tool implementations other
   than MCP and workflow ones must declare a source." The supported runtimes
-  are `mcp, process, python, wiki, workflow`, with the wiki's (below).
+  are `context, mcp, process, python, wiki, workflow`, with the wiki's and
+  the mutable context's (below).
 - `loop_workflow` in process refuses a `child_timeout_seconds` that is not
   a positive number, as `map_workflow` does. Its process implementation
   failed on one as it started.
@@ -2440,6 +2441,8 @@ Installed tool wiki_receipt@1.0.0 revision 1.
 Installed tool wiki_read@1.0.0 revision 1.
 Installed tool wiki_page@1.0.0 revision 1.
 Installed tool wiki_recall@1.0.0 revision 1.
+Installed tool context_get@1.0.0 revision 1.
+Installed tool context_set@1.0.0 revision 1.
 ```
 
 Two changes can stop a workflow that ran on 1.0:

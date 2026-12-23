@@ -50,6 +50,8 @@ INSTALLED = (
     "Installed tool wiki_read@1.0.0 revision 1.\n"
     "Installed tool wiki_page@1.0.0 revision 1.\n"
     "Installed tool wiki_recall@1.0.0 revision 1.\n"
+    "Installed tool context_get@1.0.0 revision 1.\n"
+    "Installed tool context_set@1.0.0 revision 1.\n"
 )
 
 ALREADY_INSTALLED = (
@@ -72,6 +74,8 @@ ALREADY_INSTALLED = (
     "Tool wiki_read@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_page@1.0.0 is already installed (revision 1).\n"
     "Tool wiki_recall@1.0.0 is already installed (revision 1).\n"
+    "Tool context_get@1.0.0 is already installed (revision 1).\n"
+    "Tool context_set@1.0.0 is already installed (revision 1).\n"
 )
 
 
