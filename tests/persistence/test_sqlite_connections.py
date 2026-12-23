@@ -10,7 +10,6 @@ database on a file no longer used, once the process next opens or uses
 one. A process forked from one that held a connection opens its own.
 """
 
-import gc
 import os
 import shutil
 import sqlite3
@@ -225,7 +224,6 @@ def test_a_database_no_longer_used_closes_its_connections_once_another_is_opened
     assert log.exists()
 
     del forgotten
-    gc.collect()
     SQLiteDatabase(tmp_path / "next.db").close()
 
     assert not log.exists()
@@ -395,13 +393,11 @@ def test_the_last_database_on_a_file_no_longer_used_closes_its_connections(
     log = path.with_name("shared.db-wal")
 
     del first
-    gc.collect()
 
     assert second.connections() == 1
     assert log.exists()
 
     del second
-    gc.collect()
     SQLiteDatabase(tmp_path / "next.db").close()
 
     assert not log.exists()

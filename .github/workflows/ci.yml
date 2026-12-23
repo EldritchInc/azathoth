@@ -58,7 +58,7 @@ jobs:
   tests:
     name: tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}
+    timeout-minutes: 25
 
     # A pull request runs Linux with every Python, and macOS and Windows
     # with the newest; a push to main runs all nine, before a release.

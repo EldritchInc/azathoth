@@ -138,10 +138,11 @@ def test_nothing_is_left_out_but_for_pull_requests() -> None:
     assert "github.event_name ==" not in tests.replace("github.event_name == 'pull_request'", "")
 
 
-def test_windows_has_longer_and_every_run_names_its_slowest_tests() -> None:
+def test_every_platform_has_the_same_limit_and_every_run_names_its_slowest_tests() -> None:
     tests = job("ci.yml", "tests")
 
-    assert "    timeout-minutes: ${{ matrix.os == 'windows-latest' && 45 || 30 }}\n" in tests
+    assert "    timeout-minutes: 25\n" in tests
+    assert "windows-latest' &&" not in tests
     assert SUITE in tests
 
 
