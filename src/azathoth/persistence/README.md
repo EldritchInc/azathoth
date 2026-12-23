@@ -223,6 +223,9 @@ the lock first makes them take turns.
 
 An SQLite file is put in WAL mode the first time Azathoth opens it, and
 keeps it; the file gains `-wal` and `-shm` files beside it while it is open.
+What was last committed may be in the `-wal` file until every connection
+to the file is closed, so a file is copied, moved or replaced only once
+the instance on it is closed, or copied through SQLite's backup API.
 In WAL mode a read-only transaction never waits for a writer, and a writer
 never waits for it: each reader sees what was committed when it began
 reading. WAL needs every process to be on the machine that holds the file,
@@ -255,13 +258,26 @@ begins on it, and one whose commit or rollback failed is closed. A
 transaction that waits `wait_seconds` and still finds every connection in
 use raises `DatabaseBusyError`.
 
-A transaction is never begun inside another on the same thread, on either
-database: it raises `NestedTransactionError`. The inner one would hold a
+Each thread keeps one connection to an SQLite file, shared by every
+`SQLiteDatabase` on it, and runs each of its transactions on it, so a
+transaction does not pay to open the file ([ADR 0173](../../../docs/adrs/0173-keep-an-sqlite-connection-for-each-thread.md)). A
+transaction begun inside another database's on the same file, on the same
+thread, is given a connection of its own for its length. A thread's
+connection closes when the thread ends, and a file's connections close once
+no database on it is used, counted the next time the process opens a
+database or begins a transaction. A process forked from one that held a
+connection opens its own and never touches its parent's.
+
+A transaction is never begun inside another of the same database on the
+same thread, on either database: it raises `NestedTransactionError`. The inner one would hold a
 connection of its own, so it would not see the outer one's writes, and
 could wait on its locks forever.
 
 `close` closes the idle connections at once, and each one in use when it is
-given back; the next transaction opens a connection afresh.
+given back; the next transaction opens a connection afresh. On SQLite it
+closes every connection the process holds to the file, through any
+database on it, each once its transaction ends, which leaves the file's
+`-wal` empty.
 
 # Opening the Repositories
 

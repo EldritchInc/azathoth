@@ -24,6 +24,8 @@ with how far to trust each claim. A step can check another on a model of
 its own, never the one whose work it checks. And a step can declare the
 memory it reads, from the wiki and from a mutable context of keyed values
 that runs and operators set, read as its run reads and recorded with it.
+SQLite keeps a connection for each thread, so a write on Windows no longer
+pays to open the file.
 
 ### Child Workflows
 
@@ -360,6 +362,22 @@ that runs and operators set, read as its run reads and recorded with it.
   labelling each write at least as the run is. `context_get`, `wiki_page`
   and `wiki_recall` return a `read` saying what they read. `azathoth init`
   installs the two tools.
+
+### SQLite Connections
+
+- Each thread keeps one connection to an SQLite file, shared by every
+  repository on it, rather than opening the file for each transaction
+  ([ADR 0173](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0173-keep-an-sqlite-connection-for-each-thread.md)). A write transaction took about 3.2 ms on Linux and
+  takes 0.8; a read took 0.08 ms and takes 0.01. On Windows a thousand
+  submissions made again took 140 seconds and take 27.
+- `close()` on an SQLite database closes every connection the process holds
+  to the file, each once its transaction ends, which empties its `-wal`.
+  Copy, move or replace a file only once the instance on it is closed, or
+  copy it through SQLite's backup API.
+- CI's Windows job turns off Defender's real-time scanning and takes about
+  15 minutes rather than 39; every test job runs with `--dist worksteal`,
+  reports what an SQLite transaction costs under "timings", and stops
+  after 25 minutes.
 
 ### Runs Stored Once
 
