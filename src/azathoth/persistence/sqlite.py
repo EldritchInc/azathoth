@@ -1,7 +1,9 @@
 """SQLite, the database Azathoth keeps by default (ADR 0102)."""
 
+import os
 import sqlite3
 import threading
+import weakref
 from collections.abc import Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
@@ -31,6 +33,177 @@ JOURNAL_MODE: Final = "wal"
 
 READ_ONLY_ERROR_NAME: Final = "SQLITE_READONLY"
 """The SQLite error a write under `PRAGMA query_only` raises."""
+
+_INHERITED: Final[list[sqlite3.Connection]] = []
+"""Connections a forked process inherited, kept so that it never closes its parent's."""
+
+_FILES: Final[dict[Path, "_File"]] = {}
+"""The files this process has databases on, each with the connections it holds to it."""
+
+_FILES_LOCK: Final = threading.Lock()
+"""What keeps two threads from changing `_FILES` at once."""
+
+_DEPARTED: Final[list[Path]] = []
+"""The files of databases no longer used, each once for each such database, yet to be counted.
+
+A database's finalizer only adds its file here: a finalizer may run in the
+middle of any code, holding any lock, so it takes none. The next database
+opened, or the next transaction begun, counts them.
+"""
+
+
+def _close_owned(
+    connection: sqlite3.Connection,
+    pid: int,
+) -> None:
+    """Close a connection this process opened; keep, unused, one a forked process inherited."""
+
+    if os.getpid() == pid:
+        connection.close()
+    else:
+        _INHERITED.append(connection)
+
+
+class _Held:
+    """One thread's connection to one file, with the process and the thread it was opened in.
+
+    The connection is closed when it is released, or when the thread that
+    held it ends and nothing holds it any more. Its thread holds `lock` for
+    the length of each transaction, so another thread closes it only
+    between transactions: SQLite must never have a connection closed under
+    a statement it is running.
+    """
+
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+    ) -> None:
+        self.connection = connection
+        self.pid = os.getpid()
+        self.thread = threading.get_ident()
+        self.lock = threading.Lock()
+        self.pending = False
+        self._closing = weakref.finalize(self, _close_owned, connection, self.pid)
+
+    @property
+    def closed(
+        self,
+    ) -> bool:
+        """Return whether the connection was released."""
+
+        return not self._closing.alive
+
+    def release(
+        self,
+    ) -> None:
+        """Close the connection, unless it is a parent process's, which is kept and never used."""
+
+        self._closing()
+
+    def release_between_transactions(
+        self,
+    ) -> None:
+        """Close the connection once no transaction is running on it.
+
+        Its own thread, in a transaction, leaves it to be closed when the
+        transaction ends; any other thread waits for the transaction to end.
+        A forked process never waits on its parent's, which it keeps unused.
+        """
+
+        if self.pid != os.getpid():
+            self.release()
+            return
+
+        if self.thread == threading.get_ident():
+            if self.lock.locked():
+                self.pending = True
+            else:
+                self.release()
+
+            return
+
+        with self.lock:
+            self.release()
+
+
+class _File:
+    """The connections this process's threads hold to one file, and how many databases use it.
+
+    Every database on the file shares them, one a thread. When the last
+    database on the file is no longer used, its connections are closed.
+    """
+
+    def __init__(
+        self,
+    ) -> None:
+        self.threads = threading.local()
+        self.held: weakref.WeakSet[_Held] = weakref.WeakSet()
+        self.lock = threading.Lock()
+        self.users = 0
+
+    def release_all(
+        self,
+    ) -> None:
+        """Close every connection to the file, each between its transactions."""
+
+        with self.lock:
+            every = list(self.held)
+            self.held.clear()
+
+        for each in every:
+            each.release_between_transactions()
+
+
+def _using(
+    path: Path,
+) -> _File:
+    """Return the file at a path, counting one more database that uses it."""
+
+    _settle()
+
+    with _FILES_LOCK:
+        file = _FILES.get(path)
+
+        if file is None:
+            file = _FILES[path] = _File()
+
+        file.users += 1
+
+        return file
+
+
+def _left(
+    path: Path,
+) -> None:
+    """Note that a database on a file is no longer used; `_settle` counts it."""
+
+    _DEPARTED.append(path)
+
+
+def _settle() -> None:
+    """Count the databases no longer used, and close the connections to files none uses."""
+
+    if not _DEPARTED:
+        return
+
+    unused: list[_File] = []
+
+    with _FILES_LOCK:
+        while _DEPARTED:
+            path = _DEPARTED.pop()
+            file = _FILES.get(path)
+
+            if file is None:
+                continue
+
+            file.users -= 1
+
+            if file.users <= 0:
+                del _FILES[path]
+                unused.append(file)
+
+    for file in unused:
+        file.release_all()
 
 
 def bound(
@@ -100,7 +273,20 @@ class SQLiteSession:
 
 
 class SQLiteDatabase:
-    """An SQLite file, opened afresh for each transaction.
+    """An SQLite file, opened once by each thread that uses it.
+
+    Each thread keeps one connection to the file, shared by every database
+    on it, and runs each of its transactions on it, so a transaction does
+    not pay to open the file; one begun inside another database's on the
+    same thread is given a connection of its own for its length. `close()`
+    closes every connection this process holds to the file, each between
+    its transactions. A connection is closed too when its thread ends, and
+    a file's connections are when no database on it is used any more, once
+    the process next opens a database or begins a transaction. A process
+    forked from one that held a connection opens its own and never touches
+    its parent's. A file is copied, moved or replaced only once the
+    databases on it are closed: until then, what was last committed may
+    still be in its write-ahead log, which SQLite names by the file's path.
 
     The file is put in WAL mode the first time it is opened, which it then
     keeps: readers see what was committed when they began reading, and
@@ -116,10 +302,12 @@ class SQLiteDatabase:
 
     A read-only transaction begins deferred, under `PRAGMA query_only`, and
     takes no write lock, so it never waits for a writer and a writer never
-    waits for it.
+    waits for it. Its connection is writable again once it ends.
 
     A transaction begun inside another on the same thread is refused: it
-    would open a second connection, which waits for the first's write lock.
+    would need a second connection, which waits for the first's write lock.
+    A connection whose transaction could not be rolled back is closed, and
+    the thread's next transaction opens another.
     """
 
     def __init__(
@@ -127,9 +315,12 @@ class SQLiteDatabase:
         path: str | Path,
     ) -> None:
         self._location = SQLiteLocation(path=Path(path))
+        key = Path(os.path.abspath(path))
+        self._file = _using(key)
         self._journal_set = False
         self._journal_lock = threading.Lock()
         self._inside = threading.local()
+        self._finalizer = weakref.finalize(self, _left, key)
 
     @property
     def dialect(
@@ -194,17 +385,93 @@ class SQLiteDatabase:
         finally:
             self._inside.active = False
 
+    def connections(
+        self,
+    ) -> int:
+        """Return how many connections to the file this process's threads hold open."""
+
+        _settle()
+
+        with self._file.lock:
+            return sum(1 for each in self._file.held if each.pid == os.getpid() and not each.closed)
+
+    def _open(
+        self,
+    ) -> _Held:
+        """Open a connection to the file."""
+
+        return _Held(
+            sqlite3.connect(
+                self._location.path,
+                isolation_level=None,
+                timeout=BUSY_TIMEOUT_SECONDS,
+                check_same_thread=False,
+            )
+        )
+
+    def _connection(
+        self,
+    ) -> tuple[_Held, bool]:
+        """Return a connection for this thread's transaction, and whether it is the thread's own.
+
+        A thread shares one connection to the file with every database on
+        it. A thread whose connection is in a transaction already, begun
+        through another database on the file, is given one of its own for
+        this transaction alone, which is closed when it ends.
+        """
+
+        _settle()
+        file = self._file
+        held: _Held | None = getattr(file.threads, "held", None)
+
+        if held is not None and (held.closed or held.pid != os.getpid()):
+            self._forget(held)
+            held = None
+
+        if held is not None and held.lock.locked():
+            return self._open(), False
+
+        if held is None:
+            held = self._open()
+            file.threads.held = held
+
+            with file.lock:
+                file.held.add(held)
+
+        return held, True
+
+    def _forget(
+        self,
+        held: _Held,
+    ) -> None:
+        """Close one of this thread's connections, so its next transaction opens another."""
+
+        file = self._file
+
+        if getattr(file.threads, "held", None) is held:
+            file.threads.held = None
+
+        with file.lock:
+            file.held.discard(held)
+
+        held.release()
+
     @contextmanager
     def _connected(
         self,
         *,
         read_only: bool,
     ) -> Iterator[SQLiteSession]:
-        connection = sqlite3.connect(
-            self._location.path,
-            isolation_level=None,
-            timeout=BUSY_TIMEOUT_SECONDS,
-        )
+        while True:
+            held, shared = self._connection()
+            held.lock.acquire()
+
+            if not held.closed:
+                break
+
+            held.lock.release()
+
+        connection = held.connection
 
         try:
             self._set_journal(connection)
@@ -222,8 +489,20 @@ class SQLiteDatabase:
                 raise
 
             connection.execute("COMMIT")
+        except BaseException:
+            if connection.in_transaction:
+                self._forget(held)
+
+            raise
         finally:
-            connection.close()
+            try:
+                if read_only and not held.closed:
+                    connection.execute("PRAGMA query_only = OFF")
+            finally:
+                held.lock.release()
+
+            if held.pending or not shared:
+                self._forget(held)
 
     def _set_journal(
         self,
@@ -285,7 +564,13 @@ class SQLiteDatabase:
     def close(
         self,
     ) -> None:
-        """Do nothing: an SQLite database holds no connection between transactions."""
+        """Close every connection this process holds to the file; a later transaction opens one.
+
+        Once every database on a file is closed, nothing of it is left in
+        its write-ahead log, and the file may be copied, moved or replaced.
+        """
+
+        self._file.release_all()
 
 
 __all__ = [
