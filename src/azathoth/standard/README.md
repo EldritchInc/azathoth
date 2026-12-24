@@ -141,7 +141,7 @@ Both take `slice`, `instance` unless given. Given `agent`, they reach the
 slice of the agent the step's run acts for, `agent:` and its ID, instead
 of the instance's, in the same way: a tree not started for production
 writes `run:`, its root run's ID, `/agent:` and the agent's ID, and reads
-the agent's values with those over them (ADR 0174). In a run that acts
+the agent's values with those over them ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). In a run that acts
 for no agent, either fails with `A run that acts for no agent has no
 agent's slice of the context.`
 

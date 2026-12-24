@@ -279,7 +279,7 @@ operator's budget per run, or with none set, to that alone; one above it is
 an `InvalidArgumentError` (ADR 0164). `agent_id` makes the run, and every
 child it starts, act for an agent; no agent with the ID is a
 `NotFoundError`, and one not active a `ConflictError`, and either starts
-nothing (ADR 0174). A kept run's `RunDetail` names it in `agent_id`.
+nothing ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). A kept run's `RunDetail` names it in `agent_id`.
 
 ```python
 from uuid import UUID
@@ -800,7 +800,7 @@ one no agent is, is a `NotFoundError`, and an ended agent's a
 ## Agents
 
 `instance.agents` creates, reads and changes an instance's agents
-(ADR 0174). An agent is created active, and can be paused and resumed, stopped and resumed, and
+([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). An agent is created active, and can be paused and resumed, stopped and resumed, and
 ended for ever.
 
 | Call | Returns |

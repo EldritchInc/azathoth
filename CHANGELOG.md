@@ -24,8 +24,9 @@ with how far to trust each claim. A step can check another on a model of
 its own, never the one whose work it checks. And a step can declare the
 memory it reads, from the wiki and from a mutable context of keyed values
 that runs and operators set, read as its run reads and recorded with it.
-SQLite keeps a connection for each thread, so a write on Windows no longer
-pays to open the file.
+Runs can act for an agent, with a slice of that memory of its own, and
+stop when it is paused, stopped or ended. SQLite keeps a connection for
+each thread, so a write on Windows no longer pays to open the file.
 
 ### Child Workflows
 
@@ -362,6 +363,32 @@ pays to open the file.
   labelling each write at least as the run is. `context_get`, `wiki_page`
   and `wiki_recall` return a `read` saying what they read. `azathoth init`
   installs the two tools.
+
+### Agents
+
+- An agent is an ID that runs act for, with a name, a status and every
+  change ever made to it ([ADR 0174](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0174-run-workflows-for-agents.md)). It is created `active`, paused
+  and resumed, stopped and resumed, and ended for ever, which unsets its
+  slice of the context and keeps every write. Schema version 11 adds
+  `agents` and `agent_changes`.
+- `azathoth agent list`, `show`, `history`, `create`, `pause`, `resume`,
+  `stop` and `end` manage agents, as the service API's `agents` does. On
+  a remote, reading is the new `read_agents` action and changing the new
+  `manage_agents`, one of the actions of high privilege, now six, each
+  change audited as what it did.
+- `workflow run` and `workflow invoke` take `--agent <AGENT_ID>`, and
+  `runs.run` and `runs.invoke` take `agent_id`: the run acts for the agent,
+  which must be active, and so does every child it starts. `run show`
+  prints `Agent ID:`, and `RunDetail` gains `agent_id`.
+- `context_get`, `context_set` and a declared `context` read take `slice:
+  "agent"`, reaching the slice of the agent the run acts for. A tree not
+  started for production writes `run:<ROOT_RUN_ID>/agent:<AGENT_ID>` and
+  reads the agent's values with those over them. A read of the instance's
+  slice is kept as before, digests and all.
+- A run checks its agent before each step. A paused agent stops a root run
+  there, journaled as `run.paused`, and `agent resume` carries it on; a
+  stopped or ended agent halts a run there as `agent_stopped` or
+  `agent_ended`. `agents.paused_runs` names the runs a pause stopped.
 
 ### SQLite Connections
 

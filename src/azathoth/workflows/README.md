@@ -446,7 +446,7 @@ started for production, reads the instance's context with its tree's
 slice, `run:` and its root run's ID, over it. A `context` read with
 `"slice": "agent"` reads the slice of the agent the run acts for the same
 way, with a tree's own slice of it, `run:<ROOT_RUN_ID>/agent:<AGENT_ID>`,
-over it, and fails the step in a run that acts for none (ADR 0174); a read
+over it, and fails the step in a run that acts for none ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)); a read
 of the instance's names no slice, and is kept as it always was. A claim is a line with its scope and value, then its claim ID, confidence and
 lifetime; a context value is its key and its JSON. A read longer than its
 budget, as `tokens_at_most` counts it, keeps the lines that fit and ends

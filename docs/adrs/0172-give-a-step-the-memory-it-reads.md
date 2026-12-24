@@ -1,6 +1,6 @@
 # ADR 0172: Give a Step the Memory It Reads
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0174
 - Date: 2026-12-23
 
 ## Context

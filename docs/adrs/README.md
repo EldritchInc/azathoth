@@ -196,3 +196,4 @@ requests that made it:
 - [ADR 0171: Let a Step Run on a Model Other Than the Ones It Checks](0171-let-a-step-run-on-a-model-other-than-the-ones-it-checks.md)
 - [ADR 0172: Give a Step the Memory It Reads](0172-give-a-step-the-memory-it-reads.md)
 - [ADR 0173: Keep an SQLite Connection for Each Thread](0173-keep-an-sqlite-connection-for-each-thread.md)
+- [ADR 0174: Run Workflows for Agents](0174-run-workflows-for-agents.md)

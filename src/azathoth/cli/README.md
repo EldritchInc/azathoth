@@ -4525,7 +4525,7 @@ Given `--remote`, `list`, `show` and `history` are the remote's
 `read_context` action, and its `read_restricted` action too for restricted
 values; `set` and `unset` are its `write_context` action, and each write is
 recorded as the principal it authenticated. An agent's slice is written
-only while the agent exists and was not ended (ADR 0174):
+only while the agent exists and was not ended ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)):
 
 ```text
 Agent <AGENT_ID> was ended, and its slice is never written again.
@@ -4534,7 +4534,7 @@ Agent <AGENT_ID> was ended, and its slice is never written again.
 # Manage Agents
 
 `agent create` creates an active agent, under a new ID unless `--id` names
-one (ADR 0174):
+one ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)):
 
 ```bash
 azathoth agent create Concierge
