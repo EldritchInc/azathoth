@@ -37,6 +37,7 @@ from azathoth.cli.parsing.benchmarks import (
 )
 from azathoth.cli.parsing.budgets import (
     BUDGET_ACTION_ATTRIBUTE,
+    BUDGET_AGENT_ATTRIBUTE,
     BUDGET_CLEAR_ACTION,
     BUDGET_COMMAND,
     BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE,
@@ -363,6 +364,7 @@ def build_parser() -> ArgumentParser:
 
 __all__ = [
     "BUDGET_ACTION_ATTRIBUTE",
+    "BUDGET_AGENT_ATTRIBUTE",
     "BUDGET_CLEAR_ACTION",
     "BUDGET_COMMAND",
     "BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE",

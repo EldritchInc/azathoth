@@ -2944,6 +2944,14 @@ class Budget(ApiModel):
         description="The workflow whose runs a budget per run caps, or None for every other run.",
     )
 
+    agent_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The agent whose runs a budget per day, week or month caps, or None for the "
+            "instance's (ADR 0175)."
+        ),
+    )
+
     limit_usd: float = Field(ge=0.0)
 
     set_by: Author | None = Field(

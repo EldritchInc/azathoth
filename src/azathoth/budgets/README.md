@@ -93,6 +93,7 @@ when:
 Budget
 ├── scope        run, day, week or month
 ├── workflow_id  a budget per run's workflow, or None for every other run
+├── agent_id     a budget per day, week or month's agent, or None for the instance
 ├── limit_usd    0 or more, finite
 ├── author
 └── set_at
@@ -102,7 +103,9 @@ A budget per run caps everything one run's tree spends: the run, and every
 child it starts. One that names a workflow caps that workflow's runs in
 place of the one that names none. A budget per day, week or month caps
 everything the instance spends in that UTC calendar period, a week starting
-on Monday. Setting a budget again replaces it.
+on Monday; one that names an agent caps what the runs acting for that agent
+spend in it, beside the instance's, and stands after the agent is ended
+(ADR 0175). Setting a budget again replaces it.
 
 The `OutputAllowance` is the number of output tokens a call is taken to be
 able to cost before it is asked, since a reply's length cannot yet be
@@ -123,7 +126,12 @@ per run     a step's call: the budget per run naming its root's workflow,
 per day     every call: the calls answered in the UTC calendar day now
 per week    every call: the ISO week now, from Monday
 per month   every call: the calendar month now
+per agent   a step's call whose tree acts for an agent: that agent's budgets per
+            day, week and month, counting the calls of its trees alone
 ```
+
+A reservation names the agent its call's tree acts for, so a call held to
+an agent's budget counts only what is reserved for that agent's calls.
 
 A call held to no budget is asked whatever it may cost. One held to a
 budget is asked only when its ceiling is known, and what the budget's calls

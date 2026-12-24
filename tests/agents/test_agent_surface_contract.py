@@ -124,15 +124,30 @@ SPENT_CALL_FIELDS = (
 
 SPEND_COLUMNS = {
     "model_spend": SPENT_CALL_FIELDS,
-    "spend_reservations": ("id", "ceiling_usd", "root_run_id", "reserved_at", "expires_at"),
+    "spend_reservations": (
+        "id",
+        "ceiling_usd",
+        "root_run_id",
+        "agent_id",
+        "reserved_at",
+        "expires_at",
+    ),
 }
 """The columns spend and its reservations are kept in."""
 
-BUDGET_FIELDS = ("scope", "workflow_id", "limit_usd", "author", "set_at")
-"""What a budget holds: a cap on a run or on the instance, never on an agent."""
+BUDGET_FIELDS = ("scope", "workflow_id", "agent_id", "limit_usd", "author", "set_at")
+"""What a budget holds: a cap on a run, on the instance, or on one agent's runs."""
 
 BUDGET_COLUMNS = {
-    "budgets": ("scope", "workflow_id", "limit_usd", "author_name", "author_email", "set_at"),
+    "budgets": (
+        "scope",
+        "workflow_id",
+        "agent_id",
+        "limit_usd",
+        "author_name",
+        "author_email",
+        "set_at",
+    ),
     "budget_settings": ("name", "value", "author_name", "author_email", "set_at"),
 }
 """The columns budgets and their settings are kept in."""

@@ -559,8 +559,8 @@ week and month, and the output allowance, each with who set it and when.
 | Call | Returns |
 | --- | --- |
 | `budgets.list()` | Every budget and the output allowance, as `azathoth budget show` prints them. |
-| `budgets.set(scope, limit_usd, *, workflow_id=None)` | Sets one budget, replacing any of its scope and workflow, as `azathoth budget set` does. |
-| `budgets.clear(scope, *, workflow_id=None)` | Clears one budget, as `azathoth budget clear` does. |
+| `budgets.set(scope, limit_usd, *, workflow_id=None, agent_id=None)` | Sets one budget, replacing any of its scope, workflow and agent, as `azathoth budget set` does; a budget per day, week or month naming `agent_id` caps the runs acting for that agent (ADR 0175). |
+| `budgets.clear(scope, *, workflow_id=None, agent_id=None)` | Clears one budget, as `azathoth budget clear` does. |
 | `budgets.set_output_allowance(tokens)` | Sets the output allowance; `None` returns it to the default, 4,096 tokens. |
 
 `scope` is `run`, which caps everything a run's tree spends, or `day`,

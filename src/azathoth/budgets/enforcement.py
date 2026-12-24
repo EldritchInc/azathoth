@@ -4,8 +4,10 @@ A step's call is held to the budget per run of its tree, the one naming its
 root's workflow if one does, else the one naming none, or the budget its
 root run was given when it was started, if that is lower; then, like every
 call, to the budgets per day, week and month, each counting the calls
-answered in the UTC calendar period now. A call held to no budget is asked
-whatever it may cost.
+answered in the UTC calendar period now; then, a step whose tree acts for
+an agent, to that agent's budgets per day, week and month, each counting
+the calls of the agent's trees alone (ADR 0175). A call held to no budget
+is asked whatever it may cost.
 
 A call held to a budget is asked only when its ceiling is known and fits:
 what the budget's calls spent, what is reserved for calls being asked, and
@@ -125,9 +127,18 @@ def holds(
 
     for scope in _PERIOD_SCOPES:
         for budget in budgets:
-            if budget.scope == scope:
+            if budget.scope == scope and budget.agent_id is None:
                 since, until = period(scope, now)
                 held.append(Hold(budget=budget, since=since, until=until))
+
+    agent_id = None if step is None else step.agent_id
+
+    if agent_id is not None:
+        for scope in _PERIOD_SCOPES:
+            for budget in budgets:
+                if budget.scope == scope and budget.agent_id == agent_id:
+                    since, until = period(scope, now)
+                    held.append(Hold(budget=budget, agent_id=agent_id, since=since, until=until))
 
     return tuple(held)
 
@@ -137,10 +148,16 @@ def budget_name(
     *,
     given: bool = False,
 ) -> str:
-    """Return how a budget is named: `per day`, `per run of workflow <ID>`, or the one given."""
+    """Return how a budget is named: `per day`, `per run of workflow <ID>`, or the one given.
+
+    An agent's is `per day of agent <ID>` (ADR 0175).
+    """
 
     if given:
         return "this run was given"
+
+    if budget.agent_id is not None:
+        return f"per {budget.scope} of agent {budget.agent_id}"
 
     if budget.workflow_id is None:
         return f"per {budget.scope}"
@@ -154,8 +171,9 @@ def raising_command(
     """Return the command that raises a budget."""
 
     workflow = "" if budget.workflow_id is None else f" --workflow {budget.workflow_id}"
+    agent = "" if budget.agent_id is None else f" --agent {budget.agent_id}"
 
-    return f"azathoth budget set --per-{budget.scope} <USD>{workflow}"
+    return f"azathoth budget set --per-{budget.scope} <USD>{workflow}{agent}"
 
 
 def _asked_nothing(
@@ -182,6 +200,9 @@ def crossing_refusal(
     counted = (
         f" in run {root_run_id}" if budget.scope == "run" else f" {_PERIODS[budget.scope]} (UTC)"
     )
+
+    if budget.agent_id is not None:
+        counted = f" by agent {budget.agent_id}{counted}"
     wait = "" if budget.scope == "run" else f", or wait until {_NEXT[budget.scope]}"
     remedy = (
         "Start the run again with a larger `--budget-usd`."
@@ -256,13 +277,17 @@ def standing(
 
     spent = sum(
         counted_usd(call)
-        for call in spend.calls(since=hold.since, until=hold.until, root_run_id=hold.root_run_id)
+        for call in spend.calls(
+            since=hold.since,
+            until=hold.until,
+            root_run_id=hold.root_run_id,
+            agent_id=hold.agent_id,
+        )
     )
     reserved = sum(
         held.ceiling_usd
         for held in spend.reservations()
-        if held.expires_at > now
-        and (hold.root_run_id is None or held.root_run_id == hold.root_run_id)
+        if held.expires_at > now and hold.counts(held.root_run_id, held.agent_id)
     )
 
     return spent, reserved

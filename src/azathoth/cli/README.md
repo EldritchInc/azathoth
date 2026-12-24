@@ -185,15 +185,15 @@ azathoth
 │   ├── show
 │   ├── set
 │   │   ├── --per-run <USD> [--workflow <WORKFLOW_ID>]
-│   │   ├── --per-day <USD>
-│   │   ├── --per-week <USD>
-│   │   ├── --per-month <USD>
+│   │   ├── --per-day <USD> [--agent <AGENT_ID>]
+│   │   ├── --per-week <USD> [--agent <AGENT_ID>]
+│   │   ├── --per-month <USD> [--agent <AGENT_ID>]
 │   │   └── --output-allowance <TOKENS>
 │   └── clear
 │       ├── --per-run [--workflow <WORKFLOW_ID>]
-│       ├── --per-day
-│       ├── --per-week
-│       ├── --per-month
+│       ├── --per-day [--agent <AGENT_ID>]
+│       ├── --per-week [--agent <AGENT_ID>]
+│       ├── --per-month [--agent <AGENT_ID>]
 │       └── --output-allowance
 │
 ├── wiki
@@ -4127,7 +4127,9 @@ Output Allowance: 4096 tokens, the default
 with `--workflow <WORKFLOW_ID>` it caps that workflow's runs in place of the
 budget per run that names none. `--per-day`, `--per-week` and `--per-month`
 cap everything this instance spends in a UTC calendar day, ISO week or
-month. An amount is US dollars, 0 or more, such as `5`, `0.25` or `$5`.
+month; with `--agent <AGENT_ID>`, everything the runs acting for that agent
+spend in it, beside the instance's, the budget standing after the agent is
+ended (ADR 0175). An amount is US dollars, 0 or more, such as `5`, `0.25` or `$5`.
 Setting a budget again replaces it. Each is kept in this instance's database
 with who set it, `AZATHOTH_AUTHOR` or the operating system's username, and
 when (ADR 0164).
@@ -4140,6 +4142,7 @@ Budgets:
   per run: $0.50, by <AUTHOR>, <TIME>
   per run of workflow <WORKFLOW_ID>: $2.00, by <AUTHOR>, <TIME>
   per day: $5.00, by <AUTHOR>, <TIME>
+  per day of agent <AGENT_ID>: $1.00, by <AUTHOR>, <TIME>
 Output Allowance: 2048 tokens, by <AUTHOR>, <TIME>
 ```
 
@@ -4164,6 +4167,12 @@ fails before the model is asked, and is not retried:
 
 ```text
 Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of $5.00: $4.98 spent and $0.005 reserved today (UTC). Raise it with `azathoth budget set --per-day <USD>`, or wait until tomorrow.
+```
+
+A call held to an agent's budget is refused naming it:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of agent <AGENT_ID> of $1.00: $0.98 spent and $0.00 reserved by agent <AGENT_ID> today (UTC). Raise it with `azathoth budget set --per-day <USD> --agent <AGENT_ID>`, or wait until tomorrow.
 ```
 
 `workflow run --budget-usd <USD>` holds one run, and every child it starts,
