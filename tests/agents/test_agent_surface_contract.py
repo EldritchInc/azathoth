@@ -117,9 +117,10 @@ SPENT_CALL_FIELDS = (
     "step_id",
     "attempt",
     "root_run_id",
+    "agent_id",
     "ceiling_usd",
 )
-"""What the spend ledger keeps of each model call: no agent."""
+"""What the spend ledger keeps of each model call: the agent a step's tree acts for too."""
 
 SPEND_COLUMNS = {
     "model_spend": SPENT_CALL_FIELDS,

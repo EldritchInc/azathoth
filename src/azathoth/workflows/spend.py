@@ -7,6 +7,9 @@ children's back out, and enters each child run for itself, so every dollar
 is counted once, on the model that spent it. A tool's step calls no model,
 so only its children are entered.
 
+Each entry names the agent its run's tree acts for, when it acts for one,
+so spend can be read agent by agent (ADR 0175).
+
 Given what each model cost when, a ledger also prices each call that was
 not billed again: its recorded tokens at the price in effect when it ran.
 What the call recorded is kept as it was, beside the price then; a billed
@@ -20,6 +23,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from azathoth.context import lineage_of, run_agent
 from azathoth.costs import CostBasis
 from azathoth.evaluation import judge_call_usages
 from azathoth.providers import PriceInEffect, PriceSource, estimated_cost, with_effort
@@ -46,6 +50,9 @@ class SpendEntry(BaseModel):
     workflow_id: UUID
     workflow_name: str
     run_id: UUID
+    agent_id: UUID | None = None
+    """The agent the run's tree acts for, or None (ADR 0175)."""
+
     provider: str | None
     model: str | None
     cost_usd: float | None = Field(ge=0.0)
@@ -74,6 +81,16 @@ class SpendEntry(BaseModel):
         """Return whether nothing is known of what the call cost."""
 
         return self.cost_usd is None
+
+
+def run_agent_id(
+    run: WorkflowRun,
+) -> UUID | None:
+    """Return the agent a kept run's tree acts for: its lineage's, else its own, else None."""
+
+    lineage = lineage_of(run.initial_context)
+
+    return lineage.agent_id if lineage is not None else run_agent(run.initial_context)
 
 
 def run_cost(run: WorkflowRun) -> float | None:
@@ -148,6 +165,7 @@ def _run_entries(
     """Return one entry for each of a run's steps that called a model."""
 
     entries: list[SpendEntry] = []
+    agent_id = run_agent_id(run)
 
     for step in run.steps:
         execution = step.execution
@@ -169,6 +187,7 @@ def _run_entries(
                 workflow_id=run.workflow.id,
                 workflow_name=run.workflow.name,
                 run_id=run.id,
+                agent_id=agent_id,
                 provider=metrics.provider,
                 model=(
                     None if metrics.model is None else with_effort(metrics.model, metrics.effort)
@@ -198,6 +217,7 @@ def _judging_entries(
             workflow_id=run.workflow.id,
             workflow_name=run.workflow.name,
             run_id=run.id,
+            agent_id=run_agent_id(run),
             provider=usage.provider,
             model=usage.model,
             cost_usd=usage.cost_usd,
@@ -302,6 +322,7 @@ __all__ = [
     "SpendEntry",
     "SpendSource",
     "priced_then",
+    "run_agent_id",
     "run_cost",
     "spend_ledger",
 ]

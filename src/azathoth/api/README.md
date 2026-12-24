@@ -527,7 +527,7 @@ database alone, and asks no provider.
 
 | Call | Returns |
 | --- | --- |
-| `spend.report(since, until, period="day", group="workflow", time_zone="UTC", workflow_id=None)` | A `SpendReport`, as `azathoth spend` prints it: every period from `since` up to `until`, each with its `totals` and its `groups`, each group's totals over the whole range, the report's `totals`, and its `command`. |
+| `spend.report(since, until, period="day", group="workflow", time_zone="UTC", workflow_id=None, agent_id=None)` | A `SpendReport`, as `azathoth spend` prints it, of one workflow's calls when `workflow_id` names one, and of the calls of runs acting for one agent when `agent_id` names one (ADR 0175): every period from `since` up to `until`, each with its `totals` and its `groups`, each group's totals over the whole range, the report's `totals`, and its `command`. |
 
 Spend is a ledger of model calls, each counted once: each kept run's steps
 that called a model, a production invocation's run as `production`, and

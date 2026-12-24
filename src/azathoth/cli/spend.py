@@ -93,6 +93,7 @@ def spend_command(
     group: str = "workflow",
     time_zone: str | None = None,
     workflow_id: UUID | None = None,
+    agent_id: UUID | None = None,
     output_format: str = "text",
     output_file: Path | None = None,
 ) -> int:
@@ -136,6 +137,7 @@ def spend_command(
             group=cast(api.SpendGroup, group),
             time_zone=name,
             workflow_id=workflow_id,
+            agent_id=agent_id,
         )
     except api.ApiError as exc:
         print(str(exc), file=sys.stderr)

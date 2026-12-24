@@ -177,6 +177,7 @@ azathoth
 │   ├── --group workflow|model|provider|source
 │   ├── --time-zone <IANA_ZONE>
 │   ├── --workflow <WORKFLOW_ID>
+│   ├── --agent <AGENT_ID>
 │   ├── --output text|json|csv
 │   └── --output-file <PATH>
 │
@@ -4049,7 +4050,9 @@ an ISO 8601 time; a time without an offset is read in the time zone, and
 today. The time zone is this computer's unless `--time-zone` names one.
 `--by day`, `week` or `month` sets each period, a week starting on Monday;
 `--group workflow`, `model`, `provider` or `source` groups each period's
-spend; `--workflow <WORKFLOW_ID>` counts only that workflow's.
+spend; `--workflow <WORKFLOW_ID>` counts only that workflow's, and
+`--agent <AGENT_ID>` only that of runs acting for the agent, the report
+naming it as `Agent ID: <AGENT_ID>` (ADR 0175).
 
 ```text
 Since: 2026-11-18T00:00:00-05:00

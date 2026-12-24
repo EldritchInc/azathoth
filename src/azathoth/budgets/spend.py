@@ -68,6 +68,7 @@ MODEL_SPEND_TABLES: Final = (
                     step_id TEXT,
                     attempt INTEGER,
                     root_run_id TEXT,
+                    agent_id TEXT,
                     ceiling_usd DOUBLE PRECISION
                 )
             """,
@@ -80,6 +81,11 @@ MODEL_SPEND_TABLES: Final = (
             CREATE INDEX IF NOT EXISTS
                 model_spend_by_root_run
             ON model_spend (root_run_id)
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                model_spend_by_agent
+            ON model_spend (agent_id)
             """,
         ),
     ),
@@ -122,6 +128,7 @@ class SpentCall(BaseModel):
     reply longer than the output allowance costs more than it. A step's call names the step, its
     attempt, its run and workflow, and the root run of its tree; a call made
     outside any step, such as a judge's or an embedding, names none of them.
+    A step's call whose tree acts for an agent names the agent too (ADR 0175).
     """
 
     model_config = ConfigDict(
@@ -145,6 +152,7 @@ class SpentCall(BaseModel):
     step_id: UUID | None = None
     attempt: int | None = Field(default=None, ge=1)
     root_run_id: UUID | None = None
+    agent_id: UUID | None = None
     ceiling_usd: float | None = Field(default=None, ge=0.0)
 
     @field_validator("asked_at", "answered_at")
@@ -185,6 +193,9 @@ class SpentCall(BaseModel):
                 "A step's call names its workflow, run, step, attempt and root run, "
                 "and any other call names none of them."
             )
+
+        if self.agent_id is not None and self.root_run_id is None:
+            raise ValueError("Only a step's call names the agent its tree acts for.")
 
         return self
 
@@ -360,10 +371,12 @@ class ModelSpendRepository(Protocol):
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered at or after `since` and before `until`, oldest first.
 
-        With `root_run_id`, only the calls of the steps of that run's tree.
+        With `root_run_id`, only the calls of the steps of that run's tree;
+        with `agent_id`, only those of trees that act for that agent.
         """
 
         ...
@@ -457,6 +470,7 @@ class InMemoryModelSpendRepository:
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered in a window, oldest first."""
 
@@ -468,6 +482,7 @@ class InMemoryModelSpendRepository:
                     if (since is None or call.answered_at >= since)
                     and (until is None or call.answered_at < until)
                     and (root_run_id is None or call.root_run_id == root_run_id)
+                    and (agent_id is None or call.agent_id == agent_id)
                 ),
                 key=lambda call: (call.answered_at, str(call.id)),
             )
@@ -477,7 +492,7 @@ class InMemoryModelSpendRepository:
 _COLUMNS: Final = (
     "id, kind, asked, provider, model, asked_at, answered_at, prompt_tokens, "
     "completion_tokens, cost_usd, cost_basis, workflow_id, run_id, step_id, attempt, root_run_id, "
-    "ceiling_usd"
+    "agent_id, ceiling_usd"
 )
 
 
@@ -514,7 +529,7 @@ class SqlModelSpendRepository:
 
             session.execute(
                 f"INSERT INTO model_spend ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(call.id),
                     call.kind,
@@ -532,6 +547,7 @@ class SqlModelSpendRepository:
                     _text(call.step_id),
                     call.attempt,
                     _text(call.root_run_id),
+                    _text(call.agent_id),
                     call.ceiling_usd,
                 ),
             )
@@ -542,6 +558,7 @@ class SqlModelSpendRepository:
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered in a window, oldest first."""
 
@@ -559,6 +576,10 @@ class SqlModelSpendRepository:
         if root_run_id is not None:
             conditions.append("root_run_id = ?")
             parameters.append(str(root_run_id))
+
+        if agent_id is not None:
+            conditions.append("agent_id = ?")
+            parameters.append(str(agent_id))
 
         where = f"WHERE {' AND '.join(conditions)} " if conditions else ""
 
@@ -806,7 +827,8 @@ def _call(
             "step_id": _identifier(row[13], "step"),
             "attempt": _count(row[14], "attempt"),
             "root_run_id": _identifier(row[15], "root run"),
-            "ceiling_usd": _amount(row[16], "ceiling"),
+            "agent_id": _identifier(row[16], "agent"),
+            "ceiling_usd": _amount(row[17], "ceiling"),
         }
     )
 

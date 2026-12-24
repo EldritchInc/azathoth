@@ -62,8 +62,12 @@ def keep(
     provider: str = "openrouter",
     model: str = "acme/small",
     workflow: WorkflowMetadata = WORKFLOW,
+    context: Context | None = None,
 ) -> WorkflowRun:
-    """Keep one run of one step calling `model`, ending when it is said to."""
+    """Keep one run of one step calling `model`, ending when it is said to.
+
+    It starts from `context`, when given, as a run for an agent does.
+    """
 
     ended = datetime.fromisoformat(when)
     execution = ExecutionResult(
@@ -99,8 +103,8 @@ def keep(
                 ),
             ),
         ),
-        initial_context=Context(),
-        final_context=Context(),
+        initial_context=Context() if context is None else context,
+        final_context=Context() if context is None else context,
         started_at=execution.started_at,
         completed_at=ended,
     )

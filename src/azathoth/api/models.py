@@ -2913,6 +2913,11 @@ class SpendReport(ApiModel):
         description="The one workflow whose spend is reported, or None for every workflow.",
     )
 
+    agent_id: UUID | None = Field(
+        default=None,
+        description="The one agent whose trees' spend is reported, or None for all (ADR 0175).",
+    )
+
     periods: tuple[SpendPeriodTotals, ...]
 
     groups: tuple[SpendGroupTotals, ...] = Field(

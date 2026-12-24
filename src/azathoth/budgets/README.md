@@ -27,14 +27,16 @@ SpentCall
 ├── cost_basis       billed or estimated (ADR 0132)
 ├── workflow_id, run_id, step_id, attempt, root_run_id
 │                    a step's call names them all; any other call none
+├── agent_id         the agent a step's tree acts for, if any (ADR 0175)
 └── ceiling_usd      what it was taken to be able to cost before it was asked
 ```
 
 A `ModelSpendRepository` (in memory, SQLite, or the SQL database
 `Repositories.model_spend` opens) keeps the calls in `model_spend`, a table
-of schema version 11. `calls(since=..., until=..., root_run_id=...)` reads
-those answered from `since` until `until`, oldest first, of one run's tree
-when given its root. Nothing in the ledger is changed or removed.
+of schema version 11. `calls(since=..., until=..., root_run_id=...,
+agent_id=...)` reads those answered from `since` until `until`, oldest
+first, of one run's tree when given its root, and of the trees acting for
+one agent when given the agent. Nothing in the ledger is changed or removed.
 
 # The Meter
 

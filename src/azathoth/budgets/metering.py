@@ -358,6 +358,7 @@ class SpendMeter:
                 step_id=None if step is None else step.step.step_id,
                 attempt=None if step is None else step.step.attempt,
                 root_run_id=None if step is None else step.root.run_id,
+                agent_id=None if step is None else step.agent_id,
                 ceiling_usd=ceiling.cost_usd,
             ),
             releasing=reservation,
