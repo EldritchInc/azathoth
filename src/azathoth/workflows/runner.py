@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 
+from azathoth.agents import AgentStatus
 from azathoth.budgets import BudgetExceededError
 from azathoth.context import (
     Context,
@@ -59,6 +60,7 @@ from azathoth.workflows.references import (
 from azathoth.workflows.replay_answers import candidate_digests
 from azathoth.workflows.replaying import ReplayedStrategy, ReplayMode, RunReplay
 from azathoth.workflows.retry import WorkflowRetryPolicy
+from azathoth.workflows.run_agents import RunAgentPausedError, agent_halt, paused_at
 from azathoth.workflows.run_children import RunChild, RunChildRepository
 from azathoth.workflows.run_journal import (
     JournalAttemptFinished,
@@ -66,6 +68,7 @@ from azathoth.workflows.run_journal import (
     JournalLayerCommitted,
     JournalMemoryRead,
     JournalRunFinished,
+    JournalRunPaused,
     JournalRunResumed,
     JournalRunStarted,
     RunJournalEntry,
@@ -297,6 +300,92 @@ class WorkflowRunner:
         """Return the memory a step reads: this runner's, the current one, or the environment's."""
 
         return self._memory or active_memory() or environment_memory()
+
+    def _agent_halt(
+        self,
+        lineage: RunLineage,
+        *,
+        journal: RunJournalWriter | None,
+    ) -> RuntimeError | None:
+        """Return the error a run halts with before its next layer, for its agent, or None.
+
+        A run that acts for no agent, or whose memory reaches no agents,
+        carries on. A root run whose agent is paused records so and stops
+        (ADR 0174).
+
+        Raises:
+            RunAgentPausedError: The run is a root, and its agent is paused.
+            RunJournalError: The pause could not be recorded.
+        """
+
+        agent_id = lineage.agent_id
+
+        if agent_id is None:
+            return None
+
+        agents = self._memory_of().agents
+
+        if agents is None:
+            return None
+
+        agent = agents.agent(agent_id)
+
+        if agent is not None and agent.status is AgentStatus.PAUSED:
+            if lineage.depth > 0:
+                return None
+
+            if journal is not None:
+                journal.record(JournalRunPaused(agent_id=agent_id, paused_at=paused_at()))
+
+            raise RunAgentPausedError(agent_id, lineage.run.run_id)
+
+        return agent_halt(agent_id, agent)
+
+    def _agent_halted_layer(
+        self,
+        layer: Sequence[WorkflowCandidateStep],
+        *,
+        layer_index: int,
+        error: RuntimeError,
+    ) -> list[WorkflowStepRun]:
+        """Return a layer an agent halted: its first step failed with the error, the rest skipped.
+
+        Each is reported to the observer as it would be had it run.
+        """
+
+        at = datetime.now(tz=UTC)
+        attempt = WorkflowStepAttempt(
+            attempt_number=1,
+            started_at=at,
+            completed_at=at,
+            failure=WorkflowStepFailure(exception_type=type(error).__name__, message=str(error)),
+        )
+        steps: list[WorkflowStepRun] = []
+
+        for position, step in enumerate(layer):
+            status = WorkflowStepStatus.FAILED if position == 0 else WorkflowStepStatus.SKIPPED
+            attempts = (attempt,) if position == 0 else ()
+            steps.append(
+                WorkflowStepRun(
+                    step_id=step.id,
+                    layer_index=layer_index,
+                    status=status,
+                    execution=None,
+                    attempts=attempts,
+                    values=(),
+                )
+            )
+            self._notify(
+                WorkflowStepFinished(
+                    step=step,
+                    layer_index=layer_index,
+                    status=status,
+                    failure=attempt.failure if position == 0 else None,
+                    attempts=attempts,
+                )
+            )
+
+        return steps
 
     async def _read_memory(
         self,
@@ -1460,6 +1549,30 @@ class WorkflowRunner:
         for layer_index, layer in enumerate(workflow.execution_layers()):
             if halted or layer_index < first_layer:
                 continue
+
+            agent_error = self._agent_halt(lineage, journal=journal)
+
+            if agent_error is not None:
+                halted_steps = self._agent_halted_layer(
+                    layer, layer_index=layer_index, error=agent_error
+                )
+                completed_steps.extend(halted_steps)
+                terminal_error = agent_error
+                halting_step_id = halted_steps[0].step_id
+
+                if journal is not None:
+                    journal.record(
+                        JournalLayerCommitted(
+                            layer_index=layer_index,
+                            steps=tuple(halted_steps),
+                            events=(),
+                            blocked_step_ids=tuple(
+                                step.id for step in workflow.steps if step.id in blocked_step_ids
+                            ),
+                        )
+                    )
+
+                break
 
             layer_prior = prior_attempts if layer_index == first_layer else {}
             layer_reads = prior_reads if layer_index == first_layer else {}

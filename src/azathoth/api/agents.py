@@ -10,6 +10,12 @@ Ending an agent unsets every value of its slice of the mutable context,
 each unset kept as a write by whoever ended it, so the slice's history
 stays; an ended agent's slice is never written again. `azathoth agent`
 asks these, here or on a remote.
+
+A run checks its agent before each step. Pausing an agent stops its root
+runs there, unfinished; `paused_runs` names them, and each is resumed, by
+`runs.resume` or `invocations.resume`, as `azathoth agent resume`, `stop`
+and `end` resume them once the agent is no longer paused: a run of an
+active agent carries on, and one of a stopped or ended agent halts.
 """
 
 from collections.abc import Callable
@@ -31,8 +37,9 @@ from azathoth.agents import (
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.errors import ConflictError, InvalidArgumentError, NotFoundError
-from azathoth.api.models import AgentHistory, AgentList
+from azathoth.api.models import AgentHistory, AgentList, PausedRun, PausedRuns
 from azathoth.mutable_context import ContextWriter, agent_slice
+from azathoth.workflows import JournalRunPaused
 
 T = TypeVar("T")
 
@@ -102,6 +109,48 @@ class Agents:
         agent = self.get(agent_id)
 
         return AgentHistory(agent=agent, changes=self._repositories().agents.changes(agent_id))
+
+    def paused_runs(
+        self,
+        agent_id: UUID,
+    ) -> PausedRuns:
+        """Return the runs the agent's pause stopped and nothing has resumed, oldest first.
+
+        Each names the command that resumes it. It is the `read_agents`
+        action (ADR 0174).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: No agent has the ID.
+        """
+
+        self.get(agent_id)
+        journal = self._repositories().run_journal
+        runs: list[PausedRun] = []
+
+        for run_id in journal.paused_runs(agent_id):
+            entries = journal.entries(run_id)
+            paused = entries[-1].event
+
+            if not isinstance(paused, JournalRunPaused):
+                continue
+
+            invocation_id = entries[0].invocation_id
+            runs.append(
+                PausedRun(
+                    run_id=run_id,
+                    workflow_id=entries[0].workflow_id,
+                    invocation_id=invocation_id,
+                    paused_at=paused.paused_at,
+                    command=(
+                        f"azathoth run resume {run_id}"
+                        if invocation_id is None
+                        else f"azathoth invocation resume {invocation_id}"
+                    ),
+                )
+            )
+
+        return PausedRuns(agent_id=agent_id, runs=tuple(runs))
 
     def create(
         self,

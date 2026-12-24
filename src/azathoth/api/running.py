@@ -143,10 +143,12 @@ from azathoth.tools import (
     refused_tool_side_effects,
 )
 from azathoth.workflows import (
+    AGENT_HALT_CODES,
     WORKFLOW_INPUT_EVENT_TYPE,
     InvocationIdempotency,
     JournalRunStarted,
     ProductionInvocationResult,
+    RunAgentPausedError,
     RunChild,
     RunJournalEntry,
     RunLeaseError,
@@ -1867,6 +1869,21 @@ def _step_readiness(
     return unready.model_copy(update={"ready": True, "models": models})
 
 
+async def _unpaused(
+    run: Coroutine[Any, Any, RunT],
+) -> RunT:
+    """Await a run, reporting one its paused agent stopped as a conflict (ADR 0174).
+
+    Raises:
+        ConflictError: The run stopped because its agent was paused.
+    """
+
+    try:
+        return await run
+    except RunAgentPausedError as exc:
+        raise ConflictError(str(exc)) from exc
+
+
 async def _until_cancelled(
     run: Coroutine[Any, Any, RunT],
     cancel: CancellationToken | None,
@@ -1875,9 +1892,11 @@ async def _until_cancelled(
 
     Raises:
         RunCancelledError: The token was cancelled before the run finished.
+        ConflictError: The run stopped because the agent its tree acts for
+            was paused; it resumes once the agent does (ADR 0174).
     """
 
-    task = asyncio.ensure_future(run)
+    task = asyncio.ensure_future(_unpaused(run))
 
     if cancel is None:
         return await task
@@ -2040,9 +2059,10 @@ def _halt(
         and (run.halting_step_id is None or step.step_id == run.halting_step_id)
     )
     failure = failed.attempts[-1].failure
+    halted_for = None if failure is None else AGENT_HALT_CODES.get(failure.exception_type)
 
     return RunError(
-        code="workflow_execution_failed",
+        code="workflow_execution_failed" if halted_for is None else halted_for,
         step_id=failed.step_id,
         exception_type=failure.exception_type if failure is not None else None,
         message=failure.message if failure is not None else "The step failed.",

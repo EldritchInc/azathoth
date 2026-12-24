@@ -149,6 +149,8 @@ from azathoth.api.models import (
     OptimizationGeneration,
     OptimizationSummary,
     OptimizedStep,
+    PausedRun,
+    PausedRuns,
     PortfolioEntry,
     PortfolioRemoval,
     ProductionDependent,
@@ -270,6 +272,8 @@ from azathoth.workflows.replaying import ReplayMode
 
 __all__ = [
     "AgentHistory",
+    "PausedRun",
+    "PausedRuns",
     "AgentList",
     "Agents",
     "BenchmarkEvent",

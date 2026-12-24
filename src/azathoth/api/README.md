@@ -808,6 +808,7 @@ ended for ever.
 | `agents.list(*, ended=False)` | `AgentList`: every `Agent`, oldest first, the ended ones only when asked for. |
 | `agents.get(agent_id)` | The `Agent` as it stands, ended or not. |
 | `agents.history(agent_id)` | `AgentHistory`: the `Agent` and every `AgentChange` made to it, oldest first. |
+| `agents.paused_runs(agent_id)` | `PausedRuns`: each `PausedRun` the agent's pause stopped and nothing has resumed, oldest first, with the command that resumes it. |
 | `agents.create(name, *, agent_id=None)` | Creates an active agent, under a new ID unless one is named, and returns it. |
 | `agents.pause(agent_id, *, reason=None)` | Pauses an active agent, and returns it. |
 | `agents.resume(agent_id, *, reason=None)` | Resumes a paused or stopped agent, and returns it. |
@@ -823,6 +824,23 @@ never changed, nor its slice written, again. No agent with the ID is a
 an ended agent, a `ConflictError`; a name or reason refused, an
 `InvalidArgumentError`. On a remote, reading is `read_agents`, and creating
 and changing is `manage_agents`, one of the actions of high privilege.
+
+A run that acts for an agent checks it before each step (ADR 0174). While
+the agent is active, the run carries on. Once it is paused, a root run
+stops there, unfinished, as a `ConflictError` from the call that ran it:
+
+```text
+Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
+```
+
+A child carries on, and its root stops before its own next step.
+`paused_runs` names the runs stopped so; resume each with `runs.resume`, or
+`invocations.resume` for one that executes an invocation, once the agent is
+no longer paused, as `azathoth agent resume`, `stop` and `end` do. A run
+whose agent is stopped or ended, root or child, halts before its next step:
+that step fails with `RunAgentStoppedError` or `RunAgentEndedError`, the
+rest of its layer is skipped, and its `RunError` is `agent_stopped` or
+`agent_ended`.
 
 ## Invocations
 
@@ -1217,6 +1235,7 @@ refused.
 | `agents.list` | `read_agents` |  | `agent_read` |
 | `agents.get` | `read_agents` |  | `agent_read` |
 | `agents.history` | `read_agents` |  | `agent_read` |
+| `agents.paused_runs` | `read_agents` |  | `agent_read` |
 | `agents.create` | `manage_agents` |  | `agent_created` |
 | `agents.pause` | `manage_agents` |  | `agent_paused` |
 | `agents.resume` | `manage_agents` |  | `agent_resumed` |

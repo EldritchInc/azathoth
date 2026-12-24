@@ -3,6 +3,11 @@
 `azathoth agent list`, `show` and `history` read the instance's agents;
 `create` creates one; `pause`, `resume`, `stop` and `end` change one. Each
 asks the service API's `agents`, here or on a remote.
+
+Once a change leaves the agent no longer paused, every run its pause
+stopped is resumed, as `run resume` or `invocation resume` resumes it: a
+run of an active agent carries on, and one of a stopped or ended agent
+halts before its next step.
 """
 
 import sys
@@ -17,12 +22,14 @@ from azathoth.agents import Agent, AgentChange
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.context import writer_phrase
 from azathoth.cli.dispatching.agents import AgentHandlers
+from azathoth.cli.output_format import WorkflowOutputFormat
 from azathoth.cli.parsing.agents import (
     AGENT_END_ACTION,
     AGENT_PAUSE_ACTION,
     AGENT_RESUME_ACTION,
     AGENT_STOP_ACTION,
 )
+from azathoth.cli.resumption import resume_invocation, resume_run
 from azathoth.cli.service import service_instance
 
 T = TypeVar("T")
@@ -212,7 +219,38 @@ def agent_change(
 
     print(f"{_CHANGED[action]} agent {agent.id} at revision {agent.revision}.")
 
-    return 0
+    if action == AGENT_PAUSE_ACTION:
+        return 0
+
+    return resume_paused_runs(agent.id)
+
+
+def resume_paused_runs(
+    agent_id: UUID,
+) -> int:
+    """Resume every run the agent's pause stopped, each reported as `run resume` reports it.
+
+    Returns 1 when any of them could not be resumed or failed, else 0.
+    """
+
+    paused = _asked(lambda agents: agents.paused_runs(agent_id))
+
+    if paused is None:
+        return 1
+
+    status = 0
+
+    for run in paused.runs:
+        print(f"Resuming run {run.run_id}, paused for agent {agent_id}.")
+
+        resumed = (
+            resume_run(run.run_id, output=WorkflowOutputFormat.TEXT)
+            if run.invocation_id is None
+            else resume_invocation(run.invocation_id, output=WorkflowOutputFormat.TEXT)
+        )
+        status = max(status, resumed)
+
+    return status
 
 
 AGENT_HANDLERS = AgentHandlers(
@@ -236,4 +274,5 @@ __all__ = [
     "render_agents",
     "render_change",
     "render_history",
+    "resume_paused_runs",
 ]

@@ -9,6 +9,8 @@ they happen:
   one with the whole `WorkflowStepAttempt`;
 - `layer.committed`: each dependency layer once it commits, with its step
   runs, the events it added to the run's context, and the steps it blocked;
+- `run.paused`: when the run stopped before a layer because the agent its
+  tree acts for was paused, so resuming the agent resumes it (ADR 0174);
 - `run.resumed`: each time another process resumed the run;
 - `run.finished`: when and how the run ended.
 
@@ -115,6 +117,19 @@ class JournalRunResumed(BaseModel):
     resumed_at: datetime
 
 
+class JournalRunPaused(BaseModel):
+    """The run stopped before a layer, because the agent its tree acts for was paused (ADR 0174).
+
+    It is unfinished, and resumes from its journal as any stopped run does.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    type: Literal["run.paused"] = "run.paused"
+    agent_id: UUID
+    paused_at: datetime
+
+
 class JournalRunFinished(BaseModel):
     """The run finished, halted or not."""
 
@@ -132,6 +147,7 @@ RunJournalEvent = Annotated[
     | JournalAttemptStarted
     | JournalAttemptFinished
     | JournalLayerCommitted
+    | JournalRunPaused
     | JournalRunResumed
     | JournalRunFinished,
     Field(discriminator="type"),
@@ -217,6 +233,14 @@ class RunJournalRepository(Protocol):
 
         ...
 
+    def paused_runs(
+        self,
+        agent_id: UUID,
+    ) -> tuple[UUID, ...]:
+        """Return every run paused for an agent and not resumed since, oldest first (ADR 0174)."""
+
+        ...
+
 
 class InMemoryRunJournalRepository:
     """Keep run journals in memory, for tests and short-lived processes."""
@@ -281,6 +305,33 @@ class InMemoryRunJournalRepository:
             for entry in reversed(self._entries)
             if entry.workflow_id == workflow_id and entry.position == 1
         )
+
+    def paused_runs(
+        self,
+        agent_id: UUID,
+    ) -> tuple[UUID, ...]:
+        """Return every run paused for an agent and not resumed since, oldest first (ADR 0174)."""
+
+        last: dict[UUID, RunJournalEntry] = {}
+
+        for entry in self._entries:
+            if entry.run_id not in last or entry.position > last[entry.run_id].position:
+                last[entry.run_id] = entry
+
+        return tuple(
+            entry.run_id
+            for entry in sorted(last.values(), key=lambda entry: entry.recorded_at)
+            if is_paused_for(entry, agent_id)
+        )
+
+
+def is_paused_for(
+    entry: RunJournalEntry,
+    agent_id: UUID,
+) -> bool:
+    """Return whether a journal's last entry says its run is paused for an agent."""
+
+    return isinstance(entry.event, JournalRunPaused) and entry.event.agent_id == agent_id
 
 
 Clock: TypeAlias = Callable[[], datetime]
@@ -476,6 +527,7 @@ __all__ = [
     "JournalLayerCommitted",
     "JournalMemoryRead",
     "JournalRunFinished",
+    "JournalRunPaused",
     "JournalRunResumed",
     "JournalRunStarted",
     "RunJournalEntry",
@@ -487,5 +539,6 @@ __all__ = [
     "journaled_citations",
     "journaled_extractions",
     "journaled_initial_context",
+    "is_paused_for",
     "journaled_run_cost",
 ]

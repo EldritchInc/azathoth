@@ -249,6 +249,7 @@ def test_the_readme_names_every_entry_type_in_order() -> None:
         "attempt.started",
         "attempt.finished",
         "layer.committed",
+        "run.paused",
         "run.resumed",
         "run.finished",
     ]

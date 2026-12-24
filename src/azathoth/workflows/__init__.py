@@ -326,6 +326,13 @@ from azathoth.workflows.rollback import (
     WorkflowRollbackError,
     roll_back_workflow_production,
 )
+from azathoth.workflows.run_agents import (
+    AGENT_HALT_CODES,
+    RunAgentEndedError,
+    RunAgentPausedError,
+    RunAgentStoppedError,
+    agent_halt,
+)
 from azathoth.workflows.run_children import (
     InMemoryRunChildRepository,
     RunChild,
@@ -347,6 +354,7 @@ from azathoth.workflows.run_journal import (
     JournalLayerCommitted,
     JournalMemoryRead,
     JournalRunFinished,
+    JournalRunPaused,
     JournalRunResumed,
     JournalRunStarted,
     RunJournalEntry,
@@ -537,6 +545,11 @@ from azathoth.workflows.value import (
 )
 
 __all__ = [
+    "AGENT_HALT_CODES",
+    "RunAgentEndedError",
+    "RunAgentStoppedError",
+    "RunAgentPausedError",
+    "agent_halt",
     "BENCHMARK_INPUT_PRODUCER",
     "CITATIONS_EVIDENCE_LABEL",
     "CITED_RATIONALE",
@@ -551,6 +564,7 @@ __all__ = [
     "JournalMemoryRead",
     "JournalLayerCommitted",
     "JournalRunFinished",
+    "JournalRunPaused",
     "JournalRunResumed",
     "RecordedStepFailure",
     "RunFinishedError",

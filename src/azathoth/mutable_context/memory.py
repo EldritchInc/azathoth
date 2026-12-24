@@ -24,7 +24,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final
+from typing import TYPE_CHECKING, Final, Protocol
+from uuid import UUID
 
 from pydantic import JsonValue
 
@@ -39,6 +40,9 @@ from azathoth.mutable_context.shapes import (
 from azathoth.mutable_context.storage import ContextRepository
 from azathoth.wiki import Reader, WikiAccess
 
+if TYPE_CHECKING:
+    from azathoth.agents import Agent
+
 ENVIRONMENT_MEMORY_MODULE: Final = "azathoth.cli.memory"
 """The module that opens the memory Azathoth's environment configures."""
 
@@ -48,16 +52,41 @@ NO_AGENT_REFUSAL: Final = "A run that acts for no agent has no agent's slice of 
 _ACTIVE: ContextVar["MemoryAccess | None"] = ContextVar("azathoth_active_memory", default=None)
 
 
+class AgentReader(Protocol):
+    """Find an agent by its ID, as a run checks the agent its tree acts for (ADR 0174)."""
+
+    def agent(
+        self,
+        agent_id: UUID,
+    ) -> "Agent | None":
+        """Return the agent with this ID, or None."""
+
+        ...
+
+
 class MemoryAccess:
-    """Reach the wiki and the mutable context a step reads."""
+    """Reach the wiki and the mutable context a step reads, and the agents runs act for.
+
+    Without agents, a run never checks the agent its tree acts for.
+    """
 
     def __init__(
         self,
         wiki: WikiAccess,
         context: ContextRepository,
+        agents: AgentReader | None = None,
     ) -> None:
         self._wiki = wiki
         self._context = context
+        self._agents = agents
+
+    @property
+    def agents(
+        self,
+    ) -> AgentReader | None:
+        """Return the agents runs act for, if this memory reaches them (ADR 0174)."""
+
+        return self._agents
 
     @property
     def wiki(
@@ -254,6 +283,7 @@ def context_lines(
 __all__ = [
     "ENVIRONMENT_MEMORY_MODULE",
     "NO_AGENT_REFUSAL",
+    "AgentReader",
     "ContextReach",
     "ContextScope",
     "ContextScopeError",

@@ -471,6 +471,14 @@ A run that completes has succeeded, even when steps whose failure policy
 tolerates failure failed along the way. A run fails only when it halts: a
 `fail_workflow` step failed and the run stopped.
 
+A run that acts for an agent checks it before each layer, through the
+agents its `MemoryAccess` reaches (ADR 0174). A paused agent stops a root
+run there with `RunAgentPausedError`, journaled as `run.paused` and
+unfinished, while a child carries on; a stopped or ended agent, or one that
+cannot be found, halts a run of any depth there, as a failed step halts it:
+the layer's first step fails with `RunAgentStoppedError` or
+`RunAgentEndedError`, and the layer's other steps are skipped.
+
 ```text
 failure under continue or skip_dependents   run completes   succeeded
 failure under fail_workflow                 run halts       failed
@@ -552,6 +560,7 @@ invocation it executes, if any:
 | `attempt.started` | Before each attempt of a step executes. |
 | `attempt.finished` | After each attempt, with the whole `WorkflowStepAttempt`. |
 | `layer.committed` | Once a layer commits: its step runs, the events it added to the run's context, and every step blocked so far. |
+| `run.paused` | The run stopped before a layer, because the agent its tree acts for was paused (ADR 0174). |
 | `run.resumed` | Each time a process resumes the run. |
 | `run.finished` | When the run ends: when, and whether and where it halted. |
 

@@ -195,7 +195,12 @@ from azathoth.providers import (
     ProviderSetupError,
 )
 from azathoth.worker import WorkerError
-from azathoth.workflows import RunJournalError, RunLeaseError, RunResumeError
+from azathoth.workflows import (
+    RunAgentPausedError,
+    RunJournalError,
+    RunLeaseError,
+    RunResumeError,
+)
 
 
 def main(
@@ -276,6 +281,7 @@ def main(
         RunJournalError,
         RunLeaseError,
         RunResumeError,
+        RunAgentPausedError,
         WorkerError,
         InputUnavailableError,
         ContentStoreError,
@@ -291,7 +297,8 @@ def main(
         # whose models cannot be discovered (ADR 0103). So does a child
         # whose lineage is not valid, or that would be nested too deeply
         # (ADR 0104). So does a run that could not be journaled, lost its
-        # lease, or cannot be resumed (ADR 0105): it stays unfinished. So
+        # lease, or cannot be resumed (ADR 0105): it stays unfinished, as
+        # does a run its paused agent stopped (ADR 0174). So
         # does a worker without its extra, whose queue cannot be used, or
         # whose heartbeat cannot be written (ADR 0107), or that cannot
         # reach S3 for an input it is allowed to read (ADR 0108). So does

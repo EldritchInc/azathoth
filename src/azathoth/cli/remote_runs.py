@@ -230,7 +230,7 @@ def run_record(
 
     error = result.error
 
-    if error is not None and error.code == "workflow_execution_failed":
+    if error is not None and error.step_id is not None:
         return {
             "type": ERROR_RECORD_TYPE,
             "run_id": str(result.run_id),

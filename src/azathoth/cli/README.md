@@ -4580,6 +4580,27 @@ lineage. A run for an agent no agent is, or one not active, starts nothing:
 Agent <AGENT_ID> is paused, so no run is started for it.
 ```
 
+A run that acts for an agent checks it before each step. Pausing the agent
+stops a root run there, unfinished; a child carries on, and its root stops
+before its own next step:
+
+```text
+Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
+```
+
+Stopping or ending the agent halts a run, root or child, before its next
+step: that step fails with `RunAgentStoppedError` or `RunAgentEndedError`,
+and the rest of its layer is skipped. Once `agent resume`, `stop` or `end`
+leaves the agent no longer paused, it resumes every run the pause stopped,
+reporting each as `run resume` or `invocation resume` does, after saying
+which: a run of a resumed agent carries on, and one of a stopped or ended
+agent halts. It exits with status 1 when any of them fails:
+
+```text
+Resumed agent <AGENT_ID> at revision 3.
+Resuming run <RUN_ID>, paused for agent <AGENT_ID>.
+```
+
 `--output json` prints the service API's `AgentList`, `Agent` or
 `AgentHistory`. A change an agent's status does not allow, and an ID already
 given, are refused saying why. Given `--remote`, `list`, `show` and

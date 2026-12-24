@@ -550,6 +550,7 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("agents.list", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.get", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.history", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
+    ServiceCall("agents.paused_runs", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.create", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_CREATED,)),
     ServiceCall("agents.pause", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_PAUSED,)),
     ServiceCall("agents.resume", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_RESUMED,)),

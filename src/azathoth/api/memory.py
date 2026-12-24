@@ -45,9 +45,13 @@ def access_of(
 def memory_of(
     repositories: Repositories,
 ) -> MemoryAccess:
-    """Return the memory a step of these repositories reads: their wiki and mutable context."""
+    """Return the memory a step of these repositories reads: their wiki and mutable context.
 
-    return MemoryAccess(access_of(repositories), repositories.context)
+    It reaches their agents too, so a run checks the agent its tree acts for
+    (ADR 0174).
+    """
+
+    return MemoryAccess(access_of(repositories), repositories.context, repositories.agents)
 
 
 __all__ = [
