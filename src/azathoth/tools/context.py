@@ -5,7 +5,9 @@ A context implementation names one of the engine's operations: `get` or
 instance's slice as the step's run reads, through the wiki's grants, and
 writes it as the step, labelled at least as sensitive as the run. A step of
 a tree not started for production writes its tree's own slice instead, and
-reads the instance's values with its tree's over them. The
+reads the instance's values with its tree's over them. Given `slice:
+"agent"`, either reaches the slice of the agent the step's tree acts for in
+the same way, and is refused in a tree that acts for none (ADR 0174). The
 memory used is the one made current inside `providing_memory`; otherwise,
 the one Azathoth's own environment configures.
 
@@ -20,19 +22,20 @@ from pydantic import JsonValue, ValidationError
 
 from azathoth.context import active_step_lineage
 from azathoth.mutable_context import (
-    CONTEXT_INSTANCE_SLICE,
     ContextWriter,
     check_key,
 )
 from azathoth.mutable_context.memory import (
+    ContextReach,
+    ContextScope,
+    ContextScopeError,
     MemoryAccess,
     active_memory,
     context_lines,
+    context_reach,
     environment_memory,
     read_target,
-    tree_slice,
     visible_values,
-    written_slice,
 )
 from azathoth.revisions import json_digest
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
@@ -76,6 +79,34 @@ def _refused(
         return str(exc.errors()[0]["msg"]).removeprefix("Value error, ")
 
     return str(exc)
+
+
+def _reach(
+    implementation: ToolImplementation,
+    inputs: dict[str, JsonValue],
+) -> ContextReach:
+    """Return the slices the running step reaches, of the instance's or its agent's.
+
+    Raises:
+        ToolExecutionError: The slice named is neither, or is the agent's in a
+            tree that acts for no agent.
+    """
+
+    step = active_step_lineage()
+    named = inputs.get("slice", ContextScope.INSTANCE.value)
+
+    try:
+        scope = ContextScope(str(named))
+    except ValueError as exc:
+        raise ToolExecutionError(
+            f"Tool implementation {implementation.id} was given slice {named!r}; a step reaches "
+            "the `instance` slice or its `agent`'s."
+        ) from exc
+
+    try:
+        return context_reach(step, scope)
+    except ContextScopeError as exc:
+        raise ToolExecutionError(str(exc)) from exc
 
 
 class ContextToolExecutor:
@@ -127,10 +158,13 @@ class ContextToolExecutor:
 
         assert key is None or isinstance(key, str)
 
+        reach = _reach(implementation, inputs)
+
         if implementation.entrypoint == CONTEXT_GET_OPERATION:
-            over = tree_slice(step)
             context = access.context
-            shown = visible_values(context, access.wiki.reader(step), key=key, over=over)
+            shown = visible_values(
+                context, access.wiki.reader(step), key=key, over=reach.over, read=reach.read
+            )
             text = "\n".join(context_lines(shown, key=key))
 
             return {
@@ -138,14 +172,14 @@ class ContextToolExecutor:
                 "text": text,
                 "read": read_record(
                     "context",
-                    read_target(key=key, over=over),
-                    revision=context.revision(CONTEXT_INSTANCE_SLICE),
+                    read_target(key=key, over=reach.over, read=reach.read),
+                    revision=context.revision(reach.read),
                     shown=text,
                 ),
             }
 
         if implementation.entrypoint == CONTEXT_SET_OPERATION:
-            return {"value": self._set(implementation, inputs, access, key)}
+            return {"value": self._set(implementation, inputs, access, key, reach)}
 
         raise ToolExecutionError(
             f"Tool implementation {implementation.id} names operation "
@@ -158,6 +192,7 @@ class ContextToolExecutor:
         inputs: dict[str, JsonValue],
         access: MemoryAccess,
         key: str | None,
+        reach: ContextReach,
     ) -> JsonValue:
         """Set one key as the running step, labelled at least as the run is, and return it.
 
@@ -200,7 +235,7 @@ class ContextToolExecutor:
 
         try:
             written = access.context.set_value(
-                written_slice(step),
+                reach.written,
                 key,
                 inputs["value"],
                 written_by=ContextWriter.of_run(step.step.run_id, step.step.step_id),

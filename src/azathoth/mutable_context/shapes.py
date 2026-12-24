@@ -5,7 +5,8 @@ it. The instance has a slice of its own, `instance`. An agent's slice is
 `agent:` and the agent's ID, so agents add slices without changing what a
 slice is. A tree of runs not started for production keeps what its steps
 write in a slice of its own, `run:` and its root run's ID, which no other
-tree reads.
+tree reads; when it acts for an agent, what it writes to the agent's slice
+goes in `run:`, its root run's ID, `/agent:` and the agent's ID (ADR 0174).
 
 A value is any JSON value, null included, filed in compartments and given a
 label as wiki evidence is, so one grant decides who may read both. What a
@@ -49,9 +50,12 @@ MAX_CONTEXT_VALUE_LENGTH: Final = 65_536
 RUN_SLICE_PREFIX: Final = "run:"
 """What begins the slice of a tree not started for production: `run:` and its root run's ID."""
 
+TREE_AGENT_SEPARATOR: Final = "/"
+"""What parts a tree's slice from the agent's it holds a tree's writes to: `run:<ID>/agent:<ID>`."""
+
 SLICE_REFUSAL: Final = (
-    "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
-    "got {slice!r}."
+    "A context slice is `instance`, `agent:` and an agent's ID, `run:` and a run's ID, or a "
+    "run's slice, `/` and an agent's; got {slice!r}."
 )
 """Why a slice is refused."""
 
@@ -94,10 +98,19 @@ def run_slice(
     return f"{RUN_SLICE_PREFIX}{run_id}"
 
 
+def run_agent_slice(
+    run_id: UUID,
+    agent_id: UUID,
+) -> str:
+    """Return the slice a tree not started for production writes an agent's values to."""
+
+    return f"{run_slice(run_id)}{TREE_AGENT_SEPARATOR}{agent_slice(agent_id)}"
+
+
 def is_run_slice(
     slice_id: str,
 ) -> bool:
-    """Return whether a slice is a tree's, `run:` and its root run's ID."""
+    """Return whether a slice is a tree's: `run:` and its root run's ID, maybe with an agent's."""
 
     return slice_id.startswith(RUN_SLICE_PREFIX)
 
@@ -122,7 +135,7 @@ def _names_an_id(
 def check_slice(
     slice_id: str,
 ) -> str:
-    """Return a slice that is the instance's, an agent's, or a tree's.
+    """Return a slice that is the instance's, an agent's, a tree's, or a tree's of an agent's.
 
     Raises:
         ValueError: It is none of them, or names an agent or a run by
@@ -131,6 +144,15 @@ def check_slice(
 
     if slice_id == CONTEXT_INSTANCE_SLICE or any(
         _names_an_id(slice_id, prefix) for prefix in (AGENT_SLICE_PREFIX, RUN_SLICE_PREFIX)
+    ):
+        return slice_id
+
+    tree, separator, agent = slice_id.partition(TREE_AGENT_SEPARATOR)
+
+    if (
+        separator
+        and _names_an_id(tree, RUN_SLICE_PREFIX)
+        and _names_an_id(agent, AGENT_SLICE_PREFIX)
     ):
         return slice_id
 

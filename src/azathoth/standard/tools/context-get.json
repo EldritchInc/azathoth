@@ -2,7 +2,7 @@
   "definition": {
     "id": "c6000000-0000-4000-8000-000000000001",
     "name": "context_get",
-    "description": "Read the mutable context as the run may see it: one key's value, or every value without a key, the lines a model is shown, and what was read at which revision.",
+    "description": "Read the mutable context as the run may see it: one key's value, or every value without a key, the lines a model is shown, and what was read at which revision, of the instance's slice or of the agent's the run acts for.",
     "version": "1.0.0",
     "input_schema": {
       "json_schema": {
@@ -12,6 +12,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "slice": {
+            "type": "string",
+            "enum": [
+              "instance",
+              "agent"
+            ]
           }
         },
         "additionalProperties": false

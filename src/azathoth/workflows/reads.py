@@ -8,6 +8,8 @@ its digests, and a step that declares none serializes as it always did.
 
 A read of the wiki names the subject or question it reads, or the step
 input that holds it, so one workflow can read of whatever its input names.
+A read of the context reads the instance's slice, or, with `slice:
+"agent"`, the slice of the agent the step's run acts for (ADR 0174).
 """
 
 from enum import StrEnum
@@ -26,7 +28,8 @@ from pydantic import (
 )
 
 from azathoth.context import Context
-from azathoth.mutable_context import check_key
+from azathoth.mutable_context import AGENT_SLICE_PREFIX, check_key
+from azathoth.mutable_context.memory import ContextScope
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE, template_variables
 from azathoth.wiki.pages import MAX_TOPIC_DEPTH
 from azathoth.wiki.recall import MAX_RECALLED
@@ -191,10 +194,33 @@ class RecallRead(_Read):
 
 
 class ContextRead(_Read):
-    """Read the mutable context the run reads: one key's value, or every value without one."""
+    """Read the mutable context the run reads: one key's value, or every value without one.
+
+    `slice` is `agent` for the slice of the agent the run acts for; a read
+    of the instance's names none, so it is kept as it always was.
+    """
 
     kind: Literal[MemoryReadKind.CONTEXT] = MemoryReadKind.CONTEXT
     key: str | None = None
+    slice: ContextScope | None = None
+
+    @field_validator("slice")
+    @classmethod
+    def instance_named_as_none(
+        cls,
+        scope: ContextScope | None,
+    ) -> ContextScope | None:
+        """Keep a read of the instance's slice as one that names no slice."""
+
+        return None if scope is ContextScope.INSTANCE else scope
+
+    @property
+    def scope(
+        self,
+    ) -> ContextScope:
+        """Return whose slice the read reads."""
+
+        return self.slice or ContextScope.INSTANCE
 
     @field_validator("key")
     @classmethod
@@ -260,7 +286,13 @@ def describe_recorded(
 
     if read.kind is MemoryReadKind.CONTEXT:
         key = target.get("key") if isinstance(target, dict) else None
-        what = "every value of the context" if key is None else f"the context's value of {key}"
+        read_slice = target.get("slice") if isinstance(target, dict) else None
+        whose = (
+            "the agent's context"
+            if isinstance(read_slice, str) and read_slice.startswith(AGENT_SLICE_PREFIX)
+            else "the context"
+        )
+        what = f"every value of {whose}" if key is None else f"{whose}'s value of {key}"
     elif read.kind is MemoryReadKind.RECALL:
         what = f"what the wiki recalls of {target!r}"
     else:
@@ -307,10 +339,9 @@ def describe_read(
     elif isinstance(read, RecallRead):
         asked = f"input {read.asked_input}" if read.asked is None else repr(read.asked)
         what = f"what the wiki recalls of {asked}, at most {_counted(read.limit, 'subject')}"
-    elif read.key is None:
-        what = "every value of the context"
     else:
-        what = f"the context's value of {read.key}"
+        whose = "the agent's context" if read.scope is ContextScope.AGENT else "the context"
+        what = f"every value of {whose}" if read.key is None else f"{whose}'s value of {read.key}"
 
     return f"{read.variable}: {what}, up to {_counted(read.max_tokens, 'token')}"
 

@@ -21,12 +21,16 @@ from azathoth.mutable_context import (
     MAX_CONTEXT_KEY_LENGTH,
     MAX_CONTEXT_VALUE_LENGTH,
     RUN_SLICE_PREFIX,
+    TREE_AGENT_SEPARATOR,
     ContextValue,
     ContextWrite,
     ContextWriteKind,
     ContextWriter,
+    agent_of,
     agent_slice,
+    check_slice,
     is_run_slice,
+    run_agent_slice,
     run_slice,
 )
 from azathoth.revisions import Author
@@ -83,8 +87,34 @@ def test_a_trees_slice_is_its_root_runs_id() -> None:
     assert not is_run_slice(agent_slice(AGENT))
 
 
+def test_a_trees_slice_of_an_agents_is_its_root_runs_and_the_agents_ids() -> None:
+    assert TREE_AGENT_SEPARATOR == "/"
+    assert run_agent_slice(RUN, AGENT) == f"run:{RUN}/agent:{AGENT}"
+    assert write(slice=run_agent_slice(RUN, AGENT)).slice == f"run:{RUN}/agent:{AGENT}"
+    assert check_slice(run_agent_slice(RUN, AGENT)) == f"run:{RUN}/agent:{AGENT}"
+    assert is_run_slice(run_agent_slice(RUN, AGENT))
+    assert agent_of(run_agent_slice(RUN, AGENT)) is None
+
+
 @pytest.mark.parametrize(
-    "slice_id", ["", "agents", "agent:", "agent:not-an-id", "Instance", "run:", "run:not-an-id"]
+    "slice_id",
+    [
+        "",
+        "agents",
+        "agent:",
+        "agent:not-an-id",
+        "Instance",
+        "run:",
+        "run:not-an-id",
+        f"run:{RUN}/",
+        f"run:{RUN}/agent:",
+        f"run:{RUN}/agent:not-an-id",
+        f"run:{RUN}/run:{AGENT}",
+        f"agent:{AGENT}/run:{RUN}",
+        f"run:{RUN}/agent:{AGENT}/agent:{AGENT}",
+        f"instance/agent:{AGENT}",
+        f"run:{RUN}/agent:{str(AGENT).upper()}",
+    ],
 )
 def test_any_other_slice_is_refused(slice_id: str) -> None:
     with pytest.raises(ValidationError, match="A context slice is `instance`, `agent:`"):

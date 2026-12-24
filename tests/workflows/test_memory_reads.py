@@ -460,7 +460,7 @@ def test_a_trial_trees_context_read_shows_its_own_values_over_the_instances(
             access=memory,
             reader=alices(memory),
             at=NOW,
-            over=tree_slice(trial),
+            lineage=trial,
         )
     ]
 

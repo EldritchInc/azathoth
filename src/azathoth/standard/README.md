@@ -137,6 +137,14 @@ run's ID, in any other; the last writer wins, and the `value`
 it returns is the one kept, with the slice's revision. A step retried sets
 its key again, and every write is kept.
 
+Both take `slice`, `instance` unless given. Given `agent`, they reach the
+slice of the agent the step's run acts for, `agent:` and its ID, instead
+of the instance's, in the same way: a tree not started for production
+writes `run:`, its root run's ID, `/agent:` and the agent's ID, and reads
+the agent's values with those over them (ADR 0174). In a run that acts
+for no agent, either fails with `A run that acts for no agent has no
+agent's slice of the context.`
+
 ## The Composition Tools
 
 `run_workflow`, `loop_workflow` and `map_workflow` each have two

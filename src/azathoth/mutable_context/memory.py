@@ -9,6 +9,12 @@ slice of the context. A step of any other tree, a benchmark, an experiment
 or a run not invoked, writes its tree's own slice, and reads the instance's
 values with its tree's over them, so what it writes never reaches another
 tree.
+
+A step of a tree that acts for an agent may reach the agent's slice instead
+of the instance's, in the same way: production's reads and writes it, and
+any other tree writes its own slice of the agent's and reads the agent's
+values with it over them (ADR 0174). A tree that acts for no agent has no
+agent's slice to reach.
 """
 
 import importlib
@@ -16,17 +22,28 @@ import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
+from enum import StrEnum
 from typing import Final
 
 from pydantic import JsonValue
 
 from azathoth.context import RunLineage, StepLineage
-from azathoth.mutable_context.shapes import CONTEXT_INSTANCE_SLICE, ContextValue, run_slice
+from azathoth.mutable_context.shapes import (
+    CONTEXT_INSTANCE_SLICE,
+    ContextValue,
+    agent_slice,
+    run_agent_slice,
+    run_slice,
+)
 from azathoth.mutable_context.storage import ContextRepository
 from azathoth.wiki import Reader, WikiAccess
 
 ENVIRONMENT_MEMORY_MODULE: Final = "azathoth.cli.memory"
 """The module that opens the memory Azathoth's environment configures."""
+
+NO_AGENT_REFUSAL: Final = "A run that acts for no agent has no agent's slice of the context."
+"""Why a run that acts for no agent cannot reach an agent's slice."""
 
 _ACTIVE: ContextVar["MemoryAccess | None"] = ContextVar("azathoth_active_memory", default=None)
 
@@ -92,6 +109,69 @@ def environment_memory() -> MemoryAccess:
     return access
 
 
+class ContextScope(StrEnum):
+    """Whose slice of the context a step reaches: the instance's, or its tree's agent's."""
+
+    INSTANCE = "instance"
+    AGENT = "agent"
+
+
+class ContextScopeError(ValueError):
+    """Raised when a step reaches the agent's slice and its tree acts for no agent."""
+
+
+@dataclass(frozen=True)
+class ContextReach:
+    """The slices a step reaches: the one it reads, any it reads over it, and the one it writes.
+
+    `read` is the instance's or the agent's slice; `over` is its tree's own
+    slice of it, when its tree was not started for production, which is the
+    one it writes; otherwise it writes `read`.
+    """
+
+    read: str
+    over: str | None
+
+    @property
+    def written(
+        self,
+    ) -> str:
+        """Return the slice a step writes: its tree's own, else the one it reads."""
+
+        return self.over or self.read
+
+
+def context_reach(
+    lineage: RunLineage | StepLineage | None,
+    scope: ContextScope = ContextScope.INSTANCE,
+) -> ContextReach:
+    """Return the slices a step of this lineage reaches, of the instance's or its agent's.
+
+    A run with no lineage reaches as production does.
+
+    Raises:
+        ContextScopeError: It reaches the agent's slice, and its tree acts for
+            no agent.
+    """
+
+    agent_id = None if lineage is None else lineage.agent_id
+
+    if scope is ContextScope.AGENT and agent_id is None:
+        raise ContextScopeError(NO_AGENT_REFUSAL)
+
+    if scope is ContextScope.AGENT and agent_id is not None:
+        read = agent_slice(agent_id)
+        over = None if lineage is None else run_agent_slice(lineage.root.run_id, agent_id)
+    else:
+        read = CONTEXT_INSTANCE_SLICE
+        over = None if lineage is None else run_slice(lineage.root.run_id)
+
+    if lineage is None or lineage.production:
+        return ContextReach(read=read, over=None)
+
+    return ContextReach(read=read, over=over)
+
+
 def tree_slice(
     lineage: RunLineage | StepLineage | None,
 ) -> str | None:
@@ -100,10 +180,7 @@ def tree_slice(
     A run with no lineage reads and writes as production does.
     """
 
-    if lineage is None or lineage.production:
-        return None
-
-    return run_slice(lineage.root.run_id)
+    return context_reach(lineage).over
 
 
 def written_slice(
@@ -111,7 +188,7 @@ def written_slice(
 ) -> str:
     """Return the slice a step of this lineage writes: its tree's, else the instance's."""
 
-    return tree_slice(lineage) or CONTEXT_INSTANCE_SLICE
+    return context_reach(lineage).written
 
 
 def visible_values(
@@ -120,16 +197,18 @@ def visible_values(
     *,
     key: str | None,
     over: str | None,
+    read: str = CONTEXT_INSTANCE_SLICE,
 ) -> list[tuple[str, JsonValue]]:
-    """Return the instance's values a reader may see, by key, with a tree's over them.
+    """Return the values of a slice a reader may see, by key, with a tree's over them.
 
-    `over` is the tree's slice, when the reader's tree is not production's:
-    a key it holds a value for that the reader may see shows that value.
+    `read` is the slice read, the instance's unless an agent's. `over` is the
+    tree's slice of it, when the reader's tree is not production's: a key it
+    holds a value for that the reader may see shows that value.
     """
 
     held: dict[str, JsonValue] = {}
 
-    for slice_id in (CONTEXT_INSTANCE_SLICE, *((over,) if over is not None else ())):
+    for slice_id in (read, *((over,) if over is not None else ())):
         values: Sequence[ContextValue] = (
             context.values(slice_id)
             if key is None
@@ -147,10 +226,11 @@ def read_target(
     *,
     key: str | None,
     over: str | None,
+    read: str = CONTEXT_INSTANCE_SLICE,
 ) -> dict[str, JsonValue]:
-    """Return what a read of the context read: the instance's slice, a key, and a tree's slice."""
+    """Return what a read of the context read: its slice, a key, and a tree's slice of it."""
 
-    target: dict[str, JsonValue] = {"slice": CONTEXT_INSTANCE_SLICE, "key": key}
+    target: dict[str, JsonValue] = {"slice": read, "key": key}
 
     if over is not None:
         target["over"] = over
@@ -173,9 +253,14 @@ def context_lines(
 
 __all__ = [
     "ENVIRONMENT_MEMORY_MODULE",
+    "NO_AGENT_REFUSAL",
+    "ContextReach",
+    "ContextScope",
+    "ContextScopeError",
     "MemoryAccess",
     "active_memory",
     "context_lines",
+    "context_reach",
     "environment_memory",
     "providing_memory",
     "read_target",

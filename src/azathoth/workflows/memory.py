@@ -4,7 +4,9 @@ The runner reads a step's memory once its inputs are bound, as the step's
 run reads: its caller's compartment, the compartments granted that caller,
 and `everyone`, under the run's label. The wiki and the mutable context are
 read alike, through the same grants. A step of a tree not started for
-production reads the instance's context with its tree's slice over it.
+production reads the instance's context with its tree's slice over it. A
+read of the agent's slice reads the slice of the agent the step's tree acts
+for, the same way, and fails in a tree that acts for none (ADR 0174).
 Each read is rendered as lines a model reads easily, cut to its budget of
 tokens, and lands in the step's context as a `memory.read` event, beside
 its bound inputs, which fills the read's variable when the step's template
@@ -30,16 +32,16 @@ from pydantic import JsonValue
 
 from azathoth.budgets.ceilings import tokens_at_most
 from azathoth.context import Context, ContextEvent, RunLineage, context_sensitivity
-from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE
 from azathoth.mutable_context.memory import (
     ENVIRONMENT_MEMORY_MODULE,
+    ContextScopeError,
     MemoryAccess,
     active_memory,
     context_lines,
+    context_reach,
     environment_memory,
     providing_memory,
     read_target,
-    tree_slice,
     visible_values,
 )
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE, WORKFLOW_INPUT_BOUND_EVENT_TYPE
@@ -335,12 +337,12 @@ class _Reading:
         *,
         reader: Reader,
         at: datetime,
-        over: str | None = None,
+        lineage: RunLineage | None = None,
     ) -> None:
         self._access = access
         self._reader = reader
         self._at = at
-        self._over = over
+        self._lineage = lineage
 
     def _veracity(
         self,
@@ -473,16 +475,28 @@ class _Reading:
         self,
         read: ContextRead,
     ) -> tuple[list[str], JsonValue, int]:
-        """Return the context values the reader may see: one key's, or every one."""
+        """Return the context values the reader may see: one key's, or every one.
+
+        Raises:
+            WorkflowMemoryReadError: It reads the agent's slice, and the run
+                acts for no agent.
+        """
+
+        try:
+            reach = context_reach(self._lineage, read.scope)
+        except ContextScopeError as exc:
+            raise WorkflowMemoryReadError(str(exc)) from exc
 
         context = self._access.context
-        shown = visible_values(context, self._reader, key=read.key, over=self._over)
-        target: JsonValue = read_target(key=read.key, over=self._over)
+        shown = visible_values(
+            context, self._reader, key=read.key, over=reach.over, read=reach.read
+        )
+        target: JsonValue = read_target(key=read.key, over=reach.over, read=reach.read)
 
         return (
             context_lines(shown, key=read.key),
             target,
-            context.revision(CONTEXT_INSTANCE_SLICE),
+            context.revision(reach.read),
         )
 
 
@@ -494,23 +508,24 @@ def read_memory(
     access: MemoryAccess,
     reader: Reader,
     at: datetime,
-    over: str | None = None,
+    lineage: RunLineage | None = None,
 ) -> tuple[ContextEvent, ...]:
     """Read each of a step's reads as `reader`, and return the `memory.read` event of each.
 
-    `over` is the slice of the step's tree, when it was not started for
-    production, whose values a read of the context shows over the
-    instance's.
+    `lineage` is the step's run's: a read of the context reads the slices
+    it reaches, its tree's own over the instance's or its agent's when the
+    tree was not started for production.
 
     Each event names the step, the variable, the read's kind and what it
     read, the revision of the memory it read, the text it fills its variable
     with, the digest of that text, and how many lines were cut to fit.
 
     Raises:
-        WorkflowMemoryReadError: A read's subject or question cannot be read.
+        WorkflowMemoryReadError: A read's subject or question cannot be read,
+            or it reads the agent's slice of a run that acts for none.
     """
 
-    reading = _Reading(access, reader=reader, at=at, over=over)
+    reading = _Reading(access, reader=reader, at=at, lineage=lineage)
     events: list[ContextEvent] = []
 
     for read in reads:
@@ -563,7 +578,7 @@ async def read_step_memory(
         access=access,
         reader=reader,
         at=at,
-        over=tree_slice(lineage),
+        lineage=lineage,
     )
 
     for event in events:

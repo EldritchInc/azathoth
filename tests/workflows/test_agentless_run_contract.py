@@ -60,17 +60,24 @@ READ_DOCUMENT = {"kind": "context", "variable": "held", "key": "tone", "max_toke
 STEP_DIGEST = "037460921fb5424003199202bba632dfc36b1885a82ab8f30c9d115e0abb6a13"
 """The digest of a prompt step that reads one key of the context."""
 
+SLICE_INPUT = {"type": "string", "enum": ["instance", "agent"]}
+"""Whose slice a context tool reaches; a run that acts for no agent reaches the instance's."""
+
 GET_SCHEMA = {
     "type": "object",
-    "properties": {"key": {"type": "string", "minLength": 1, "maxLength": 255}},
+    "properties": {
+        "key": {"type": "string", "minLength": 1, "maxLength": 255},
+        "slice": SLICE_INPUT,
+    },
     "additionalProperties": False,
 }
-"""What `context_get` takes."""
+"""What `context_get` takes: a run that names no slice reads what it read before agents."""
 
 SET_SCHEMA = {
     "type": "object",
     "properties": {
         "key": {"type": "string", "minLength": 1, "maxLength": 255},
+        "slice": SLICE_INPUT,
         "value": {},
         "compartments": {
             "type": "array",
@@ -82,7 +89,7 @@ SET_SCHEMA = {
     "required": ["key", "value"],
     "additionalProperties": False,
 }
-"""What `context_set` takes."""
+"""What `context_set` takes: a run that names no slice writes what it wrote before agents."""
 
 RUN_STARTED_FIELDS = ("type", "workflow_id", "run_id")
 """What the service API says of a run it started."""
@@ -185,7 +192,7 @@ def test_a_step_that_reads_the_context_keeps_its_read_and_digests() -> None:
     assert json_digest(reading_step().model_dump(mode="json")) == STEP_DIGEST
 
 
-def test_the_context_tools_take_what_they_take_today() -> None:
+def test_the_context_tools_take_what_they_took_and_whose_slice() -> None:
     assert schema("context_get") == GET_SCHEMA
     assert schema("context_set") == SET_SCHEMA
 

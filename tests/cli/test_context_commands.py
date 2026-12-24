@@ -177,7 +177,8 @@ def test_a_slice_that_is_no_slice_is_refused(
     assert said(capsys, "context", "list", "--slice", "people") == (
         1,
         "",
-        "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+        "A context slice is `instance`, `agent:` and an agent's ID, `run:` and a run's ID, "
+        "or a run's slice, `/` and an agent's; "
         "got 'people'.\n",
     )
 

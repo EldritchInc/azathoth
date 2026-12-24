@@ -15,7 +15,9 @@ A context is kept in slices. The instance has a slice of its own,
 `instance`. An agent's slice is `agent:` and the agent's ID, so agents add
 slices without changing what a slice is. A tree of runs not started for
 production, a benchmark, an experiment or a run not invoked, writes a
-slice of its own, `run:` and its root run's ID, which no other tree reads. A key is one line of up to 255
+slice of its own, `run:` and its root run's ID, which no other tree reads.
+What such a tree writes to its agent's slice goes in `run:`, its root
+run's ID, `/agent:` and the agent's ID (ADR 0174). A key is one line of up to 255
 characters, with no space around it. A value is any JSON value, null
 included, of up to 65536 characters of compact JSON.
 
@@ -84,6 +86,12 @@ the slice a lineage's tree writes, or none for production's, and
 instance's slice, and is given it rendered as each key and its JSON; the
 standard `context_get` and `context_set` tools read and write it from a
 step at run time, `context_set` writing as the step.
+
+A step of a tree that acts for an agent may instead reach the agent's
+slice, with `slice: "agent"`, in the same way (ADR 0174). `context_reach`
+names the slices a lineage reaches of a `ContextScope`, `instance` or
+`agent`: the one it reads, its tree's own over it, and the one it writes;
+for a tree that acts for no agent, the agent's is a `ContextScopeError`.
 
 `MemoryAccess` holds the wiki and the context a step reads.
 `providing_memory` makes one current for the work inside it, and

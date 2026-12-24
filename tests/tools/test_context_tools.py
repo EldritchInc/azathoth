@@ -67,10 +67,16 @@ def running(
     *,
     production: bool = True,
     root: UUID = ROOT_RUN,
+    agent: UUID | None = None,
 ) -> StepLineage:
-    """Return a step of a run Eris started, production or not, labelled as given."""
+    """Return a step of a run Eris started, production or not, labelled as given.
 
-    return step(production=production, root=root).model_copy(update={"sensitivity": label})
+    Its tree acts for `agent`, when given (ADR 0174).
+    """
+
+    return step(production=production, root=root).model_copy(
+        update={"sensitivity": label, "agent_id": agent}
+    )
 
 
 def execute(
@@ -81,12 +87,13 @@ def execute(
     label: Sensitivity | None = None,
     production: bool = True,
     root: UUID = ROOT_RUN,
+    agent: UUID | None = None,
 ) -> dict[str, JsonValue]:
     """Run one context operation as a step of a tree, production or not, labelled as given."""
 
     async def run() -> dict[str, JsonValue]:
         with (
-            running_step(running(label, production=production, root=root)),
+            running_step(running(label, production=production, root=root, agent=agent)),
             providing_memory(memory),
         ):
             return await ContextToolExecutor().execute(implementation(operation), inputs)
