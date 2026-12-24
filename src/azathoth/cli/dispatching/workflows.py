@@ -17,6 +17,7 @@ from azathoth.cli.parsing import (
     TARGET_COST_ATTRIBUTE,
     TARGET_LATENCY_ATTRIBUTE,
     WORKFLOW_ACTION_ATTRIBUTE,
+    WORKFLOW_AGENT_ATTRIBUTE,
     WORKFLOW_BENCHMARK_ID_ATTRIBUTE,
     WORKFLOW_BUDGET_ATTRIBUTE,
     WORKFLOW_DOCUMENT_ATTRIBUTE,
@@ -185,6 +186,7 @@ def dispatch_workflow_command(
             sensitivity=_sensitivity(arguments),
             replay=ReplayMode(getattr(arguments, WORKFLOW_REPLAY_ATTRIBUTE, ReplayMode.SLOTS)),
             **_budget(arguments),
+            **_agent(arguments),
         )
 
     if action == WORKFLOW_REPLAYS_ACTION:
@@ -307,6 +309,7 @@ def dispatch_workflow_command(
                 getattr(arguments, WORKFLOW_IDEMPOTENCY_KEY_ATTRIBUTE, None),
             ),
             sensitivity=_sensitivity(arguments),
+            **_agent(arguments),
         )
 
     if action == WORKFLOW_PROMOTE_ACTION:
@@ -444,6 +447,16 @@ def _budget(
     budget = cast(float | None, getattr(arguments, WORKFLOW_BUDGET_ATTRIBUTE, None))
 
     return {} if budget is None else {"budget_usd": budget}
+
+
+def _agent(
+    arguments: Namespace,
+) -> dict[str, UUID]:
+    """Return the agent a run or invocation acts for, as the one argument naming it, or none."""
+
+    agent_id = cast(UUID | None, getattr(arguments, WORKFLOW_AGENT_ATTRIBUTE, None))
+
+    return {} if agent_id is None else {"agent_id": agent_id}
 
 
 def _sensitivity(

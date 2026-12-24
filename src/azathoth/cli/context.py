@@ -50,10 +50,10 @@ def _json(
     return json.dumps(value, ensure_ascii=False)
 
 
-def _writer(
+def writer_phrase(
     writer: ContextWriter,
 ) -> str:
-    """Return who made a write."""
+    """Return who made a write or a change, as `by` and whom."""
 
     if writer.author is not None:
         return f"by {writer.author.name}"
@@ -90,7 +90,7 @@ def render_value(
 
     return (
         f"{value.key} = {_json(value.value)}  (revision {value.revision}, "
-        f"{_writer(value.written_by)}, {value.written_at.isoformat()}{_filed(value)})"
+        f"{writer_phrase(value.written_by)}, {value.written_at.isoformat()}{_filed(value)})"
     )
 
 
@@ -120,7 +120,7 @@ def render_write(
 
     return (
         f"{write.revision} {made}  "
-        f"({_writer(write.written_by)}, {write.written_at.isoformat()}{_filed(write)})"
+        f"({writer_phrase(write.written_by)}, {write.written_at.isoformat()}{_filed(write)})"
     )
 
 
@@ -260,4 +260,5 @@ __all__ = [
     "render_value",
     "render_values",
     "render_write",
+    "writer_phrase",
 ]

@@ -546,6 +546,16 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         also=(RESTRICTED_CONTEXT,),
         audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
     ),
+    # Agents
+    ServiceCall("agents.list", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
+    ServiceCall("agents.get", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
+    ServiceCall("agents.history", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
+    ServiceCall("agents.paused_runs", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
+    ServiceCall("agents.create", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_CREATED,)),
+    ServiceCall("agents.pause", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_PAUSED,)),
+    ServiceCall("agents.resume", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_RESUMED,)),
+    ServiceCall("agents.stop", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_STOPPED,)),
+    ServiceCall("agents.end", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_ENDED,)),
     # This instance's own names for remotes
     ServiceCall("remotes.list", served=False),
     ServiceCall("remotes.get", served=False),

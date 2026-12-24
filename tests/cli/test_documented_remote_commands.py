@@ -170,7 +170,7 @@ def test_the_decision_amends_the_one_it_says_and_is_listed() -> None:
         if line.startswith("- Status:")
     )
 
-    assert status.endswith(", ADR 0140")
+    assert status.endswith(", ADR 0140, ADR 0174")
     assert "\n- Status: Accepted\n" in text(ADR)
     assert "(0140-the-command-line-on-a-remote.md)" in text(ADRS / "README.md")
 

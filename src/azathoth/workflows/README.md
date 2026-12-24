@@ -429,7 +429,7 @@ template that no binding fills, cut to at most `max_tokens`:
 | `links` | The pages up to `hops` links from a subject, 1 to 3, 1 unless named. |
 | `topic` | The page of each subject in a topic, `depth` levels deep, 1 to 8, 1 unless named. |
 | `recall` | What the wiki recalls of a question, at most `limit` subjects, 1 to 50, 10 unless named. |
-| `context` | One `key`'s value of the instance's mutable context, or every value. |
+| `context` | One `key`'s value of the instance's mutable context, or every value; with `"slice": "agent"`, of the agent's the run acts for. |
 
 A wiki read names its `subject`, or `subject_input`, the step input that
 holds it; a recall names what it is `asked`, or `asked_input`. A tool step
@@ -443,7 +443,11 @@ run reads: its caller's compartment, the compartments granted that caller,
 and `everyone`, under the run's label, the wiki and the context alike. A
 step of a benchmark, an experiment or a run not invoked, a tree not
 started for production, reads the instance's context with its tree's
-slice, `run:` and its root run's ID, over it. A claim is a line with its scope and value, then its claim ID, confidence and
+slice, `run:` and its root run's ID, over it. A `context` read with
+`"slice": "agent"` reads the slice of the agent the run acts for the same
+way, with a tree's own slice of it, `run:<ROOT_RUN_ID>/agent:<AGENT_ID>`,
+over it, and fails the step in a run that acts for none ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)); a read
+of the instance's names no slice, and is kept as it always was. A claim is a line with its scope and value, then its claim ID, confidence and
 lifetime; a context value is its key and its JSON. A read longer than its
 budget, as `tokens_at_most` counts it, keeps the lines that fit and ends
 saying how many were cut. Each lands in the step's own context as a
@@ -466,6 +470,14 @@ replayed under (ADR 0153), so a step whose memory changed asks anew.
 A run that completes has succeeded, even when steps whose failure policy
 tolerates failure failed along the way. A run fails only when it halts: a
 `fail_workflow` step failed and the run stopped.
+
+A run that acts for an agent checks it before each layer, through the
+agents its `MemoryAccess` reaches (ADR 0174). A paused agent stops a root
+run there with `RunAgentPausedError`, journaled as `run.paused` and
+unfinished, while a child carries on; a stopped or ended agent, or one that
+cannot be found, halts a run of any depth there, as a failed step halts it:
+the layer's first step fails with `RunAgentStoppedError` or
+`RunAgentEndedError`, and the layer's other steps are skipped.
 
 ```text
 failure under continue or skip_dependents   run completes   succeeded
@@ -548,6 +560,7 @@ invocation it executes, if any:
 | `attempt.started` | Before each attempt of a step executes. |
 | `attempt.finished` | After each attempt, with the whole `WorkflowStepAttempt`. |
 | `layer.committed` | Once a layer commits: its step runs, the events it added to the run's context, and every step blocked so far. |
+| `run.paused` | The run stopped before a layer, because the agent its tree acts for was paused (ADR 0174). |
 | `run.resumed` | Each time a process resumes the run. |
 | `run.finished` | When the run ends: when, and whether and where it halted. |
 

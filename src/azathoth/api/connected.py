@@ -43,6 +43,7 @@ from uuid import UUID
 import httpx
 from pydantic import ValidationError
 
+from azathoth.api.agents import Agents
 from azathoth.api.browsing import Benchmarks, Tools, Workflows
 from azathoth.api.budgets import Budgeting
 from azathoth.api.calls import service_call
@@ -691,6 +692,11 @@ class Instance(Protocol):
     ) -> MutableContext: ...
 
     @property
+    def agents(
+        self,
+    ) -> Agents: ...
+
+    @property
     def runs(
         self,
     ) -> Runs: ...
@@ -1033,6 +1039,14 @@ class ConnectedInstance:
         """Read and write the remote's mutable context."""
 
         return cast(MutableContext, self._collection("context"))
+
+    @property
+    def agents(
+        self,
+    ) -> Agents:
+        """Create, read and change the remote's agents."""
+
+        return cast(Agents, self._collection("agents"))
 
     @property
     def runs(

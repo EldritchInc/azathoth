@@ -5,6 +5,7 @@ from pathlib import Path
 from types import TracebackType
 
 import azathoth
+from azathoth.api.agents import Agents
 from azathoth.api.authorship import author_access
 from azathoth.api.browsing import Benchmarks, Tools, Workflows
 from azathoth.api.budgets import Budgeting
@@ -63,7 +64,8 @@ class Azathoth:
     `benchmarks`, `goals`, `models`, `providers`, `portfolio`, `judges`, `runs`,
     `production` and `invocations`; `spend` and `budgets` say what it
     spends and cap it; `wiki` reads, submits to and grants compartments of
-    its wiki; `context` reads and writes its mutable context; `remote`
+    its wiki; `context` reads and writes its mutable context; `agents`
+    creates and changes its agents; `remote`
     names a remote to push to and pull from, and `remotes` the names this
     instance gives remotes.
     """
@@ -149,6 +151,7 @@ class Azathoth:
             self._open_repositories, self._caller, self._author, self._models, self._runs
         )
         self._context = MutableContext(self._open_repositories, self._author)
+        self._agents = Agents(self._open_repositories, self._author)
         self._remotes = Remotes(self._open_repositories)
 
     def __enter__(
@@ -283,6 +286,14 @@ class Azathoth:
         """Read and write this instance's mutable context (ADR 0172)."""
 
         return self._context
+
+    @property
+    def agents(
+        self,
+    ) -> Agents:
+        """Create, read and change this instance's agents (ADR 0174)."""
+
+        return self._agents
 
     @property
     def runs(

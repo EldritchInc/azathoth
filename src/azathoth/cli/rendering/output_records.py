@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from pydantic import JsonValue
 
 from azathoth.workflows import (
+    AGENT_HALT_CODES,
     ProductionInvocationFailure,
     ProductionInvocationResult,
     ProductionInvocationSuccess,
@@ -152,7 +153,7 @@ def workflow_run_record(
         return {
             "type": ERROR_RECORD_TYPE,
             "run_id": str(run.id),
-            "code": WORKFLOW_EXECUTION_FAILED_CODE,
+            "code": AGENT_HALT_CODES.get(failure.exception_type, WORKFLOW_EXECUTION_FAILED_CODE),
             "step_id": str(failed_step.step_id),
             "exception_type": failure.exception_type,
             "message": failure.message,

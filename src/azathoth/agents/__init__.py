@@ -1,0 +1,53 @@
+"""Agents: what an instance knows of each, and every change to one (ADR 0174)."""
+
+from azathoth.agents.shapes import (
+    ALLOWED_FROM,
+    BECOMES,
+    MAX_AGENT_NAME_LENGTH,
+    MAX_REASON_LENGTH,
+    Agent,
+    AgentChange,
+    AgentChangeKind,
+    AgentChangeRefusedError,
+    AgentEndedError,
+    AgentEnding,
+    AgentError,
+    AgentNotFoundError,
+    AgentStatus,
+    changed,
+    check_name,
+    created,
+    run_refusal,
+)
+from azathoth.agents.storage import (
+    AGENT_TABLES,
+    AgentRepository,
+    InMemoryAgentRepository,
+    SqlAgentRepository,
+    SQLiteAgentRepository,
+)
+
+__all__ = [
+    "AGENT_TABLES",
+    "ALLOWED_FROM",
+    "BECOMES",
+    "MAX_AGENT_NAME_LENGTH",
+    "MAX_REASON_LENGTH",
+    "Agent",
+    "AgentChange",
+    "AgentChangeKind",
+    "AgentChangeRefusedError",
+    "AgentEndedError",
+    "AgentEnding",
+    "AgentError",
+    "AgentNotFoundError",
+    "AgentRepository",
+    "AgentStatus",
+    "InMemoryAgentRepository",
+    "SQLiteAgentRepository",
+    "SqlAgentRepository",
+    "changed",
+    "check_name",
+    "created",
+    "run_refusal",
+]

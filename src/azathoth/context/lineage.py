@@ -28,6 +28,7 @@ from pydantic import (
     model_serializer,
 )
 
+from azathoth.context.agent import run_agent
 from azathoth.context.allowance import RunModels, run_models
 from azathoth.context.budget import run_budget
 from azathoth.context.models import Context, ContextEvent
@@ -87,7 +88,8 @@ class _LabelledLineage(BaseModel):
     started as a production invocation, and `caller` who started it; a tree
     that is neither carries neither (ADR 0165). `models` are the models the
     tree's root may use, when it was given them, as the wiki's judge and
-    weigher are (ADR 0169).
+    weigher are (ADR 0169). `agent_id` is the agent the tree acts for, when its
+    root was started for one (ADR 0174).
     """
 
     sensitivity: Sensitivity | None = None
@@ -95,13 +97,14 @@ class _LabelledLineage(BaseModel):
     production: bool = False
     caller: Caller | None = None
     models: RunModels | None = None
+    agent_id: UUID | None = None
 
     @model_serializer(mode="wrap")
     def omit_internal_sensitivity(
         self,
         handler: SerializerFunctionWrapHandler,
     ) -> dict[str, JsonValue]:
-        """Leave out a label, budget, production, caller or models the lineage does not carry."""
+        """Leave out a label, budget, production, caller, models or agent the lineage lacks."""
 
         data: dict[str, JsonValue] = handler(self)
 
@@ -119,6 +122,9 @@ class _LabelledLineage(BaseModel):
 
         if self.models is None:
             data.pop("models", None)
+
+        if self.agent_id is None:
+            data.pop("agent_id", None)
 
         return data
 
@@ -187,6 +193,7 @@ def child_lineage(
         production=step.production,
         caller=step.caller,
         models=step.models,
+        agent_id=step.agent_id,
     )
 
 
@@ -239,6 +246,8 @@ class RunLineage(BaseModel):
     0164). `production` says its tree was started for production, and
     `caller` who started it, if its root recorded them (ADR 0165). `models`
     are the models its tree may use, if its root was given them (ADR 0169).
+    `agent_id` is the agent its tree acts for, if its root was started for
+    one (ADR 0174).
     """
 
     model_config = ConfigDict(
@@ -254,6 +263,7 @@ class RunLineage(BaseModel):
     production: bool = False
     caller: Caller | None = None
     models: RunModels | None = None
+    agent_id: UUID | None = None
 
     def step(
         self,
@@ -277,6 +287,7 @@ class RunLineage(BaseModel):
             production=self.production,
             caller=self.caller,
             models=self.models,
+            agent_id=self.agent_id,
         )
 
 
@@ -314,7 +325,8 @@ def run_lineage(
     any; a child is held to its root's, as its lineage says (ADR 0164). A
     root is production when it was started as a production invocation, and
     its caller is the one its context records; a child's are its root's, as
-    its lineage says, whatever started the child (ADR 0165).
+    its lineage says, whatever started the child (ADR 0165). So is the agent
+    it acts for (ADR 0174).
     The run's label is `context_sensitivity`'s, kept only when the run is not
     internal (ADR 0123).
 
@@ -323,6 +335,7 @@ def run_lineage(
         RunBudgetError: The context's run budget is not one budget.
         RunCallerError: The context's caller is not one caller.
         RunModelsError: The context's models a run may use are not one set.
+        RunAgentError: The context's agent is not one agent.
         ValueError: A sensitivity event holds no label Azathoth knows.
     """
 
@@ -345,6 +358,7 @@ def run_lineage(
             production=started_for_production(context),
             caller=run_caller(context),
             models=run_models(context),
+            agent_id=run_agent(context),
         )
 
     return RunLineage(
@@ -356,6 +370,7 @@ def run_lineage(
         production=lineage.production,
         caller=lineage.caller,
         models=lineage.models,
+        agent_id=lineage.agent_id,
     )
 
 

@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 
 from azathoth import __version__
+from azathoth.cli.parsing.agents import AGENT_COMMAND, add_agent_parser
 from azathoth.cli.parsing.benchmarks import (
     BENCHMARK_ACTION_ATTRIBUTE,
     BENCHMARK_ADD_CASE_ACTION,
@@ -261,6 +262,7 @@ from azathoth.cli.parsing.workflows import (
     TARGET_COST_ATTRIBUTE,
     TARGET_LATENCY_ATTRIBUTE,
     WORKFLOW_ACTION_ATTRIBUTE,
+    WORKFLOW_AGENT_ATTRIBUTE,
     WORKFLOW_BENCHMARK_ID_ATTRIBUTE,
     WORKFLOW_BUDGET_ATTRIBUTE,
     WORKFLOW_COMMAND,
@@ -347,6 +349,8 @@ def build_parser() -> ArgumentParser:
 
     add_context_parser(commands)
 
+    add_agent_parser(commands)
+
     add_init_parser(commands)
     add_job_parser(commands)
     add_worker_parser(commands)
@@ -370,6 +374,8 @@ __all__ = [
     "BUDGET_SHOW_ACTION",
     "BUDGET_WORKFLOW_ATTRIBUTE",
     "CONTEXT_COMMAND",
+    "AGENT_COMMAND",
+    "add_agent_parser",
     "add_budget_parser",
     "add_context_parser",
     "WIKI_COMMAND",
@@ -577,6 +583,7 @@ __all__ = [
     "WORKFLOW_INVOCATIONS_ACTION",
     "WORKFLOW_INVOKE_ACTION",
     "WORKFLOW_LIST_ACTION",
+    "WORKFLOW_AGENT_ATTRIBUTE",
     "WORKFLOW_BUDGET_ATTRIBUTE",
     "WORKFLOW_REPLAY_ATTRIBUTE",
     "WORKFLOW_OPTIMIZE_ACTION",

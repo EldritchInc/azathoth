@@ -2,7 +2,7 @@
   "definition": {
     "id": "c6000000-0000-4000-8000-000000000002",
     "name": "context_set",
-    "description": "Set one key of the mutable context to a JSON value, filed in compartments and labelled at least as the run is; the last writer wins, and every write is kept.",
+    "description": "Set one key of the mutable context, the instance's slice or the agent's the run acts for, to a JSON value, filed in compartments and labelled at least as the run is; the last writer wins, and every write is kept.",
     "version": "1.0.0",
     "input_schema": {
       "json_schema": {
@@ -12,6 +12,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 255
+          },
+          "slice": {
+            "type": "string",
+            "enum": [
+              "instance",
+              "agent"
+            ]
           },
           "value": {},
           "compartments": {

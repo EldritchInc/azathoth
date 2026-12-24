@@ -14,7 +14,8 @@ of the answers models gave, by replay key, and of the runs whose answers are
 never replayed (ADR 0153); version 11 adds the tables of the data labels an
 operator declares each tool implementation may be given, and of the side
 effects the instance refuses tools do (ADR 0163), and every other table
-1.8 adds, through the mutable context's values and writes (ADR 0172). A
+1.8 adds, through the mutable context's values and writes (ADR 0172) and
+agents and their changes (ADR 0174). A
 table added without a new version, or a version that drops a table, fails
 here.
 """
@@ -25,6 +26,7 @@ from uuid import UUID
 
 import pytest
 
+from azathoth.agents import AGENT_TABLES
 from azathoth.budgets import BUDGET_TABLES, MODEL_SPEND_TABLES
 from azathoth.mutable_context import CONTEXT_TABLES
 from azathoth.persistence import (
@@ -146,6 +148,8 @@ VERSION_11_TABLE_NAMES = (
     "wiki_embeddings",
     "context_values",
     "context_writes",
+    "agents",
+    "agent_changes",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
@@ -170,6 +174,7 @@ VERSION_11_TABLES = (
     *BUDGET_TABLES,
     *WIKI_TABLES,
     *CONTEXT_TABLES,
+    *AGENT_TABLES,
 )
 
 VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)

@@ -230,7 +230,7 @@ def run_record(
 
     error = result.error
 
-    if error is not None and error.code == "workflow_execution_failed":
+    if error is not None and error.step_id is not None:
         return {
             "type": ERROR_RECORD_TYPE,
             "run_id": str(result.run_id),
@@ -327,6 +327,7 @@ def run_on_remote(
     sensitivity: Sensitivity | None,
     replay: api.ReplayMode = api.ReplayMode.SLOTS,
     budget_usd: float | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Run a workflow on a remote and report it as `workflow run` reports one here."""
 
@@ -352,6 +353,7 @@ def run_on_remote(
                 sensitivity=sensitivity,
                 replay=replay,
                 budget_usd=budget_usd,
+                agent_id=agent_id,
                 on_event=live,
                 cancel=token,
             )
@@ -499,6 +501,7 @@ def invoke_on_remote(
     output: WorkflowOutputFormat,
     idempotency_key: str | None,
     sensitivity: Sensitivity | None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Invoke a workflow on a remote and report it as `workflow invoke` reports one here."""
 
@@ -525,6 +528,7 @@ def invoke_on_remote(
                 input=invocation_input,
                 sensitivity=sensitivity,
                 idempotency_key=idempotency_key,
+                agent_id=agent_id,
                 on_event=live,
                 cancel=token,
             )

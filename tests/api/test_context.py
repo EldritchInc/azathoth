@@ -21,6 +21,7 @@ from azathoth.mutable_context import (
     ContextWriteKind,
     ContextWriter,
     agent_slice,
+    run_agent_slice,
     run_slice,
 )
 from azathoth.persistence.repositories import open_repositories
@@ -157,6 +158,7 @@ def test_a_null_value_is_a_value(
 def test_an_agents_slice_is_kept_apart_from_the_instances(
     instance: api.Azathoth,
 ) -> None:
+    instance.agents.create("Concierge", agent_id=AGENT)
     instance.context.set("tone", "formal")
     instance.context.set("tone", "brisk", slice=agent_slice(AGENT))
 
@@ -193,6 +195,27 @@ def test_a_trees_slice_is_read_and_never_written(
     assert instance.context.history(slice=run_slice(TREE)).revision == 1
 
 
+def test_a_trees_slice_of_an_agents_is_read_and_never_written(
+    location: str,
+    instance: api.Azathoth,
+) -> None:
+    agent = instance.agents.create("Archivist")
+    tree = run_agent_slice(TREE, agent.id)
+    open_repositories(location).context.set_value(
+        tree,
+        "tone",
+        "trial",
+        written_by=ContextWriter.of_run(TREE),
+        written_at=datetime.now().astimezone(),
+    )
+
+    assert instance.context.get("tone", slice=tree).value == "trial"
+    assert instance.context.list(slice=agent_slice(agent.id)).revision == 0
+
+    with pytest.raises(api.InvalidArgumentError, match=f"Slice {tree} is a run tree's"):
+        instance.context.set("tone", "mine", slice=tree)
+
+
 # Refusals
 
 
@@ -201,7 +224,8 @@ def test_a_trees_slice_is_read_and_never_written(
     [
         (
             lambda context: context.list(slice="people"),
-            "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+            "A context slice is `instance`, `agent:` and an agent's ID, `run:` and a run's ID, "
+            "or a run's slice, `/` and an agent's; "
             "got 'people'.",
         ),
         (
@@ -223,7 +247,8 @@ def test_a_trees_slice_is_read_and_never_written(
         ),
         (
             lambda context: context.unset("tone", slice="agent:someone"),
-            "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+            "A context slice is `instance`, `agent:` and an agent's ID, `run:` and a run's ID, "
+            "or a run's slice, `/` and an agent's; "
             "got 'agent:someone'.",
         ),
         (

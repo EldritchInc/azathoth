@@ -190,6 +190,8 @@ def test_the_catalog_is_every_action_of_adrs_0127_0133_0164_and_0165_in_their_or
         "judge_wiki",
         "read_context",
         "write_context",
+        "read_agents",
+        "manage_agents",
         "manage_tokens",
     ]
 
@@ -238,11 +240,13 @@ def test_actions_are_named_as_messages_name_them() -> None:
         Action.JUDGE_WIKI: "name and run the wiki judge and weigher",
         Action.READ_CONTEXT: "read context",
         Action.WRITE_CONTEXT: "write context",
+        Action.READ_AGENTS: "read agents",
+        Action.MANAGE_AGENTS: "manage agents",
         Action.MANAGE_TOKENS: "manage tokens",
     }
 
 
-def test_five_actions_are_high_privilege() -> None:
+def test_six_actions_are_high_privilege() -> None:
     assert (
         frozenset(
             {
@@ -250,6 +254,7 @@ def test_five_actions_are_high_privilege() -> None:
                 Action.TOOL_FROM_MCP,
                 Action.INSTALL_STANDARD_TOOLS,
                 Action.READ_RESTRICTED,
+                Action.MANAGE_AGENTS,
                 Action.MANAGE_TOKENS,
             }
         )
@@ -260,6 +265,7 @@ def test_five_actions_are_high_privilege() -> None:
         Action.IMPORT_PROCESS_TOOL,
         Action.TOOL_FROM_MCP,
         Action.INSTALL_STANDARD_TOOLS,
+        Action.MANAGE_AGENTS,
         Action.MANAGE_TOKENS,
     ]
 
@@ -331,6 +337,12 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "context_read",
         "context_set",
         "context_unset",
+        "agent_read",
+        "agent_created",
+        "agent_paused",
+        "agent_resumed",
+        "agent_stopped",
+        "agent_ended",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -395,6 +407,12 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.CONTEXT_READ: Action.READ_CONTEXT,
         AuditEventKind.CONTEXT_SET: Action.WRITE_CONTEXT,
         AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
+        AuditEventKind.AGENT_READ: Action.READ_AGENTS,
+        AuditEventKind.AGENT_CREATED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_PAUSED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_RESUMED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_STOPPED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_ENDED: Action.MANAGE_AGENTS,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 

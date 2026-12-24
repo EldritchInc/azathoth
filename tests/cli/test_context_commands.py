@@ -161,6 +161,7 @@ def test_unsetting_a_key_with_no_value_is_refused(
 def test_an_agents_slice_is_named_with_slice(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    said(capsys, "agent", "create", "Concierge", "--id", AGENT.removeprefix("agent:"))
     said(capsys, "context", "set", "tone", '"brisk"', "--slice", AGENT)
 
     assert said(capsys, "context", "list")[1] == "Slice instance, revision 0: no values\n"
@@ -176,7 +177,8 @@ def test_a_slice_that_is_no_slice_is_refused(
     assert said(capsys, "context", "list", "--slice", "people") == (
         1,
         "",
-        "A context slice is `instance`, `agent:` and an agent's ID, or `run:` and a run's ID; "
+        "A context slice is `instance`, `agent:` and an agent's ID, `run:` and a run's ID, "
+        "or a run's slice, `/` and an agent's; "
         "got 'people'.\n",
     )
 

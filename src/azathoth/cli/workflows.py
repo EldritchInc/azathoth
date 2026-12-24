@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from azathoth import api
+from azathoth.agents import run_refusal
 from azathoth.budgets import lowering_refusal
 from azathoth.cli.benchmark_checks import (
     benchmark_has_cases,
@@ -74,7 +75,13 @@ from azathoth.cli.workflow_configuration import (
     list_workflows,
     show_workflow,
 )
-from azathoth.context import Context, create_run_budget_event, create_run_caller_event
+from azathoth.context import (
+    Context,
+    WorkflowLineage,
+    create_run_agent_event,
+    create_run_budget_event,
+    create_run_caller_event,
+)
 from azathoth.inputs import (
     InputProvenance,
     InputResolutionError,
@@ -111,6 +118,7 @@ def run_workflow(
     sensitivity: Sensitivity | None = None,
     replay: ReplayMode = ReplayMode.SLOTS,
     budget_usd: float | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Execute one configured workflow and persist its run as evidence.
 
@@ -152,6 +160,10 @@ def run_workflow(
     user, as its caller; a run another run's step started records none
     (ADR 0165).
 
+    With `agent_id`, the run acts for that agent, which must exist and be
+    active, and so does every child it starts; a run another run's step
+    started acts for its root's agent, and takes none of its own (ADR 0174).
+
     With `--remote`, the run is made on that remote and reported as it is
     here (ADR 0140); a run another run's step started takes no remote.
     """
@@ -176,6 +188,7 @@ def run_workflow(
             sensitivity=sensitivity,
             replay=replay,
             budget_usd=budget_usd,
+            agent_id=agent_id,
         )
 
     return run_traced(
@@ -187,6 +200,7 @@ def run_workflow(
             sensitivity=sensitivity,
             replay=replay,
             budget_usd=budget_usd,
+            agent_id=agent_id,
         )
     )
 
@@ -200,10 +214,19 @@ def _run_workflow(
     sensitivity: Sensitivity | None = None,
     replay: ReplayMode = ReplayMode.SLOTS,
     budget_usd: float | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Execute one configured workflow, tracing it with the given telemetry."""
 
     lineage = parent_lineage(workflow_id)
+
+    if agent_id is not None:
+        refusal = _agent_refusal(agent_id, lineage)
+
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+
+            return 1
 
     if sensitivity is not None and workflow_input is None:
         print(SENSITIVITY_WITHOUT_INPUT_MESSAGE, file=sys.stderr)
@@ -244,6 +267,14 @@ def _run_workflow(
             events=(
                 *context.events,
                 create_run_budget_event(budget_usd, producer=CONFIGURED_RUN_PRODUCER),
+            )
+        )
+
+    if agent_id is not None:
+        context = Context(
+            events=(
+                *context.events,
+                create_run_agent_event(agent_id, producer=CONFIGURED_RUN_PRODUCER),
             )
         )
 
@@ -311,6 +342,20 @@ def _run_workflow(
         output=output,
         writer=writer,
     )
+
+
+def _agent_refusal(
+    agent_id: UUID,
+    lineage: WorkflowLineage | None,
+) -> str | None:
+    """Return why a run or invocation may not act for an agent, or None when it may (ADR 0174)."""
+
+    if lineage is not None:
+        return "A run another run's step started acts for its root's agent, and takes no other."
+
+    configuration = CliRuntimeConfiguration.from_environment()
+
+    return run_refusal(repositories(configuration).agents.agent(agent_id), agent_id)
 
 
 def _resolve_input_file(
@@ -491,6 +536,7 @@ def invoke_workflow(
     output: WorkflowOutputFormat = DEFAULT_WORKFLOW_OUTPUT_FORMAT,
     idempotency_key: str | None = None,
     sensitivity: Sensitivity | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Invoke one active production workflow.
 
@@ -516,7 +562,8 @@ def invoke_workflow(
 
     The input is labelled with `sensitivity` when it is given, and the label
     is part of a keyed request (ADR 0123). The invocation records who
-    invoked it as its caller, as a run does (ADR 0165).
+    invoked it as its caller, as a run does (ADR 0165), and acts for
+    `agent_id` when given, as a run does (ADR 0174).
 
     With `--remote`, the invocation is made on that remote and reported as
     it is here (ADR 0140); one another run's step started takes no remote.
@@ -532,6 +579,7 @@ def invoke_workflow(
             output=output,
             idempotency_key=idempotency_key,
             sensitivity=sensitivity,
+            agent_id=agent_id,
         )
 
     return run_traced(
@@ -542,6 +590,7 @@ def invoke_workflow(
             telemetry=telemetry,
             idempotency_key=idempotency_key,
             sensitivity=sensitivity,
+            agent_id=agent_id,
         )
     )
 
@@ -554,10 +603,19 @@ def _invoke_workflow(
     telemetry: Telemetry,
     idempotency_key: str | None = None,
     sensitivity: Sensitivity | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Invoke one active production workflow, tracing it with the given telemetry."""
 
     lineage = parent_lineage(workflow_id)
+
+    if agent_id is not None:
+        refusal = _agent_refusal(agent_id, lineage)
+
+        if refusal is not None:
+            print(refusal, file=sys.stderr)
+
+            return 1
 
     configuration = CliRuntimeConfiguration.from_environment()
 
@@ -571,6 +629,7 @@ def _invoke_workflow(
             lineage=lineage,
             configuration=configuration,
             sensitivity=sensitivity,
+            agent_id=agent_id,
         )
 
     invocation_input: JsonValue
@@ -610,6 +669,7 @@ def _invoke_workflow(
                 lineage=lineage,
                 sensitivity=sensitivity,
                 caller=local_caller(lineage),
+                agent_id=agent_id,
                 runner=tracing_runner(
                     telemetry,
                     observer=step_observer(

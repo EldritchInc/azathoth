@@ -19,6 +19,7 @@ from azathoth.persistence import Database, IntegrityError, require_text
 from azathoth.workflows.run_journal import (
     RunJournalEntry,
     RunJournalPositionTakenError,
+    is_paused_for,
 )
 from azathoth.workflows.run_progress_tables import RUN_JOURNAL_TABLES
 from azathoth.workflows.run_storage import read_journal_entry, store_journal_entry
@@ -154,6 +155,43 @@ class SqlRunJournalRepository:
 
         return tuple(
             UUID(require_text(row[0], "Persisted run journal run ID was not text.")) for row in rows
+        )
+
+    def paused_runs(
+        self,
+        agent_id: UUID,
+    ) -> tuple[UUID, ...]:
+        """Return every run paused for an agent and not resumed since, oldest first (ADR 0174).
+
+        A run is paused while its journal's last entry is `run.paused`; that
+        entry names the agent.
+        """
+
+        with self._database.transaction() as session:
+            rows = session.fetchall(
+                """
+                SELECT paused.run_id
+                FROM run_journal AS paused
+                WHERE paused.event_type = 'run.paused'
+                AND paused.position = (
+                    SELECT MAX(later.position)
+                    FROM run_journal AS later
+                    WHERE later.run_id = paused.run_id
+                )
+                ORDER BY paused.sequence
+                """,
+                (),
+            )
+
+        found = (
+            UUID(require_text(row[0], "Persisted run journal run ID was not text.")) for row in rows
+        )
+
+        return tuple(
+            run_id
+            for run_id in found
+            for last in self.entries(run_id)[-1:]
+            if is_paused_for(last, agent_id)
         )
 
     def _log_before(

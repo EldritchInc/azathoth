@@ -110,6 +110,7 @@ def invoke_with_key(
     lineage: WorkflowLineage | None,
     configuration: CliRuntimeConfiguration,
     sensitivity: Sensitivity | None = None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Invoke one production workflow under a key, and report it as `workflow invoke` does.
 
@@ -159,6 +160,7 @@ def invoke_with_key(
                     runner=runner,
                     lineage=lineage,
                     caller=local_caller(lineage),
+                    agent_id=agent_id,
                 ),
             ),
             resume=runtime_job_resumer(

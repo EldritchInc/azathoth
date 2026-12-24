@@ -12,6 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
+from azathoth.agents import Agent, AgentChange
 from azathoth.costs import CostBasis
 from azathoth.mutable_context import ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
@@ -1328,9 +1329,16 @@ class RunFile(ApiModel):
 
 
 class RunError(ApiModel):
-    """Why a finished run has no result, as `azathoth workflow run` reports it."""
+    """Why a finished run has no result, as `azathoth workflow run` reports it.
 
-    code: Literal["workflow_execution_failed", "result_not_produced"]
+    A run halted because the agent its tree acts for was stopped or ended
+    reports `agent_stopped` or `agent_ended`, naming the step it stopped at
+    (ADR 0174).
+    """
+
+    code: Literal[
+        "workflow_execution_failed", "result_not_produced", "agent_stopped", "agent_ended"
+    ]
 
     step_id: UUID | None = Field(
         description="The step that halted the run, when one did.",
@@ -2022,6 +2030,11 @@ class RunDetail(RunSummary):
     lineage: RunLineage | None = Field(
         default=None,
         description="Where a run another run's step started came from; None for any other run.",
+    )
+
+    agent_id: UUID | None = Field(
+        default=None,
+        description="The agent the run's tree acts for, or None when it acts for none (ADR 0174).",
     )
 
     evaluations: tuple[RunEvaluation, ...] = Field(
@@ -3061,6 +3074,50 @@ class ContextValues(ApiModel):
     )
 
 
+class AgentList(ApiModel):
+    """The instance's agents, oldest first (ADR 0174)."""
+
+    agents: tuple[Agent, ...] = Field(
+        description="Every agent, oldest first: the ended ones only when asked for.",
+    )
+
+
+class AgentHistory(ApiModel):
+    """Every change made to one agent, oldest first (ADR 0174)."""
+
+    agent: Agent = Field(description="The agent as it stands.")
+
+    changes: tuple[AgentChange, ...] = Field(
+        description="Every change, its creation included, none ever changed or removed.",
+    )
+
+
+class PausedRun(ApiModel):
+    """A run its agent's pause stopped, and that has not been resumed since (ADR 0174)."""
+
+    run_id: UUID
+
+    workflow_id: UUID
+
+    invocation_id: UUID | None = Field(
+        description="The production invocation the run executes, when it executes one.",
+    )
+
+    paused_at: datetime
+
+    command: str = Field(
+        description="The `azathoth` command that resumes it, as resuming the agent does.",
+    )
+
+
+class PausedRuns(ApiModel):
+    """The runs an agent's pause stopped, oldest first (ADR 0174)."""
+
+    agent_id: UUID
+
+    runs: tuple[PausedRun, ...]
+
+
 class ContextHistory(ApiModel):
     """Every write to one slice of the mutable context, or to one key of it (ADR 0172)."""
 
@@ -3449,6 +3506,10 @@ __all__ = [
     "BudgetScope",
     "Budgets",
     "ContextChanged",
+    "AgentHistory",
+    "PausedRun",
+    "PausedRuns",
+    "AgentList",
     "ContextHistory",
     "ContextValues",
     "DocumentProblem",

@@ -10,6 +10,12 @@ from functools import cached_property
 from pathlib import Path
 from typing import Final
 
+from azathoth.agents import (
+    AGENT_TABLES,
+    AgentRepository,
+    SqlAgentRepository,
+    SQLiteAgentRepository,
+)
 from azathoth.budgets import (
     BUDGET_TABLES,
     MODEL_SPEND_TABLES,
@@ -205,6 +211,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *BUDGET_TABLES,
     *WIKI_TABLES,
     *CONTEXT_TABLES,
+    *AGENT_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -462,6 +469,18 @@ class Repositories:
             SQLiteContextRepository(path)
             if path is not None
             else SqlContextRepository(self._database)
+        )
+
+    @cached_property
+    def agents(
+        self,
+    ) -> AgentRepository:
+        """Return where agents are kept: each as it stands, and every change to one (ADR 0174)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteAgentRepository(path) if path is not None else SqlAgentRepository(self._database)
         )
 
     @cached_property

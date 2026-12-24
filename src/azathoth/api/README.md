@@ -268,7 +268,7 @@ records no execution.
 ## Runs
 
 `instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
-budget_usd=None, on_event=None, cancel=None)`
+budget_usd=None, agent_id=None, on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
 when the run has finished. `replay`, a `ReplayMode`, says how it replays its
@@ -276,7 +276,10 @@ models' recorded answers: as each step says, `slots`; the latest answer for
 every step that asks a model, `latest`; or never, `off` (ADR 0153).
 `budget_usd` holds the run and every child it starts to a budget below the
 operator's budget per run, or with none set, to that alone; one above it is
-an `InvalidArgumentError` (ADR 0164).
+an `InvalidArgumentError` (ADR 0164). `agent_id` makes the run, and every
+child it starts, act for an agent; no agent with the ID is a
+`NotFoundError`, and one not active a `ConflictError`, and either starts
+nothing ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). A kept run's `RunDetail` names it in `agent_id`.
 
 ```python
 from uuid import UUID
@@ -357,7 +360,7 @@ under which a step that asks a priced model is refused until its period
 ends (ADR 0164).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
-idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's
+idempotency_key=None, caller_metadata=None, agent_id=None, on_event=None, cancel=None)` invokes the workflow's
 active production state, as `azathoth job run` does, and returns an
 `InvocationOutcome`: `succeeded` or `failed` with the invocation,
 `rejected` when no invocation was made (such as an `idempotency_conflict`),
@@ -366,7 +369,10 @@ the same key replays its outcome, marked `replayed`, or resumes an
 invocation whose run was stopped. Without a key, one beginning `api-` is
 made. A workflow not in production fails as `workflow_not_deployed`; that
 is an outcome, not an error. Every invocation ends with an
-`InvocationFinished` event, a replay included.
+`InvocationFinished` event, a replay included. `agent_id` makes it act for
+an agent, as a run does; the agent is bound to the invocation, not to its
+request, so the same request under the same key replays its outcome
+whatever agent is named (ADR 0174).
 
 `cancel.cancel()`, from any thread, stops the run where it is, as Ctrl-C
 does: a running tool process is killed, nothing is kept as a finished run,
@@ -787,6 +793,54 @@ show. A slice, key, value or compartment refused is an
 `InvalidArgumentError`; a key with no value, read or unset, is a
 `NotFoundError`. On a remote, reading is `read_context`, with
 `read_restricted` too for restricted values, and writing is `write_context`.
+An agent's slice is written only while the agent exists and was not ended:
+one no agent is, is a `NotFoundError`, and an ended agent's a
+`ConflictError` (ADR 0174).
+
+## Agents
+
+`instance.agents` creates, reads and changes an instance's agents
+([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). An agent is created active, and can be paused and resumed, stopped and resumed, and
+ended for ever.
+
+| Call | Returns |
+| --- | --- |
+| `agents.list(*, ended=False)` | `AgentList`: every `Agent`, oldest first, the ended ones only when asked for. |
+| `agents.get(agent_id)` | The `Agent` as it stands, ended or not. |
+| `agents.history(agent_id)` | `AgentHistory`: the `Agent` and every `AgentChange` made to it, oldest first. |
+| `agents.paused_runs(agent_id)` | `PausedRuns`: each `PausedRun` the agent's pause stopped and nothing has resumed, oldest first, with the command that resumes it. |
+| `agents.create(name, *, agent_id=None)` | Creates an active agent, under a new ID unless one is named, and returns it. |
+| `agents.pause(agent_id, *, reason=None)` | Pauses an active agent, and returns it. |
+| `agents.resume(agent_id, *, reason=None)` | Resumes a paused or stopped agent, and returns it. |
+| `agents.stop(agent_id, *, reason=None)` | Stops an active or paused agent, and returns it. |
+| `agents.end(agent_id, *, reason=None)` | Ends an agent for ever, and returns its tombstone. |
+
+Every change, its creation included, is kept with the author the instance
+records, when, and the reason given, and none is ever changed or removed.
+Ending an agent unsets every value of its slice first, each unset kept as a
+write by whoever ended it, so the slice's history stays; an ended agent is
+never changed, nor its slice written, again. No agent with the ID is a
+`NotFoundError`; a change its status does not allow, an ID already given, or
+an ended agent, a `ConflictError`; a name or reason refused, an
+`InvalidArgumentError`. On a remote, reading is `read_agents`, and creating
+and changing is `manage_agents`, one of the actions of high privilege.
+
+A run that acts for an agent checks it before each step (ADR 0174). While
+the agent is active, the run carries on. Once it is paused, a root run
+stops there, unfinished, as a `ConflictError` from the call that ran it:
+
+```text
+Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
+```
+
+A child carries on, and its root stops before its own next step.
+`paused_runs` names the runs stopped so; resume each with `runs.resume`, or
+`invocations.resume` for one that executes an invocation, once the agent is
+no longer paused, as `azathoth agent resume`, `stop` and `end` do. A run
+whose agent is stopped or ended, root or child, halts before its next step:
+that step fails with `RunAgentStoppedError` or `RunAgentEndedError`, the
+rest of its layer is skipped, and its `RunError` is `agent_stopped` or
+`agent_ended`.
 
 ## Invocations
 
@@ -1178,6 +1232,15 @@ refused.
 | `context.set` | `write_context` |  | `context_set` |
 | `context.unset` | `write_context` |  | `context_unset` |
 | `context.history` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
+| `agents.list` | `read_agents` |  | `agent_read` |
+| `agents.get` | `read_agents` |  | `agent_read` |
+| `agents.history` | `read_agents` |  | `agent_read` |
+| `agents.paused_runs` | `read_agents` |  | `agent_read` |
+| `agents.create` | `manage_agents` |  | `agent_created` |
+| `agents.pause` | `manage_agents` |  | `agent_paused` |
+| `agents.resume` | `manage_agents` |  | `agent_resumed` |
+| `agents.stop` | `manage_agents` |  | `agent_stopped` |
+| `agents.end` | `manage_agents` |  | `agent_ended` |
 | `remotes.list` | never served |  |  |
 | `remotes.get` | never served |  |  |
 | `remotes.add` | never served |  |  |

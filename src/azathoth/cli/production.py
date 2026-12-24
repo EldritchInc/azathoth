@@ -35,12 +35,14 @@ async def invoke_active_production_workflow(
     lineage: WorkflowLineage | None = None,
     sensitivity: Sensitivity | None = None,
     caller: Caller | None = None,
+    agent_id: UUID | None = None,
 ) -> ProductionInvocationResult:
     """Invoke the active production state for one workflow.
 
     An invocation started by a step of another run records its lineage
     (ADR 0104), and one given a labelled input its label (ADR 0123). Any
-    other records who called it, when given (ADR 0165).
+    other records who called it, when given (ADR 0165), and the agent it acts
+    for, when given (ADR 0174).
 
     Raises:
         IdempotencyKeyInUseError: The idempotency key is already recorded on
@@ -68,4 +70,5 @@ async def invoke_active_production_workflow(
         lineage=lineage,
         sensitivity=sensitivity,
         caller=caller,
+        agent_id=agent_id,
     )

@@ -128,6 +128,9 @@ ELSEWHERE: dict[str, str] = {
 }
 """The commands whose parity another module tests, and which module."""
 
+AGENT_ID = "8b000000-0000-4000-8000-000000000401"
+"""The agent the script creates, changes and ends, here and on the remote."""
+
 
 @dataclass(frozen=True)
 class Held:
@@ -271,6 +274,22 @@ def script(
         ("context", "history", "--key", "tone", "--output", "json"),
         ("context", "list", "--slice", "people"),
         ("context", "list", "--slice", f"agent:{MISSING_ID}"),
+        # Agents
+        ("agent", "list"),
+        ("agent", "create", "Concierge", "--id", AGENT_ID),
+        ("agent", "create", "Again", "--id", AGENT_ID),
+        ("context", "set", "tone", '"formal"', "--slice", f"agent:{AGENT_ID}"),
+        ("agent", "show", AGENT_ID),
+        ("agent", "pause", AGENT_ID, "--reason", "quiet"),
+        ("agent", "pause", AGENT_ID),
+        ("agent", "resume", AGENT_ID),
+        ("agent", "stop", AGENT_ID),
+        ("agent", "end", AGENT_ID, "--reason", "done"),
+        ("context", "set", "tone", '"brisk"', "--slice", f"agent:{AGENT_ID}"),
+        ("context", "history", "--slice", f"agent:{AGENT_ID}"),
+        ("agent", "history", AGENT_ID),
+        ("agent", "list", "--ended", "--output", "json"),
+        ("agent", "show", missing),
     ]
 
 

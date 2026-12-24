@@ -80,7 +80,8 @@ def render_run_detail(
     and the root run, right after its ID (ADR 0104). A run that was resumed
     names how often, after its lineage, and one whose steps started
     children names how many (ADR 0105). A run whose label is not internal
-    names it right after its ID (ADR 0123).
+    names it right after its ID (ADR 0123). A run whose tree acts for an
+    agent names it after its lineage (ADR 0174).
     """
 
     steps = run.steps
@@ -92,6 +93,7 @@ def render_run_detail(
         f"Run ID: {run.run_id}",
         *render_sensitivity_lines(run.sensitivity),
         *_lineage_lines(run.lineage),
+        *([] if run.agent_id is None else [f"Agent ID: {run.agent_id}"]),
         *render_resume_lines(run.resumes),
         *render_child_count_lines(children),
         f"Status: {_status(run)}",
