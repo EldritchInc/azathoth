@@ -833,10 +833,15 @@ stops there, unfinished, as a `ConflictError` from the call that ran it:
 Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
 ```
 
-A child carries on, and its root stops before its own next step.
-`paused_runs` names the runs stopped so; resume each with `runs.resume`, or
+A child stops as its root does (ADR 0175). The step that started it records
+no failure and is not retried: its run stops too, and so on up to the root,
+and so does a step whose attempt failed while the agent was paused.
+`paused_runs` names the roots stopped so, each with `paused_children`, how
+many of its tree stopped with it; resume each root with `runs.resume`, or
 `invocations.resume` for one that executes an invocation, once the agent is
-no longer paused, as `azathoth agent resume`, `stop` and `end` do. A run
+no longer paused, as `azathoth agent resume`, `stop` and `end` do, and its
+tree resumes with it, each child from its journal under its step attempt's
+key. A run
 whose agent is stopped or ended, root or child, halts before its next step:
 that step fails with `RunAgentStoppedError` or `RunAgentEndedError`, the
 rest of its layer is skipped, and its `RunError` is `agent_stopped` or

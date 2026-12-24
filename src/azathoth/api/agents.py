@@ -11,13 +11,15 @@ each unset kept as a write by whoever ended it, so the slice's history
 stays; an ended agent's slice is never written again. `azathoth agent`
 asks these, here or on a remote.
 
-A run checks its agent before each step. Pausing an agent stops its root
-runs there, unfinished; `paused_runs` names them, and each is resumed, by
+A run checks its agent before each step. Pausing an agent stops its runs
+there, unfinished, children and all, the pause climbing to each root;
+`paused_runs` names the roots, and each is resumed, by
 `runs.resume` or `invocations.resume`, as `azathoth agent resume`, `stop`
 and `end` resume them once the agent is no longer paused: a run of an
 active agent carries on, and one of a stopped or ended agent halts.
 """
 
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TypeVar
@@ -38,8 +40,9 @@ from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.errors import ConflictError, InvalidArgumentError, NotFoundError
 from azathoth.api.models import AgentHistory, AgentList, PausedRun, PausedRuns
+from azathoth.context import lineage_of
 from azathoth.mutable_context import ContextWriter, agent_slice
-from azathoth.workflows import JournalRunPaused
+from azathoth.workflows import JournalRunPaused, JournalRunStarted, RunJournalEntry
 
 T = TypeVar("T")
 
@@ -114,10 +117,11 @@ class Agents:
         self,
         agent_id: UUID,
     ) -> PausedRuns:
-        """Return the runs the agent's pause stopped and nothing has resumed, oldest first.
+        """Return the root runs the agent's pause stopped and nothing has resumed, oldest first.
 
-        Each names the command that resumes it. It is the `read_agents`
-        action (ADR 0174).
+        Each names the command that resumes it, and how many of its
+        children are paused with it, which resume with it (ADR 0175). It is
+        the `read_agents` action (ADR 0174).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -126,15 +130,29 @@ class Agents:
 
         self.get(agent_id)
         journal = self._repositories().run_journal
-        runs: list[PausedRun] = []
+        roots: list[tuple[UUID, tuple[RunJournalEntry, ...], JournalRunPaused]] = []
+        children: Counter[UUID] = Counter()
 
         for run_id in journal.paused_runs(agent_id):
             entries = journal.entries(run_id)
+            started = entries[0].event
             paused = entries[-1].event
 
-            if not isinstance(paused, JournalRunPaused):
+            if not isinstance(paused, JournalRunPaused) or not isinstance(
+                started, JournalRunStarted
+            ):
                 continue
 
+            lineage = lineage_of(started.initial_context)
+
+            if lineage is None:
+                roots.append((run_id, entries, paused))
+            else:
+                children[lineage.root.run_id] += 1
+
+        runs: list[PausedRun] = []
+
+        for run_id, entries, paused in roots:
             invocation_id = entries[0].invocation_id
             runs.append(
                 PausedRun(
@@ -142,6 +160,7 @@ class Agents:
                     workflow_id=entries[0].workflow_id,
                     invocation_id=invocation_id,
                     paused_at=paused.paused_at,
+                    paused_children=children[run_id],
                     command=(
                         f"azathoth run resume {run_id}"
                         if invocation_id is None

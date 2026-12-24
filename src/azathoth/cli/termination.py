@@ -4,7 +4,9 @@ Ctrl-C raises `KeyboardInterrupt`; SIGTERM, where the platform sends it,
 raises `CommandTerminated`. Either unwinds the command like any other
 exception, so a run it is executing releases its lease on the way out and
 can be resumed at once, and the command exits with the status a shell
-expects: 130 when interrupted, 143 when terminated.
+expects: 130 when interrupted, 143 when terminated. A run that stopped for
+its paused agent exits with 75, as a temporary failure does, so a parent
+running it as a child process can tell a pause from a failure (ADR 0175).
 
 SIGTERM cancels the command's own tasks and never asyncio's (ADR 0149): a
 task asyncio runs for itself, such as the one that connects a new
@@ -24,6 +26,9 @@ INTERRUPTED_STATUS: Final = 130
 
 TERMINATED_STATUS: Final = 143
 """The status of a command stopped by SIGTERM: 128 plus its number."""
+
+PAUSED_STATUS: Final = 75
+"""The status of a command whose run stopped for its paused agent: try again later (ADR 0175)."""
 
 INTERRUPTED_MESSAGE: Final = "Interrupted."
 """What a command stopped by Ctrl-C prints on stderr."""
@@ -140,6 +145,7 @@ def terminating_on_sigterm() -> Iterator[None]:
 __all__ = [
     "INTERRUPTED_MESSAGE",
     "INTERRUPTED_STATUS",
+    "PAUSED_STATUS",
     "TERMINATED_MESSAGE",
     "TERMINATED_STATUS",
     "CommandTerminated",

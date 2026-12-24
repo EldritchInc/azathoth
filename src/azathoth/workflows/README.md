@@ -472,9 +472,12 @@ tolerates failure failed along the way. A run fails only when it halts: a
 `fail_workflow` step failed and the run stopped.
 
 A run that acts for an agent checks it before each layer, through the
-agents its `MemoryAccess` reaches (ADR 0174). A paused agent stops a root
-run there with `RunAgentPausedError`, journaled as `run.paused` and
-unfinished, while a child carries on; a stopped or ended agent, or one that
+agents its `MemoryAccess` reaches (ADR 0174). A paused agent stops a run of
+any depth there with `RunAgentPausedError`, journaled as `run.paused` and
+unfinished. An attempt whose child stopped so, or that failed while the
+agent is paused, records no failure and is not retried: its run stops too,
+its layer uncommitted and the attempt left to execute again under its
+number, so the pause climbs to the root (ADR 0175); a stopped or ended agent, or one that
 cannot be found, halts a run of any depth there, as a failed step halts it:
 the layer's first step fails with `RunAgentStoppedError` or
 `RunAgentEndedError`, and the layer's other steps are skipped.

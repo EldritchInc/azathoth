@@ -4581,8 +4581,9 @@ Agent <AGENT_ID> is paused, so no run is started for it.
 ```
 
 A run that acts for an agent checks it before each step. Pausing the agent
-stops a root run there, unfinished; a child carries on, and its root stops
-before its own next step:
+stops a run there, unfinished, child or root; a step whose child stopped so
+fails nothing, and stops its own run, up to the root (ADR 0175). A command
+whose run stopped so exits with status 75:
 
 ```text
 Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.

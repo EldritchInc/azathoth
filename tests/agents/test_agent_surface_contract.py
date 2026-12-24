@@ -4,9 +4,9 @@ Agent loops (ADR 0175) add a loop workflow to an agent, an agent's spend
 and caps, grants to read another agent's slice, and pause a paused agent's
 children. These tests pin what an agent holds and how it changes, what the
 service API's agents answer and which actions they are, what the spend
-ledger and the budgets keep, which slices a step reaches, and that a
-paused agent's child carries on, so that every change to them is a
-deliberate one.
+ledger and the budgets keep, and which slices a step reaches, so that
+every change to them is a deliberate one. A paused agent's child stops as
+its root does, since pausing children (ADR 0175) changed that on purpose.
 """
 
 import re
@@ -42,7 +42,7 @@ from azathoth.wiki import (
     InMemoryWikiRepository,
     WikiAccess,
 )
-from azathoth.workflows import ContextRead, WorkflowRunner
+from azathoth.workflows import ContextRead, RunAgentPausedError, WorkflowRunner
 from tests.tools.test_context_tools import execute, memory
 
 __all__ = ["memory"]
@@ -90,8 +90,15 @@ AGENT_CALLS = {
 }
 """Every call of the service API's agents, with its actions and what it audits."""
 
-PAUSED_RUN_FIELDS = ("run_id", "workflow_id", "invocation_id", "paused_at", "command")
-"""What the service API says of a run a pause stopped."""
+PAUSED_RUN_FIELDS = (
+    "run_id",
+    "workflow_id",
+    "invocation_id",
+    "paused_at",
+    "paused_children",
+    "command",
+)
+"""What the service API says of a root run a pause stopped, and how many of its tree with it."""
 
 SPENT_CALL_FIELDS = (
     "id",
@@ -202,7 +209,7 @@ def test_a_context_tool_refuses_another_agents_slice(
         execute(memory, "get", {"slice": f"agent:{UUID(int=3)}"}, agent=UUID(int=4))
 
 
-def test_a_paused_agents_child_carries_on_while_its_root_stops() -> None:
+def test_a_paused_agents_child_stops_as_its_root_does() -> None:
     agents = InMemoryAgentRepository()
     agent = agents.create("Archivist", created_by=ContextWriter(), created_at=AT)
     agents.change(agent.id, AgentChangeKind.PAUSED, changed_by=ContextWriter(), changed_at=AT)
@@ -215,4 +222,7 @@ def test_a_paused_agents_child_carries_on_while_its_root_stops() -> None:
         agent_id=agent.id,
     )
 
-    assert runner._agent_halt(child, journal=None) is None
+    with pytest.raises(RunAgentPausedError) as stopped:
+        runner._agent_halt(child, journal=None)
+
+    assert stopped.value.run_id == UUID(int=6)

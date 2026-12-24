@@ -51,6 +51,7 @@ from azathoth.workflows.references import (
     reference_producer_step_ids,
     resolve_named_value,
 )
+from azathoth.workflows.run_agents import RunAgentPausedError
 from azathoth.workflows.run_journal import RunJournalError
 from azathoth.workflows.run_lease import RunLeaseError
 from azathoth.workflows.run_repository import WorkflowRunRepository
@@ -174,11 +175,12 @@ async def complete_production_invocation(
     (ADR 0118).
 
     A run that stops before it finishes, because its journal could not be
-    recorded or its lease was lost, or that cannot be resumed, records no
-    result: the error is raised, and the invocation stays incomplete, so it
-    can be resumed.
+    recorded, its lease was lost or its agent was paused, or that cannot be
+    resumed, records no result: the error is raised, and the invocation
+    stays incomplete, so it can be resumed (ADRs 0105 and 0175).
 
     Raises:
+        RunAgentPausedError: The run stopped for its paused agent.
         RunResumeError: The run cannot be resumed with this state.
         RunLeaseError: Another process holds the run's live lease.
         RunJournalError: The run stopped before it finished.
@@ -267,7 +269,7 @@ async def complete_production_invocation(
             message="A required production workflow capability is unavailable.",
         )
 
-    except (RunJournalError, RunLeaseError, RunResumeError):
+    except (RunJournalError, RunLeaseError, RunResumeError, RunAgentPausedError):
         raise
 
     except Exception:

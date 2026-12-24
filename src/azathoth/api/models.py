@@ -3093,7 +3093,10 @@ class AgentHistory(ApiModel):
 
 
 class PausedRun(ApiModel):
-    """A run its agent's pause stopped, and that has not been resumed since (ADR 0174)."""
+    """A root run its agent's pause stopped, and that has not been resumed since (ADR 0174).
+
+    Its children the pause stopped resume with it (ADR 0175).
+    """
 
     run_id: UUID
 
@@ -3105,13 +3108,19 @@ class PausedRun(ApiModel):
 
     paused_at: datetime
 
+    paused_children: int = Field(
+        default=0,
+        ge=0,
+        description="How many runs of its tree the pause stopped too; they resume with it.",
+    )
+
     command: str = Field(
         description="The `azathoth` command that resumes it, as resuming the agent does.",
     )
 
 
 class PausedRuns(ApiModel):
-    """The runs an agent's pause stopped, oldest first (ADR 0174)."""
+    """The root runs an agent's pause stopped, oldest first (ADRs 0174 and 0175)."""
 
     agent_id: UUID
 
