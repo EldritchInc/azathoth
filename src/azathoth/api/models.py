@@ -2025,6 +2025,11 @@ class RunDetail(RunSummary):
         description="Where a run another run's step started came from; None for any other run.",
     )
 
+    agent_id: UUID | None = Field(
+        default=None,
+        description="The agent the run's tree acts for, or None when it acts for none (ADR 0174).",
+    )
+
     evaluations: tuple[RunEvaluation, ...] = Field(
         default=(),
         description="Every evaluator judgment of the run, in the order they were recorded.",

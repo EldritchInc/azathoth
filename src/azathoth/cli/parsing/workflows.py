@@ -57,6 +57,7 @@ WORKFLOW_IDEMPOTENCY_KEY_ATTRIBUTE = "workflow_idempotency_key"
 WORKFLOW_INPUT_SENSITIVITY_ATTRIBUTE = "workflow_input_sensitivity"
 WORKFLOW_REPLAY_ATTRIBUTE = "workflow_replay"
 WORKFLOW_BUDGET_ATTRIBUTE = "workflow_budget_usd"
+WORKFLOW_AGENT_ATTRIBUTE = "workflow_agent_id"
 WORKFLOW_REVISION_LIMIT_ATTRIBUTE = "workflow_revision_limit"
 WORKFLOW_ROLLBACK_TO_ATTRIBUTE = "workflow_rollback_to"
 WORKFLOW_RUN_LIMIT_ATTRIBUTE = "workflow_run_limit"
@@ -65,6 +66,21 @@ WORKFLOW_SPECIFICATION_REVISION_ATTRIBUTE = "workflow_specification_revision"
 TARGET_LATENCY_ATTRIBUTE = "target_latency_seconds"
 TARGET_COST_ATTRIBUTE = "target_cost_usd"
 GENERATIONS_ATTRIBUTE = "generations"
+
+
+def _add_agent_argument(
+    parser: ArgumentParser,
+) -> None:
+    """Add the option naming the agent a run or invocation acts for (ADR 0174)."""
+
+    parser.add_argument(
+        "--agent",
+        dest=WORKFLOW_AGENT_ATTRIBUTE,
+        type=UUID,
+        default=None,
+        metavar="AGENT_ID",
+        help="Act for this agent, which must be active; every child the run starts does too.",
+    )
 
 
 def add_workflow_parser(
@@ -217,6 +233,8 @@ def add_workflow_parser(
         ),
     )
 
+    _add_agent_argument(workflow_run_parser)
+
     _add_output_argument(workflow_run_parser)
 
     workflow_invoke_parser = workflow_actions.add_parser(
@@ -257,6 +275,8 @@ def add_workflow_parser(
             "again replays it, or resumes it if it was interrupted (ADR 0097, ADR 0105)."
         ),
     )
+
+    _add_agent_argument(workflow_invoke_parser)
 
     _add_output_argument(workflow_invoke_parser)
 

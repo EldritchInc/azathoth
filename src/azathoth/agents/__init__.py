@@ -17,6 +17,7 @@ from azathoth.agents.shapes import (
     changed,
     check_name,
     created,
+    run_refusal,
 )
 from azathoth.agents.storage import (
     AGENT_TABLES,
@@ -48,4 +49,5 @@ __all__ = [
     "changed",
     "check_name",
     "created",
+    "run_refusal",
 ]

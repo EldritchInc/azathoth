@@ -77,6 +77,7 @@ azathoth
 │   │   ├── --sensitivity <LABEL>   (only with an input)
 │   │   ├── --replay slots|latest|off
 │   │   ├── --budget-usd <USD>
+│   │   ├── --agent <AGENT_ID>
 │   │   └── --output jsonl|text|result
 │   ├── optimize <WORKFLOW_ID>
 │   │   ├── --benchmark <BENCHMARK_ID>
@@ -92,6 +93,7 @@ azathoth
 │   │   ├── --media-type <TYPE>     (only with --input-file)
 │   │   ├── --sensitivity <LABEL>
 │   │   ├── --idempotency-key <KEY>
+│   │   ├── --agent <AGENT_ID>
 │   │   └── --output jsonl|text|result
 │   ├── production <WORKFLOW_ID>
 │   ├── revisions <WORKFLOW_ID>
@@ -4567,6 +4569,15 @@ azathoth agent history <AGENT_ID>
 History of agent <AGENT_ID>, revision 2:
   1 created  (by Eris Discordia, 2026-12-23T17:00:00+00:00)
   2 ended  (by Eris Discordia, 2026-12-23T17:05:00+00:00): replaced
+```
+
+`workflow run` and `workflow invoke` take `--agent <AGENT_ID>`: the run
+acts for that agent, which must be active, and so does every child it
+starts. `run show` names it as `Agent ID: <AGENT_ID>`, after the run's
+lineage. A run for an agent no agent is, or one not active, starts nothing:
+
+```text
+Agent <AGENT_ID> is paused, so no run is started for it.
 ```
 
 `--output json` prints the service API's `AgentList`, `Agent` or

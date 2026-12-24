@@ -60,6 +60,7 @@ async def invoke_production_workflow(
     portfolio: ModelPortfolio | None = None,
     caller: Caller | None = None,
     models: RunModels | None = None,
+    agent_id: UUID | None = None,
 ) -> ProductionInvocationResult:
     """Invoke one workflow against its active production state.
 
@@ -76,7 +77,7 @@ async def invoke_production_workflow(
     the invocation records in its initial context (ADR 0104). One an entry
     point started passes who called it instead, recorded the same way
     (ADR 0165), and may pass the models its run may use, which its tree is
-    held to (ADR 0169).
+    held to (ADR 0169), and the agent its tree acts for (ADR 0174).
 
     An input that breaks the promoted workflow's input schema fails the
     invocation with `invalid_input` before any run starts (ADR 0118).
@@ -96,6 +97,7 @@ async def invoke_production_workflow(
         sensitivity=sensitivity,
         caller=caller,
         models=models,
+        agent_id=agent_id,
     )
 
     invocation_repository.save(

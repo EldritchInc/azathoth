@@ -154,6 +154,7 @@ def runtime_job_invoker(
     lineage: WorkflowLineage | None = None,
     caller: Caller | None = None,
     models: RunModels | None = None,
+    agent_id: UUID | None = None,
 ) -> JobInvoker:
     """Return an invoker that composes its runtime only when it invokes.
 
@@ -161,7 +162,8 @@ def runtime_job_invoker(
     every invocation it makes records it (ADR 0104). Any other binds who
     called it, if the entry point knows, and every invocation records them
     (ADR 0165). One that runs the wiki's judge or weigher binds the models
-    their role names, and every invocation records them (ADR 0169).
+    their role names, and every invocation records them (ADR 0169). One made
+    for an agent binds it, and every invocation acts for it (ADR 0174).
 
     `load_runtime` is called once, on the first invocation, so a job that is
     replayed, conflicts or is rejected never loads provider state or
@@ -208,6 +210,7 @@ def runtime_job_invoker(
             lineage=lineage,
             caller=caller,
             models=models,
+            agent_id=agent_id,
         )
 
     return invoke

@@ -18,6 +18,7 @@ from azathoth.context import (
     RunModels,
     WorkflowLineage,
     create_lineage_event,
+    create_run_agent_event,
     create_run_caller_event,
     create_run_models_event,
 )
@@ -167,6 +168,7 @@ def create_production_invocation(
     sensitivity: Sensitivity | None = None,
     caller: Caller | None = None,
     models: RunModels | None = None,
+    agent_id: UUID | None = None,
 ) -> ProductionInvocation:
     """Create one production invocation from caller-supplied input.
 
@@ -187,10 +189,14 @@ def create_production_invocation(
     event; a child records none, since its lineage carries its root's
     (ADR 0165). An invocation given the models it may use records them just
     before its caller, as a `workflow.run.models` event; a child records
-    none, since its lineage carries its root's (ADR 0169).
+    none, since its lineage carries its root's (ADR 0169). An invocation made
+    for an agent records it just before its caller, as a `workflow.run.agent`
+    event; a child records none, since its lineage carries its root's
+    (ADR 0174).
 
     Raises:
-        ValueError: Both lineage and a caller are given, or lineage and models.
+        ValueError: Both lineage and a caller are given, lineage and models,
+            or lineage and an agent.
     """
 
     if lineage is not None and caller is not None:
@@ -198,6 +204,9 @@ def create_production_invocation(
 
     if lineage is not None and models is not None:
         raise ValueError("A child records no models of its own: its lineage carries its root's.")
+
+    if lineage is not None and agent_id is not None:
+        raise ValueError("A child records no agent of its own: its lineage carries its root's.")
 
     invocation_id = uuid4()
     created_at = utc_now()
@@ -240,6 +249,17 @@ def create_production_invocation(
                     ),
                 )
                 if models is not None
+                else ()
+            ),
+            *(
+                (
+                    create_run_agent_event(
+                        agent_id,
+                        producer=PRODUCTION_INVOCATION_PRODUCER,
+                        occurred_at=created_at,
+                    ),
+                )
+                if agent_id is not None
                 else ()
             ),
             *(

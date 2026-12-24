@@ -268,7 +268,7 @@ records no execution.
 ## Runs
 
 `instance.runs.run(workflow_id, input=None, sensitivity=None, replay="slots",
-budget_usd=None, on_event=None, cancel=None)`
+budget_usd=None, agent_id=None, on_event=None, cancel=None)`
 runs a workflow's latest revision as configured, as `azathoth workflow run`
 does, and keeps the finished run whether it succeeded or failed. It returns
 when the run has finished. `replay`, a `ReplayMode`, says how it replays its
@@ -276,7 +276,10 @@ models' recorded answers: as each step says, `slots`; the latest answer for
 every step that asks a model, `latest`; or never, `off` (ADR 0153).
 `budget_usd` holds the run and every child it starts to a budget below the
 operator's budget per run, or with none set, to that alone; one above it is
-an `InvalidArgumentError` (ADR 0164).
+an `InvalidArgumentError` (ADR 0164). `agent_id` makes the run, and every
+child it starts, act for an agent; no agent with the ID is a
+`NotFoundError`, and one not active a `ConflictError`, and either starts
+nothing (ADR 0174). A kept run's `RunDetail` names it in `agent_id`.
 
 ```python
 from uuid import UUID
@@ -357,7 +360,7 @@ under which a step that asks a priced model is refused until its period
 ends (ADR 0164).
 
 `instance.runs.invoke(workflow_id, input=..., sensitivity=None,
-idempotency_key=None, caller_metadata=None, on_event=None, cancel=None)` invokes the workflow's
+idempotency_key=None, caller_metadata=None, agent_id=None, on_event=None, cancel=None)` invokes the workflow's
 active production state, as `azathoth job run` does, and returns an
 `InvocationOutcome`: `succeeded` or `failed` with the invocation,
 `rejected` when no invocation was made (such as an `idempotency_conflict`),
@@ -366,7 +369,10 @@ the same key replays its outcome, marked `replayed`, or resumes an
 invocation whose run was stopped. Without a key, one beginning `api-` is
 made. A workflow not in production fails as `workflow_not_deployed`; that
 is an outcome, not an error. Every invocation ends with an
-`InvocationFinished` event, a replay included.
+`InvocationFinished` event, a replay included. `agent_id` makes it act for
+an agent, as a run does; the agent is bound to the invocation, not to its
+request, so the same request under the same key replays its outcome
+whatever agent is named (ADR 0174).
 
 `cancel.cancel()`, from any thread, stops the run where it is, as Ctrl-C
 does: a running tool process is killed, nothing is kept as a finished run,

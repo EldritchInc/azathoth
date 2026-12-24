@@ -190,6 +190,24 @@ class AgentChange(BaseModel):
     reason: str | None = Field(default=None, min_length=1, max_length=MAX_REASON_LENGTH)
 
 
+def run_refusal(
+    agent: Agent | None,
+    agent_id: UUID,
+) -> str | None:
+    """Return why a run may not be started for an agent, or None when it may (ADR 0174).
+
+    A run is started only for an agent that exists and is active.
+    """
+
+    if agent is None:
+        return f"No agent has ID {agent_id}."
+
+    if agent.status is not AgentStatus.ACTIVE:
+        return f"Agent {agent_id} is {agent.status.value}, so no run is started for it."
+
+    return None
+
+
 def created(
     agent_id: UUID,
     name: str,
@@ -288,4 +306,5 @@ __all__ = [
     "changed",
     "check_name",
     "created",
+    "run_refusal",
 ]

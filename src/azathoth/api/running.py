@@ -24,10 +24,12 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 
+from azathoth.agents import run_refusal
 from azathoth.api.annotations import run_annotations
 from azathoth.api.browsing import LIMIT_MESSAGE, Document, RepositoriesAccess
 from azathoth.api.catalog import DirectoriesAccess, discover
 from azathoth.api.errors import (
+    ConflictError,
     InvalidArgumentError,
     InvalidDocumentError,
     NotFoundError,
@@ -85,9 +87,11 @@ from azathoth.context import (
     RunModels,
     context_sensitivity,
     create_input_sensitivity_event,
+    create_run_agent_event,
     create_run_budget_event,
     create_run_caller_event,
     lineage_of,
+    run_agent,
 )
 from azathoth.inputs import (
     JSON_MEDIA_TYPE,
@@ -359,6 +363,7 @@ class Runs:
         sensitivity: Sensitivity | None = None,
         replay: ReplayMode = ReplayMode.SLOTS,
         budget_usd: float | None = None,
+        agent_id: UUID | None = None,
         on_event: EventCallback | None = None,
         cancel: CancellationToken | None = None,
     ) -> RunResult:
@@ -381,6 +386,8 @@ class Runs:
         step before the model is asked (ADR 0164).
 
         The run records who started it: the instance's author (ADR 0165).
+        Given `agent_id`, it acts for that agent, as every child it starts
+        does; the agent must exist and be active (ADR 0174).
 
         It is the `run_workflow` action (ADR 0134).
 
@@ -391,7 +398,8 @@ class Runs:
                 or a sensitivity is given without input, or `replay` is no
                 replay mode, or `budget_usd` is below 0, not finite, or above
                 the operator's budget per run.
-            NotFoundError: No workflow has this ID.
+            NotFoundError: No workflow has this ID, or no agent `agent_id`.
+            ConflictError: The agent is not active.
             RunNotStartedError: No executable candidate could be made, for
                 example because a step's tool or model is not available.
             RunCancelledError: The token was cancelled before the run finished.
@@ -419,6 +427,12 @@ class Runs:
 
         if budget_usd is not None:
             context = _with_budget(context, repositories, workflow_id, budget_usd)
+
+        if agent_id is not None:
+            _check_agent(repositories, agent_id)
+            context = Context(
+                events=(*context.events, create_run_agent_event(agent_id, producer=RUN_PRODUCER))
+            )
 
         caller = self._caller()
 
@@ -488,6 +502,7 @@ class Runs:
         sensitivity: Sensitivity | None = None,
         idempotency_key: str | None = None,
         caller_metadata: Mapping[str, JsonValue] | None = None,
+        agent_id: UUID | None = None,
         on_event: EventCallback | None = None,
         cancel: CancellationToken | None = None,
     ) -> InvocationOutcome:
@@ -505,7 +520,10 @@ class Runs:
 
         Events report the run as it happens, and `invocation_finished` ends
         every call, including a replay or a rejection. The invocation records
-        who started it: the instance's author (ADR 0165).
+        who started it: the instance's author (ADR 0165). Given `agent_id`, it
+        acts for that agent, which must exist and be active; the agent is bound
+        to the invocation, not to its request, as the models a run may use are
+        (ADR 0174).
 
         It is the `invoke` action (ADR 0134).
 
@@ -520,6 +538,8 @@ class Runs:
             ProviderConfigurationError: A provider is configured in a way
                 that cannot be used.
             ProviderUnavailableError: A provider could not be asked.
+            NotFoundError: No agent has the ID `agent_id`.
+            ConflictError: The agent is not active.
         """
 
         return self._invoke(
@@ -530,6 +550,7 @@ class Runs:
             caller_metadata=caller_metadata,
             on_event=on_event,
             cancel=cancel,
+            agent_id=agent_id,
         )
 
     def _invoke(
@@ -543,6 +564,7 @@ class Runs:
         on_event: EventCallback | None = None,
         cancel: CancellationToken | None = None,
         models: RunModels | None = None,
+        agent_id: UUID | None = None,
     ) -> InvocationOutcome:
         """Invoke a workflow as `invoke` does; a run given `models` may use only them (ADR 0169).
 
@@ -564,6 +586,10 @@ class Runs:
         request_input = unlabelled.model_copy(update={"sensitivity": sensitivity})
 
         repositories = self._repositories()
+
+        if agent_id is not None:
+            _check_agent(repositories, agent_id)
+
         observer = _CallbackObserver(on_event)
         runner = tracing_runner(
             self._telemetry,
@@ -589,6 +615,7 @@ class Runs:
             runner=runner,
             caller=self._caller(),
             models=models,
+            agent_id=agent_id,
         )
 
         async def invoke(
@@ -740,6 +767,7 @@ class Runs:
             resumes=journal_resumes(entries),
             steps=tuple(_step_detail(step) for step in run.steps),
             lineage=_lineage(run.initial_context),
+            agent_id=_agent(run.initial_context),
             evaluations=tuple(
                 _evaluation(record)
                 for record in repositories.run_evaluations.evaluations_for_run(run_id)
@@ -1468,6 +1496,16 @@ def _lineage(
     )
 
 
+def _agent(
+    context: Context,
+) -> UUID | None:
+    """Return the agent a run's initial context says its tree acts for, or None (ADR 0174)."""
+
+    lineage = lineage_of(context)
+
+    return run_agent(context) if lineage is None else lineage.agent_id
+
+
 def _evaluation(
     record: WorkflowRunEvaluation,
 ) -> RunEvaluation:
@@ -1936,6 +1974,29 @@ def _context(
     labelled = resolved.model_copy(update={"sensitivity": sensitivity})
 
     return Context(events=create_workflow_input_events(labelled, producer=RUN_PRODUCER))
+
+
+def _check_agent(
+    repositories: Repositories,
+    agent_id: UUID,
+) -> None:
+    """Refuse to start a run for an agent that does not exist or is not active (ADR 0174).
+
+    Raises:
+        NotFoundError: No agent has the ID.
+        ConflictError: The agent is not active.
+    """
+
+    agent = repositories.agents.agent(agent_id)
+    refusal = run_refusal(agent, agent_id)
+
+    if refusal is None:
+        return
+
+    if agent is None:
+        raise NotFoundError(refusal)
+
+    raise ConflictError(refusal)
 
 
 def _with_budget(
