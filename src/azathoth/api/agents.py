@@ -11,6 +11,12 @@ each unset kept as a write by whoever ended it, so the slice's history
 stays; an ended agent's slice is never written again. `azathoth agent`
 asks these, here or on a remote.
 
+An agent may name the workflow it loops on, which `azathoth agent run`
+invokes for it again and again; `set_loop` names or clears it, as a change
+of its own. `launch` creates an agent and invokes its launch workflow in
+production for it, and stops the agent when that does not succeed
+(ADR 0175).
+
 A run checks its agent before each step. Pausing an agent stops its runs
 there, unfinished, children and all, the pause climbing to each root;
 `paused_runs` names the roots, and each is resumed, by
@@ -22,10 +28,10 @@ active agent carries on, and one of a stopped or ended agent halts.
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import TypeVar
+from typing import Final, Protocol, TypeVar
 from uuid import UUID
 
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from azathoth.agents import (
     MAX_REASON_LENGTH,
@@ -38,13 +44,39 @@ from azathoth.agents import (
 )
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
-from azathoth.api.errors import ConflictError, InvalidArgumentError, NotFoundError
-from azathoth.api.models import AgentHistory, AgentList, PausedRun, PausedRuns
+from azathoth.api.errors import ApiError, ConflictError, InvalidArgumentError, NotFoundError
+from azathoth.api.models import (
+    AgentHistory,
+    AgentLaunch,
+    AgentList,
+    InvocationOutcome,
+    PausedRun,
+    PausedRuns,
+)
 from azathoth.context import lineage_of
 from azathoth.mutable_context import ContextWriter, agent_slice
+from azathoth.persistence.repositories import Repositories
 from azathoth.workflows import JournalRunPaused, JournalRunStarted, RunJournalEntry
 
 T = TypeVar("T")
+
+LAUNCH_FAILED_PREFIX: Final = "Its launch workflow did not succeed: "
+"""What the reason an agent whose launch did not succeed was stopped begins with."""
+
+
+class LaunchInvoker(Protocol):
+    """Invoke a workflow's production state for an agent, as `runs.invoke` does."""
+
+    def __call__(
+        self,
+        workflow_id: UUID,
+        *,
+        input: JsonValue,
+        agent_id: UUID | None = None,
+    ) -> InvocationOutcome:
+        """Invoke the workflow for the agent, and return how it ended."""
+
+        ...
 
 
 class Agents:
@@ -54,11 +86,16 @@ class Agents:
         self,
         repositories: RepositoriesAccess,
         author: AuthorAccess,
+        invoke: LaunchInvoker | None = None,
     ) -> None:
-        """Keep agents in the database `repositories` opens, changed by `author`."""
+        """Keep agents in the database `repositories` opens, changed by `author`.
+
+        `invoke` invokes a launch workflow; without it, nothing is launched.
+        """
 
         self._repositories = repositories
         self._author = author
+        self._invoke = invoke
 
     def list(
         self,
@@ -176,30 +213,114 @@ class Agents:
         name: str,
         *,
         agent_id: UUID | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Create an active agent, as `azathoth agent create` does, and return it.
 
-        It is given a new ID unless `agent_id` names one no agent has. It is
-        the `manage_agents` action, audited as `agent_created` (ADR 0174).
+        It is given a new ID unless `agent_id` names one no agent has, and
+        loops on `loop_workflow_id` when given (ADR 0175). It is the
+        `manage_agents` action, audited as `agent_created` (ADR 0174).
 
         Raises:
             InstanceClosedError: The instance was closed.
             InvalidArgumentError: The name is refused.
             InvalidAuthorError: Who is creating it could not be told.
             ConflictError: An agent has the ID given.
+            NotFoundError: The loop workflow is not configured.
         """
 
         writer = ContextWriter.of_author(self._author())
-        agents = self._repositories().agents
+        repositories = self._repositories()
+        agents = repositories.agents
 
         if agent_id is not None and agents.agent(agent_id) is not None:
             raise ConflictError(f"An agent has ID {agent_id} already.")
 
+        if loop_workflow_id is not None:
+            _configured(repositories, loop_workflow_id)
+
         return _refusing(
             lambda: agents.create(
-                name, created_by=writer, created_at=datetime.now(UTC), agent_id=agent_id
+                name,
+                created_by=writer,
+                created_at=datetime.now(UTC),
+                agent_id=agent_id,
+                loop_workflow_id=loop_workflow_id,
             )
         )
+
+    def launch(
+        self,
+        name: str,
+        *,
+        workflow_id: UUID,
+        input: JsonValue = None,
+        loop_workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
+    ) -> AgentLaunch:
+        """Create an agent and invoke its launch workflow for it, as `azathoth agent launch` does.
+
+        The agent is created active, looping on `loop_workflow_id` when
+        given, and `workflow_id`'s production state is invoked for it with
+        `input`, as `runs.invoke` invokes it. When the invocation does not
+        succeed, the agent is stopped, the reason saying why, and is
+        returned stopped. It is the `manage_agents` and `invoke` actions,
+        audited as `agent_launched` (ADR 0175).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            InvalidArgumentError: The name is refused.
+            InvalidAuthorError: Who is launching it could not be told.
+            ConflictError: An agent has the ID given, or this instance
+                cannot invoke workflows.
+            NotFoundError: The launch or loop workflow is not configured.
+        """
+
+        if self._invoke is None:
+            raise ConflictError("This instance cannot invoke a launch workflow.")
+
+        _configured(self._repositories(), workflow_id)
+        agent = self.create(name, agent_id=agent_id, loop_workflow_id=loop_workflow_id)
+
+        try:
+            outcome = self._invoke(workflow_id, input=input, agent_id=agent.id)
+        except ApiError as exc:
+            self._change(agent.id, AgentChangeKind.STOPPED, _launch_reason(str(exc)))
+
+            raise
+
+        if outcome.status != "succeeded":
+            why = outcome.error.message if outcome.error is not None else outcome.status
+            self._change(agent.id, AgentChangeKind.STOPPED, _launch_reason(why))
+
+        return AgentLaunch(agent=self.get(agent.id), outcome=outcome)
+
+    def set_loop(
+        self,
+        agent_id: UUID,
+        workflow_id: UUID | None,
+        *,
+        reason: str | None = None,
+    ) -> Agent:
+        """Name the workflow an agent loops on, or clear it given None, as `agent loop` does.
+
+        It is a change of its own, `looped`, made in any status but ended,
+        which leaves the status as it was. It is the `manage_agents` action,
+        audited as `agent_looped` (ADR 0175).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: No agent has the ID, or the workflow is not
+                configured.
+            ConflictError: The agent was ended.
+            InvalidArgumentError: The reason is refused.
+            InvalidAuthorError: Who is changing it could not be told.
+        """
+
+        if workflow_id is not None:
+            _configured(self._repositories(), workflow_id)
+
+        return self._change(agent_id, AgentChangeKind.LOOPED, reason, loop_workflow_id=workflow_id)
 
     def pause(
         self,
@@ -306,6 +427,7 @@ class Agents:
         reason: str | None,
         *,
         writer: ContextWriter | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Make one change to an agent, as the author the instance records."""
 
@@ -320,6 +442,7 @@ class Agents:
                     changed_by=changed_by,
                     changed_at=datetime.now(UTC),
                     reason=reason,
+                    loop_workflow_id=loop_workflow_id,
                 )
             )
         except AgentNotFoundError as exc:
@@ -341,6 +464,30 @@ def _checked_reason(
         raise InvalidArgumentError(
             f"A reason is 1 to {MAX_REASON_LENGTH} characters; got {len(reason)}."
         )
+
+
+def _configured(
+    repositories: Repositories,
+    workflow_id: UUID,
+) -> None:
+    """Require a configured workflow.
+
+    Raises:
+        NotFoundError: It is not configured.
+    """
+
+    if repositories.workflows.get(workflow_id) is None:
+        raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+
+def _launch_reason(
+    why: str,
+) -> str:
+    """Return the reason an agent whose launch did not succeed is stopped with, cut to fit."""
+
+    reason = f"{LAUNCH_FAILED_PREFIX}{why}"
+
+    return reason if len(reason) <= MAX_REASON_LENGTH else reason[: MAX_REASON_LENGTH - 1] + "…"
 
 
 def _refusing(
@@ -367,5 +514,7 @@ def _refusing(
 
 
 __all__ = [
+    "LAUNCH_FAILED_PREFIX",
     "Agents",
+    "LaunchInvoker",
 ]

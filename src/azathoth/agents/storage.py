@@ -81,8 +81,11 @@ class AgentRepository(Protocol):
         created_by: ContextWriter,
         created_at: datetime,
         agent_id: UUID | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Create an active agent, under a new ID unless given one, and return it.
+
+        It loops on `loop_workflow_id` when given (ADR 0175).
 
         Raises:
             ValueError: The name is refused, or an agent has the ID given.
@@ -98,8 +101,12 @@ class AgentRepository(Protocol):
         changed_by: ContextWriter,
         changed_at: datetime,
         reason: str | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Make a change to an agent, keep it, and return the agent as it leaves it.
+
+        A `looped` change sets its loop workflow to `loop_workflow_id`, or
+        clears it given None (ADR 0175).
 
         Raises:
             AgentNotFoundError: No agent has the ID.
@@ -166,11 +173,16 @@ class InMemoryAgentRepository:
         created_by: ContextWriter,
         created_at: datetime,
         agent_id: UUID | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Create an active agent, under a new ID unless given one, and return it."""
 
         agent, change = created(
-            agent_id or uuid4(), check_name(name), created_by=created_by, created_at=created_at
+            agent_id or uuid4(),
+            check_name(name),
+            created_by=created_by,
+            created_at=created_at,
+            loop_workflow_id=loop_workflow_id,
         )
 
         with self._lock:
@@ -190,6 +202,7 @@ class InMemoryAgentRepository:
         changed_by: ContextWriter,
         changed_at: datetime,
         reason: str | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Make a change to an agent, keep it, and return the agent as it leaves it."""
 
@@ -200,7 +213,12 @@ class InMemoryAgentRepository:
                 raise AgentNotFoundError(agent_id)
 
             after, change = changed(
-                agent, kind, changed_by=changed_by, changed_at=changed_at, reason=reason
+                agent,
+                kind,
+                changed_by=changed_by,
+                changed_at=changed_at,
+                reason=reason,
+                loop_workflow_id=loop_workflow_id,
             )
             self._agents[agent_id] = after
             self._changes[agent_id].append(change)
@@ -282,6 +300,7 @@ class SqlAgentRepository:
         created_by: ContextWriter,
         created_at: datetime,
         agent_id: UUID | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Create an active agent, under a new ID unless given one, and return it.
 
@@ -290,7 +309,11 @@ class SqlAgentRepository:
         """
 
         agent, change = created(
-            agent_id or uuid4(), check_name(name), created_by=created_by, created_at=created_at
+            agent_id or uuid4(),
+            check_name(name),
+            created_by=created_by,
+            created_at=created_at,
+            loop_workflow_id=loop_workflow_id,
         )
 
         with self._database.transaction(lock="agents") as session:
@@ -318,6 +341,7 @@ class SqlAgentRepository:
         changed_by: ContextWriter,
         changed_at: datetime,
         reason: str | None = None,
+        loop_workflow_id: UUID | None = None,
     ) -> Agent:
         """Make a change to an agent, keep it, and return the agent as it leaves it."""
 
@@ -335,6 +359,7 @@ class SqlAgentRepository:
                 changed_by=changed_by,
                 changed_at=changed_at,
                 reason=reason,
+                loop_workflow_id=loop_workflow_id,
             )
             session.execute(
                 "UPDATE agents SET status = ?, document = ? WHERE agent_id = ?",

@@ -4,6 +4,9 @@
 `create` creates one; `pause`, `resume`, `stop` and `end` change one. Each
 asks the service API's `agents`, here or on a remote.
 
+`agent launch` creates an agent and invokes its launch workflow for it,
+and `agent loop` names the workflow it loops on (ADR 0175).
+
 Once a change leaves the agent no longer paused, every run its pause
 stopped is resumed, as `run resume` or `invocation resume` resumes it: a
 run of an active agent carries on, and one of a stopped or ended agent
@@ -15,10 +18,11 @@ from collections.abc import Callable
 from typing import TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from azathoth import api
-from azathoth.agents import Agent, AgentChange
+from azathoth.agents import Agent, AgentChange, AgentChangeKind
+from azathoth.api.agents import LAUNCH_FAILED_PREFIX
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.context import writer_phrase
 from azathoth.cli.dispatching.agents import AgentHandlers
@@ -30,7 +34,7 @@ from azathoth.cli.parsing.agents import (
     AGENT_STOP_ACTION,
 )
 from azathoth.cli.resumption import resume_invocation, resume_run
-from azathoth.cli.service import service_instance
+from azathoth.cli.service import provider_instance, service_instance
 
 T = TypeVar("T")
 
@@ -73,6 +77,7 @@ def render_agent(
         f"Agent {agent.id}: {agent.name}",
         f"Status: {agent.status.value}",
         f"Revision: {agent.revision}",
+        *([] if agent.loop_workflow_id is None else [f"Loop Workflow: {agent.loop_workflow_id}"]),
         f"Created: {agent.created_at.isoformat()} {writer_phrase(agent.created_by)}",
         f"Changed: {agent.changed_at.isoformat()}",
     ]
@@ -105,10 +110,22 @@ def render_agents(
 def render_change(
     change: AgentChange,
 ) -> str:
-    """Return one change, as `azathoth agent history` prints it."""
+    """Return one change, as `azathoth agent history` prints it.
+
+    A change that names a loop workflow says which, and one that clears it
+    says so (ADR 0175).
+    """
+
+    looped = (
+        f" on {change.loop_workflow_id}"
+        if change.loop_workflow_id is not None
+        else " on nothing"
+        if change.kind is AgentChangeKind.LOOPED
+        else ""
+    )
 
     return (
-        f"{change.revision} {change.kind.value}  ({writer_phrase(change.changed_by)}, "
+        f"{change.revision} {change.kind.value}{looped}  ({writer_phrase(change.changed_by)}, "
         f"{change.changed_at.isoformat()}){_because(change.reason)}"
     )
 
@@ -186,15 +203,77 @@ def agent_history(
 def agent_create(
     name: str,
     agent_id: UUID | None,
+    loop_workflow_id: UUID | None = None,
 ) -> int:
     """Create an agent, and say so."""
 
-    agent = _asked(lambda agents: agents.create(name, agent_id=agent_id))
+    agent = _asked(
+        lambda agents: agents.create(name, agent_id=agent_id, loop_workflow_id=loop_workflow_id)
+    )
 
     if agent is None:
         return 1
 
     print(f"Created agent {agent.id}: {agent.name}.")
+
+    return 0
+
+
+def agent_launch(
+    name: str,
+    workflow_id: UUID,
+    launch_input: JsonValue,
+    loop_workflow_id: UUID | None,
+    agent_id: UUID | None,
+) -> int:
+    """Launch an agent, say so and how its launch went; 1 when the launch did not succeed."""
+
+    try:
+        launched = provider_instance(CliRuntimeConfiguration.from_environment()).agents.launch(
+            name,
+            workflow_id=workflow_id,
+            input=launch_input,
+            loop_workflow_id=loop_workflow_id,
+            agent_id=agent_id,
+        )
+    except api.ApiError as exc:
+        print(str(exc), file=sys.stderr)
+
+        return 1
+
+    agent, outcome = launched.agent, launched.outcome
+    print(f"Launched agent {agent.id}: {agent.name}.")
+
+    if outcome.status == "succeeded":
+        print(f"Its launch workflow succeeded: invocation {outcome.invocation_id}.")
+
+        return 0
+
+    why = outcome.error.message if outcome.error is not None else outcome.status
+    print(
+        f"{LAUNCH_FAILED_PREFIX}{why} Agent {agent.id} is {agent.status.value}.",
+        file=sys.stderr,
+    )
+
+    return 1
+
+
+def agent_loop(
+    agent_id: UUID,
+    workflow_id: UUID | None,
+    reason: str | None,
+) -> int:
+    """Name the workflow an agent loops on, or clear it, and say so."""
+
+    agent = _asked(lambda agents: agents.set_loop(agent_id, workflow_id, reason=reason))
+
+    if agent is None:
+        return 1
+
+    if workflow_id is None:
+        print(f"Cleared the loop workflow of agent {agent.id} at revision {agent.revision}.")
+    else:
+        print(f"Agent {agent.id} loops on workflow {workflow_id} from revision {agent.revision}.")
 
     return 0
 
@@ -259,6 +338,8 @@ AGENT_HANDLERS = AgentHandlers(
     history=agent_history,
     create=agent_create,
     change=agent_change,
+    launch=agent_launch,
+    loop=agent_loop,
 )
 """What each `azathoth agent` command runs."""
 
@@ -268,7 +349,9 @@ __all__ = [
     "agent_change",
     "agent_create",
     "agent_history",
+    "agent_launch",
     "agent_list",
+    "agent_loop",
     "agent_show",
     "render_agent",
     "render_agents",

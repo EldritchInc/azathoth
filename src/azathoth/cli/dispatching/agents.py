@@ -6,18 +6,26 @@ from dataclasses import dataclass
 from typing import cast
 from uuid import UUID
 
+from pydantic import JsonValue
+
 from azathoth.cli.parsing.agents import (
     AGENT_ACTION_ATTRIBUTE,
     AGENT_CHANGE_ACTIONS,
+    AGENT_CLEAR_ATTRIBUTE,
     AGENT_CREATE_ACTION,
     AGENT_ENDED_ATTRIBUTE,
     AGENT_HISTORY_ACTION,
     AGENT_ID_ATTRIBUTE,
+    AGENT_INPUT_ATTRIBUTE,
+    AGENT_LAUNCH_ACTION,
     AGENT_LIST_ACTION,
+    AGENT_LOOP_ACTION,
+    AGENT_LOOP_ATTRIBUTE,
     AGENT_NAME_ATTRIBUTE,
     AGENT_OUTPUT_ATTRIBUTE,
     AGENT_REASON_ATTRIBUTE,
     AGENT_SHOW_ACTION,
+    AGENT_WORKFLOW_ATTRIBUTE,
 )
 
 
@@ -28,8 +36,10 @@ class AgentHandlers:
     list: Callable[[bool, str], int]
     show: Callable[[UUID, str], int]
     history: Callable[[UUID, str], int]
-    create: Callable[[str, UUID | None], int]
+    create: Callable[[str, UUID | None, UUID | None], int]
     change: Callable[[str, UUID, str | None], int]
+    launch: Callable[[str, UUID, JsonValue, UUID | None, UUID | None], int]
+    loop: Callable[[UUID, UUID | None, str | None], int]
 
 
 def dispatch_agent_command(
@@ -50,8 +60,20 @@ def dispatch_agent_command(
     if action == AGENT_LIST_ACTION:
         return handlers.list(cast(bool, getattr(arguments, AGENT_ENDED_ATTRIBUTE)), output)
 
+    loop = cast(UUID | None, getattr(arguments, AGENT_LOOP_ATTRIBUTE, None))
+    name = cast(str, getattr(arguments, AGENT_NAME_ATTRIBUTE, ""))
+
     if action == AGENT_CREATE_ACTION:
-        return handlers.create(cast(str, getattr(arguments, AGENT_NAME_ATTRIBUTE)), agent_id)
+        return handlers.create(name, agent_id, loop)
+
+    if action == AGENT_LAUNCH_ACTION:
+        return handlers.launch(
+            name,
+            cast(UUID, getattr(arguments, AGENT_WORKFLOW_ATTRIBUTE)),
+            cast(JsonValue, getattr(arguments, AGENT_INPUT_ATTRIBUTE)),
+            loop,
+            agent_id,
+        )
 
     assert agent_id is not None
 
@@ -60,6 +82,15 @@ def dispatch_agent_command(
 
     if action == AGENT_HISTORY_ACTION:
         return handlers.history(agent_id, output)
+
+    if action == AGENT_LOOP_ACTION:
+        cleared = cast(bool, getattr(arguments, AGENT_CLEAR_ATTRIBUTE))
+
+        return handlers.loop(
+            agent_id,
+            None if cleared else cast(UUID, getattr(arguments, AGENT_WORKFLOW_ATTRIBUTE)),
+            cast(str | None, getattr(arguments, AGENT_REASON_ATTRIBUTE)),
+        )
 
     if action in AGENT_CHANGE_ACTIONS:
         return handlers.change(

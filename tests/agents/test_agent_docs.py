@@ -99,7 +99,10 @@ def test_the_decision_is_accepted_indexed_and_amends_0127_and_0172() -> None:
 def test_the_decision_names_every_status_change_and_table() -> None:
     decision = flat(ADR)
 
-    for named in (*AgentStatus, *AgentChangeKind):
+    # Agent loops added `looped`, decided by ADR 0175.
+    decided_later = (AgentChangeKind.LOOPED,)
+
+    for named in (*AgentStatus, *(kind for kind in AgentChangeKind if kind not in decided_later)):
         assert f"`{named.value}`" in decision, named
 
     for table in AGENT_TABLES:

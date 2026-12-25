@@ -56,10 +56,19 @@ AGENT_FIELDS = (
     "created_at",
     "changed_at",
     "ending",
+    "loop_workflow_id",
 )
-"""What an agent holds."""
+"""What an agent holds: the workflow it loops on too (ADR 0175)."""
 
-CHANGE_FIELDS = ("agent_id", "kind", "revision", "changed_by", "changed_at", "reason")
+CHANGE_FIELDS = (
+    "agent_id",
+    "kind",
+    "revision",
+    "changed_by",
+    "changed_at",
+    "reason",
+    "loop_workflow_id",
+)
 """What each change to an agent holds."""
 
 ENDING_FIELDS = ("ended_by", "ended_at", "reason")
@@ -68,7 +77,7 @@ ENDING_FIELDS = ("ended_by", "ended_at", "reason")
 STATUSES = ("active", "paused", "stopped", "ended")
 """Every status an agent can have."""
 
-CHANGES = ("created", "paused", "resumed", "stopped", "ended")
+CHANGES = ("created", "paused", "resumed", "stopped", "ended", "looped")
 """Every kind of change made to an agent."""
 
 AGENT_COLUMNS = {
@@ -83,6 +92,11 @@ AGENT_CALLS = {
     "agents.history": ((Action.READ_AGENTS,), (AuditEventKind.AGENT_READ,)),
     "agents.paused_runs": ((Action.READ_AGENTS,), (AuditEventKind.AGENT_READ,)),
     "agents.create": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_CREATED,)),
+    "agents.launch": (
+        (Action.MANAGE_AGENTS, Action.INVOKE),
+        (AuditEventKind.AGENT_LAUNCHED,),
+    ),
+    "agents.set_loop": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_LOOPED,)),
     "agents.pause": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_PAUSED,)),
     "agents.resume": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_RESUMED,)),
     "agents.stop": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_STOPPED,)),

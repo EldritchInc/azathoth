@@ -3095,6 +3095,17 @@ class AgentList(ApiModel):
     )
 
 
+class AgentLaunch(ApiModel):
+    """An agent launched, and how its launch workflow's invocation ended (ADR 0175).
+
+    An agent whose launch did not succeed is stopped, its reason saying why.
+    """
+
+    agent: Agent = Field(description="The agent as the launch left it.")
+
+    outcome: InvocationOutcome = Field(description="How its launch workflow's invocation ended.")
+
+
 class AgentHistory(ApiModel):
     """Every change made to one agent, oldest first (ADR 0174)."""
 
@@ -3529,6 +3540,7 @@ __all__ = [
     "Budgets",
     "ContextChanged",
     "AgentHistory",
+    "AgentLaunch",
     "PausedRun",
     "PausedRuns",
     "AgentList",

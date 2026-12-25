@@ -809,7 +809,9 @@ ended for ever.
 | `agents.get(agent_id)` | The `Agent` as it stands, ended or not. |
 | `agents.history(agent_id)` | `AgentHistory`: the `Agent` and every `AgentChange` made to it, oldest first. |
 | `agents.paused_runs(agent_id)` | `PausedRuns`: each `PausedRun` the agent's pause stopped and nothing has resumed, oldest first, with the command that resumes it. |
-| `agents.create(name, *, agent_id=None)` | Creates an active agent, under a new ID unless one is named, and returns it. |
+| `agents.create(name, *, agent_id=None, loop_workflow_id=None)` | Creates an active agent, under a new ID unless one is named, looping on `loop_workflow_id` when given, and returns it. |
+| `agents.launch(name, *, workflow_id, input=None, loop_workflow_id=None, agent_id=None)` | `AgentLaunch`: creates an agent and invokes `workflow_id`'s production state for it with `input`, as `runs.invoke` does; the `agent`, stopped when the invocation did not succeed, and the invocation's `outcome` (ADR 0175). |
+| `agents.set_loop(agent_id, workflow_id, *, reason=None)` | Names the workflow an agent loops on, or clears it given None, a `looped` change that leaves its status as it was, and returns it (ADR 0175). |
 | `agents.pause(agent_id, *, reason=None)` | Pauses an active agent, and returns it. |
 | `agents.resume(agent_id, *, reason=None)` | Resumes a paused or stopped agent, and returns it. |
 | `agents.stop(agent_id, *, reason=None)` | Stops an active or paused agent, and returns it. |
@@ -1242,6 +1244,8 @@ refused.
 | `agents.history` | `read_agents` |  | `agent_read` |
 | `agents.paused_runs` | `read_agents` |  | `agent_read` |
 | `agents.create` | `manage_agents` |  | `agent_created` |
+| `agents.launch` | `manage_agents`, `invoke` |  | `agent_launched` |
+| `agents.set_loop` | `manage_agents` |  | `agent_looped` |
 | `agents.pause` | `manage_agents` |  | `agent_paused` |
 | `agents.resume` | `manage_agents` |  | `agent_resumed` |
 | `agents.stop` | `manage_agents` |  | `agent_stopped` |

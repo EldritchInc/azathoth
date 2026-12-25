@@ -73,6 +73,7 @@ from azathoth.api.judges import Judges
 from azathoth.api.models import (
     API_STABILITY,
     AgentHistory,
+    AgentLaunch,
     AgentList,
     Annotations,
     ApiModel,
@@ -272,6 +273,7 @@ from azathoth.workflows.replaying import ReplayMode
 
 __all__ = [
     "AgentHistory",
+    "AgentLaunch",
     "PausedRun",
     "PausedRuns",
     "AgentList",

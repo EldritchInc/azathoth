@@ -295,7 +295,16 @@ azathoth
 │   ├── history <AGENT_ID>
 │   │   └── --output text|json
 │   ├── create <NAME>
+│   │   ├── --id <AGENT_ID>
+│   │   └── --loop <WORKFLOW_ID>
+│   ├── launch <NAME>
+│   │   ├── --workflow <WORKFLOW_ID>
+│   │   ├── --input <JSON>
+│   │   ├── --loop <WORKFLOW_ID>
 │   │   └── --id <AGENT_ID>
+│   ├── loop <AGENT_ID>
+│   │   ├── --workflow <WORKFLOW_ID> | --clear
+│   │   └── --reason <REASON>
 │   ├── pause <AGENT_ID>
 │   │   └── --reason <REASON>
 │   ├── resume <AGENT_ID>
@@ -4554,6 +4563,27 @@ azathoth agent create Concierge
 
 ```text
 Created agent <AGENT_ID>: Concierge.
+```
+
+`agent launch <NAME> --workflow <WORKFLOW_ID>` creates an agent and
+invokes the launch workflow's production state for it, with `--input
+<JSON>` when given, as `workflow invoke --agent` would (ADR 0175). A
+launch that does not succeed stops the agent, the reason saying why, and
+exits with status 1:
+
+```text
+Launched agent <AGENT_ID>: Concierge.
+Its launch workflow succeeded: invocation <INVOCATION_ID>.
+```
+
+`--loop <WORKFLOW_ID>`, on `create` or `launch`, names the workflow the
+agent loops on, which `agent run` invokes for it; `agent loop <AGENT_ID>
+--workflow <WORKFLOW_ID>` names another, and `--clear` clears it, each a
+`looped` change of its own that leaves the agent's status as it was.
+`agent show` prints it as `Loop Workflow: <WORKFLOW_ID>`:
+
+```text
+Agent <AGENT_ID> loops on workflow <WORKFLOW_ID> from revision 2.
 ```
 
 `agent pause`, `resume`, `stop` and `end` change one, each with an optional

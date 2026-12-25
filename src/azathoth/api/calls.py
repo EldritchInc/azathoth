@@ -552,6 +552,13 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
     ServiceCall("agents.history", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.paused_runs", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.create", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_CREATED,)),
+    ServiceCall(
+        "agents.launch",
+        (Action.MANAGE_AGENTS, Action.INVOKE),
+        _workflow(),
+        audit=(AuditEventKind.AGENT_LAUNCHED,),
+    ),
+    ServiceCall("agents.set_loop", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_LOOPED,)),
     ServiceCall("agents.pause", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_PAUSED,)),
     ServiceCall("agents.resume", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_RESUMED,)),
     ServiceCall("agents.stop", (Action.MANAGE_AGENTS,), audit=(AuditEventKind.AGENT_STOPPED,)),
