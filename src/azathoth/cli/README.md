@@ -305,6 +305,10 @@ azathoth
 │   ├── loop <AGENT_ID>
 │   │   ├── --workflow <WORKFLOW_ID> | --clear
 │   │   └── --reason <REASON>
+│   ├── run <AGENT_ID>
+│   │   ├── --every <SECONDS>
+│   │   ├── --times <N>
+│   │   └── --input <JSON>
 │   ├── pause <AGENT_ID>
 │   │   └── --reason <REASON>
 │   ├── resume <AGENT_ID>
@@ -4584,6 +4588,24 @@ agent loops on, which `agent run` invokes for it; `agent loop <AGENT_ID>
 
 ```text
 Agent <AGENT_ID> loops on workflow <WORKFLOW_ID> from revision 2.
+```
+
+`agent run <AGENT_ID>` keeps the agent working: it invokes the workflow
+the agent loops on, in production, for the agent, one invocation after
+another, `--every <SECONDS>` apart, 60 unless given, with `--input <JSON>`
+each time when given; the agent carries what it knows from one invocation
+to the next in its slice of the context. It ends once the agent is stopped
+or ended, with status 0, or after `--times <N>` invocations, with status
+1 when the last did not succeed. While the agent is paused it invokes
+nothing, and looks again each interval; an invocation the pause stopped
+resumes when the agent does. A failed invocation doubles the wait, up to
+an hour, and one that succeeds returns it to the interval. With
+`--remote`, each invocation is made on that remote (ADR 0175):
+
+```text
+Run 1 of agent <AGENT_ID>: succeeded, invocation <INVOCATION_ID>.
+Run 2 of agent <AGENT_ID>: failed, invocation <INVOCATION_ID>: <MESSAGE>
+Agent <AGENT_ID> is stopped, so its loop ends.
 ```
 
 `agent pause`, `resume`, `stop` and `end` change one, each with an optional

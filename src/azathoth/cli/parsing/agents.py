@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, _SubParsersAction
+from argparse import ArgumentParser, ArgumentTypeError, _SubParsersAction
 from typing import Final
 from uuid import UUID
 
@@ -22,6 +22,7 @@ AGENT_STOP_ACTION: Final = "stop"
 AGENT_END_ACTION: Final = "end"
 AGENT_LAUNCH_ACTION: Final = "launch"
 AGENT_LOOP_ACTION: Final = "loop"
+AGENT_RUN_ACTION: Final = "run"
 
 AGENT_CHANGE_ACTIONS: Final = (
     AGENT_PAUSE_ACTION,
@@ -40,6 +41,8 @@ AGENT_LOOP_ATTRIBUTE: Final = "agent_loop"
 AGENT_WORKFLOW_ATTRIBUTE: Final = "agent_workflow"
 AGENT_INPUT_ATTRIBUTE: Final = "agent_input"
 AGENT_CLEAR_ATTRIBUTE: Final = "agent_clear"
+AGENT_EVERY_ATTRIBUTE: Final = "agent_every"
+AGENT_TIMES_ATTRIBUTE: Final = "agent_times"
 
 AGENT_OUTPUT_FORMATS: Final = ("text", "json")
 """How a command that reads agents prints them."""
@@ -100,6 +103,46 @@ def _id(
         metavar="AGENT_ID",
         help="Give the agent this ID rather than a new one.",
     )
+
+
+def _seconds(
+    given: str,
+) -> float:
+    """Return a positive number of seconds.
+
+    Raises:
+        ArgumentTypeError: It is not a positive number.
+    """
+
+    try:
+        seconds = float(given)
+    except ValueError as exc:
+        raise ArgumentTypeError(f"{given!r} is not a number of seconds.") from exc
+
+    if not seconds > 0 or seconds == float("inf"):
+        raise ArgumentTypeError(f"{given!r} is not a positive number of seconds.")
+
+    return seconds
+
+
+def _count(
+    given: str,
+) -> int:
+    """Return a positive whole number.
+
+    Raises:
+        ArgumentTypeError: It is not a positive whole number.
+    """
+
+    try:
+        count = int(given)
+    except ValueError as exc:
+        raise ArgumentTypeError(f"{given!r} is not a whole number.") from exc
+
+    if count < 1:
+        raise ArgumentTypeError(f"{given!r} is not a positive whole number.")
+
+    return count
 
 
 def add_agent_parser(
@@ -186,6 +229,36 @@ def add_agent_parser(
         help="Why, kept with the change.",
     )
 
+    running = actions.add_parser(
+        AGENT_RUN_ACTION,
+        help="Invoke the workflow an agent loops on for it, again and again, until it is stopped.",
+    )
+    _agent(running)
+    running.add_argument(
+        "--every",
+        dest=AGENT_EVERY_ATTRIBUTE,
+        type=_seconds,
+        default=60.0,
+        metavar="SECONDS",
+        help="How long to wait between invocations; 60 unless given.",
+    )
+    running.add_argument(
+        "--times",
+        dest=AGENT_TIMES_ATTRIBUTE,
+        type=_count,
+        default=None,
+        metavar="N",
+        help="Stop after this many invocations; without it, loop until the agent is stopped.",
+    )
+    running.add_argument(
+        "--input",
+        dest=AGENT_INPUT_ATTRIBUTE,
+        type=json_value,
+        default=None,
+        metavar="JSON",
+        help="Each invocation's input, as JSON; null unless given.",
+    )
+
     for action in AGENT_CHANGE_ACTIONS:
         changing = actions.add_parser(action, help=_CHANGE_HELP[action])
         _agent(changing)
@@ -201,6 +274,9 @@ __all__ = [
     "AGENT_ACTION_ATTRIBUTE",
     "AGENT_CHANGE_ACTIONS",
     "AGENT_CLEAR_ATTRIBUTE",
+    "AGENT_EVERY_ATTRIBUTE",
+    "AGENT_RUN_ACTION",
+    "AGENT_TIMES_ATTRIBUTE",
     "AGENT_INPUT_ATTRIBUTE",
     "AGENT_LAUNCH_ACTION",
     "AGENT_LOOP_ACTION",

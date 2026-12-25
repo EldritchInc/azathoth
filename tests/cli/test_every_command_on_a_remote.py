@@ -287,6 +287,7 @@ def script(
         ("agent", "stop", AGENT_ID),
         ("agent", "loop", AGENT_ID, "--clear", "--reason", "idle"),
         ("agent", "end", AGENT_ID, "--reason", "done"),
+        ("agent", "run", AGENT_ID),
         ("context", "set", "tone", '"brisk"', "--slice", f"agent:{AGENT_ID}"),
         ("context", "history", "--slice", f"agent:{AGENT_ID}"),
         ("agent", "history", AGENT_ID),

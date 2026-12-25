@@ -14,6 +14,7 @@ from azathoth.cli.parsing.agents import (
     AGENT_CLEAR_ATTRIBUTE,
     AGENT_CREATE_ACTION,
     AGENT_ENDED_ATTRIBUTE,
+    AGENT_EVERY_ATTRIBUTE,
     AGENT_HISTORY_ACTION,
     AGENT_ID_ATTRIBUTE,
     AGENT_INPUT_ATTRIBUTE,
@@ -24,7 +25,9 @@ from azathoth.cli.parsing.agents import (
     AGENT_NAME_ATTRIBUTE,
     AGENT_OUTPUT_ATTRIBUTE,
     AGENT_REASON_ATTRIBUTE,
+    AGENT_RUN_ACTION,
     AGENT_SHOW_ACTION,
+    AGENT_TIMES_ATTRIBUTE,
     AGENT_WORKFLOW_ATTRIBUTE,
 )
 
@@ -40,6 +43,7 @@ class AgentHandlers:
     change: Callable[[str, UUID, str | None], int]
     launch: Callable[[str, UUID, JsonValue, UUID | None, UUID | None], int]
     loop: Callable[[UUID, UUID | None, str | None], int]
+    run: Callable[[UUID, float, int | None, JsonValue], int]
 
 
 def dispatch_agent_command(
@@ -82,6 +86,14 @@ def dispatch_agent_command(
 
     if action == AGENT_HISTORY_ACTION:
         return handlers.history(agent_id, output)
+
+    if action == AGENT_RUN_ACTION:
+        return handlers.run(
+            agent_id,
+            cast(float, getattr(arguments, AGENT_EVERY_ATTRIBUTE)),
+            cast(int | None, getattr(arguments, AGENT_TIMES_ATTRIBUTE)),
+            cast(JsonValue, getattr(arguments, AGENT_INPUT_ATTRIBUTE)),
+        )
 
     if action == AGENT_LOOP_ACTION:
         cleared = cast(bool, getattr(arguments, AGENT_CLEAR_ATTRIBUTE))

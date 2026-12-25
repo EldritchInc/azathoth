@@ -23,6 +23,7 @@ from pydantic import BaseModel, JsonValue
 from azathoth import api
 from azathoth.agents import Agent, AgentChange, AgentChangeKind
 from azathoth.api.agents import LAUNCH_FAILED_PREFIX
+from azathoth.cli.agent_loop import agent_run
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.context import writer_phrase
 from azathoth.cli.dispatching.agents import AgentHandlers
@@ -340,6 +341,7 @@ AGENT_HANDLERS = AgentHandlers(
     change=agent_change,
     launch=agent_launch,
     loop=agent_loop,
+    run=agent_run,
 )
 """What each `azathoth agent` command runs."""
 
