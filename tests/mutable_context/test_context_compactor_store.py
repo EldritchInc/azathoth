@@ -103,5 +103,9 @@ def test_an_instance_opens_its_compactor_and_its_schema_has_its_table(
     reopened = open_repositories(tmp_path / "azathoth.db").context_workflows.current()
 
     assert reopened == naming(COMPACTOR)
-    assert [table.name for table in COMPACTION_TABLES] == ["context_workflows"]
+    assert [table.name for table in COMPACTION_TABLES] == [
+        "context_workflows",
+        "context_compactions",
+        "context_compaction_attempts",
+    ]
     assert SCHEMA_TABLES[-len(COMPACTION_TABLES) :] == COMPACTION_TABLES

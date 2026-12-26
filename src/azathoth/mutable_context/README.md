@@ -96,6 +96,17 @@ azathoth.mutable_context docs/schemas`. `Repositories.context_workflows`
 keeps every naming and clearing, a `ContextCompactorSetting`, in
 `context_workflows`, and what is named now is the latest.
 
+A compaction compacts a slice as it stood when it started, `through`, and
+is given what was written since the slice was last compacted, `since`.
+`compaction_groups` names the groups written in between, and `values_at`
+works out a slice's values at a revision from its history, so a compaction
+carried on later is given the same. `Repositories.context_compactions`
+keeps each `ContextCompaction`, numbered in its slice, in
+`context_compactions`, kept again as each group is compacted and once it is
+finished, and each `ContextCompactionAttempt` that came to no compaction in
+`context_compaction_attempts`. The service API runs the compactor and
+applies its answers.
+
 # Reading It in a Step
 
 A step reads the context as its run reads: its caller's compartment, the

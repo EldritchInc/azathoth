@@ -41,10 +41,13 @@ from azathoth.inputs import CONTENT_TABLES, ContentStore, SqlContentStore, SQLit
 from azathoth.mutable_context import (
     COMPACTION_TABLES,
     CONTEXT_TABLES,
+    ContextCompactions,
     ContextRepository,
     ContextWorkflows,
+    SqlContextCompactions,
     SqlContextRepository,
     SqlContextWorkflows,
+    SQLiteContextCompactions,
     SQLiteContextRepository,
     SQLiteContextWorkflows,
 )
@@ -488,6 +491,20 @@ class Repositories:
             SQLiteContextWorkflows(path)
             if path is not None
             else SqlContextWorkflows(self._database)
+        )
+
+    @cached_property
+    def context_compactions(
+        self,
+    ) -> ContextCompactions:
+        """Return every compaction of each slice of the context, and their attempts (ADR 0176)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteContextCompactions(path)
+            if path is not None
+            else SqlContextCompactions(self._database)
         )
 
     @cached_property

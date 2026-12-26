@@ -7,8 +7,8 @@ write hold, the tables they are kept in, that every write is kept, what
 the service API's context answers and which actions it is, the `context`
 commands, the actions of high privilege, and what pruning a run removes,
 so that every change to them is a deliberate one. Naming the compactor
-(ADR 0176) added its calls, its command and a seventh action of high
-privilege on purpose.
+and compacting (ADR 0176) added their calls, their commands and a seventh
+action of high privilege on purpose.
 """
 
 import re
@@ -91,6 +91,7 @@ CONTEXT_OPERATIONS = (
     "compactor",
     "set_compactor",
     "clear_compactor",
+    "compact",
 )
 """What the service API's context does."""
 
@@ -108,10 +109,14 @@ CONTEXT_CALLS = {
         (Action.COMPACT_CONTEXT,),
         (AuditEventKind.CONTEXT_COMPACTOR_CLEARED,),
     ),
+    "context.compact": (
+        (Action.COMPACT_CONTEXT,),
+        (AuditEventKind.CONTEXT_COMPACTED, AuditEventKind.RESTRICTED_READ),
+    ),
 }
 """Every call of the service API's context, with its actions and what it audits."""
 
-CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history", "compactor")
+CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history", "compact", "compactor")
 """Every `azathoth context` command."""
 
 HIGH_PRIVILEGE = {

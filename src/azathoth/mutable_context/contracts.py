@@ -18,6 +18,7 @@ returns is checked again when it runs.
 """
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Self
@@ -28,6 +29,7 @@ from azathoth.mutable_context.shapes import (
     CONTEXT_INSTANCE_SLICE,
     ContextValue,
     ContextWrite,
+    ContextWriteKind,
     ContextWriter,
     check_key,
     check_slice,
@@ -188,32 +190,68 @@ class CompactOutput(BaseModel):
         return self
 
 
+def values_at(
+    history: Sequence[ContextWrite],
+    through: int,
+) -> tuple[ContextValue, ...]:
+    """Return a slice's values, by key, as they stood at a revision, from its history."""
+
+    latest: dict[str, ContextWrite] = {}
+
+    for write in history:
+        if write.revision <= through:
+            latest[write.key] = write
+
+    return tuple(
+        ContextValue.of(write)
+        for _, write in sorted(latest.items())
+        if write.kind is ContextWriteKind.SET
+    )
+
+
+def compaction_groups(
+    history: Sequence[ContextWrite],
+    *,
+    since: int,
+    through: int,
+) -> tuple[CompactGroup, ...]:
+    """Return each group a slice was written in after `since` and up to `through`, in order."""
+
+    groups = {CompactGroup.of(write) for write in history if since < write.revision <= through}
+
+    return tuple(sorted(groups, key=lambda group: (group.compartments, group.sensitivity or "")))
+
+
 def compact_input(
     context: ContextRepository,
     slice_id: str,
     group: CompactGroup,
     *,
     since: int,
+    through: int | None = None,
 ) -> CompactInput:
     """Return what a compactor is given of one group of a slice, compacted last at `since`.
+
+    It is given the slice as it stood at `through`, its revision now unless
+    another is named, so a compaction resumed later is given the same.
 
     Raises:
         ValueError: The slice is refused.
     """
 
+    every = context.history(slice_id)
+    standing = context.revision(slice_id) if through is None else through
     writes = tuple(
-        write
-        for write in context.history(slice_id)
-        if write.revision > since and group.holds(write)
+        write for write in every if since < write.revision <= standing and group.holds(write)
     )
     history = writes[-MAX_COMPACTION_WRITES:]
 
     return CompactInput(
         slice=slice_id,
         group=group,
-        revision=context.revision(slice_id),
+        revision=standing,
         since=since,
-        values=tuple(value for value in context.values(slice_id) if group.holds(value)),
+        values=tuple(value for value in values_at(every, standing) if group.holds(value)),
         history=history,
         left_out=len(writes) - len(history),
     )
@@ -373,7 +411,9 @@ __all__ = [
     "CompactOutput",
     "CompactSet",
     "compact_input",
+    "compaction_groups",
     "contract_examples",
     "contract_violations",
+    "values_at",
     "write_schemas",
 ]

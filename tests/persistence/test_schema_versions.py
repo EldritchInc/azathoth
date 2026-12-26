@@ -152,6 +152,8 @@ VERSION_11_TABLE_NAMES = (
     "agent_changes",
     "agent_grants",
     "context_workflows",
+    "context_compactions",
+    "context_compaction_attempts",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)

@@ -32,8 +32,10 @@ from azathoth.mutable_context.contracts import (
     CompactOutput,
     CompactSet,
     compact_input,
+    compaction_groups,
     contract_examples,
     contract_violations,
+    values_at,
 )
 from azathoth.sensitivity import Sensitivity
 from azathoth.workflows import WorkflowSpecification
@@ -160,6 +162,46 @@ def test_a_group_holds_its_compartments_in_any_order() -> None:
     assert CompactGroup.of(value) == shared
     assert shared.holds(value)
     assert not EVERYONE.holds(value)
+
+
+def test_a_compactor_is_given_the_slice_as_it_stood_when_the_compaction_started() -> None:
+    context = InMemoryContextRepository()
+    written(context, ("tone", "formal", EVERYONE), ("draft", "Dear Brian,", EVERYONE))
+    written(context, ("tone", "warm", EVERYONE), ("draft", None, EVERYONE))
+
+    given = compact_input(context, CONTEXT_INSTANCE_SLICE, EVERYONE, since=0, through=2)
+
+    assert given.revision == 2
+    assert [write.revision for write in given.history] == [1, 2]
+    assert [(value.key, value.value) for value in given.values] == [
+        ("draft", "Dear Brian,"),
+        ("tone", "formal"),
+    ]
+
+
+def test_values_are_worked_out_from_the_history_at_any_revision() -> None:
+    context = InMemoryContextRepository()
+    written(context, ("tone", "formal", EVERYONE), ("tone", None, EVERYONE))
+    history = context.history(CONTEXT_INSTANCE_SLICE)
+
+    assert [value.value for value in values_at(history, 1)] == ["formal"]
+    assert values_at(history, 2) == ()
+    assert values_at(history, 0) == ()
+
+
+def test_the_groups_written_since_are_named_once_each_in_order() -> None:
+    context = InMemoryContextRepository()
+    written(
+        context,
+        ("quit_date", "2027-01-15", JENNIFER),
+        ("tone", "formal", EVERYONE),
+        ("tone", "warm", EVERYONE),
+    )
+    history = context.history(CONTEXT_INSTANCE_SLICE)
+
+    assert compaction_groups(history, since=0, through=3) == (EVERYONE, JENNIFER)
+    assert compaction_groups(history, since=1, through=3) == (EVERYONE,)
+    assert compaction_groups(history, since=0, through=1) == (JENNIFER,)
 
 
 # What a compactor returns

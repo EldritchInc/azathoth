@@ -225,6 +225,7 @@ def test_only_mcp_tools_standard_tools_agents_and_compaction_always_ask_high_pri
         "tools.install_standard": {Action.INSTALL_STANDARD_TOOLS},
         "context.set_compactor": {Action.COMPACT_CONTEXT},
         "context.clear_compactor": {Action.COMPACT_CONTEXT},
+        "context.compact": {Action.COMPACT_CONTEXT},
         "agents.create": {Action.MANAGE_AGENTS},
         "agents.launch": {Action.MANAGE_AGENTS},
         "agents.set_loop": {Action.MANAGE_AGENTS},

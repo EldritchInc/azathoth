@@ -19,6 +19,7 @@ CONTEXT_SET_ACTION: Final = "set"
 CONTEXT_UNSET_ACTION: Final = "unset"
 CONTEXT_HISTORY_ACTION: Final = "history"
 CONTEXT_COMPACTOR_ACTION: Final = "compactor"
+CONTEXT_COMPACT_ACTION: Final = "compact"
 
 CONTEXT_COMPACTOR_ACTION_ATTRIBUTE: Final = "context_compactor_action"
 
@@ -134,6 +135,13 @@ def add_context_parser(
     _slice(history)
     _output(history)
 
+    compacting = actions.add_parser(
+        CONTEXT_COMPACT_ACTION,
+        help="Compact a slice with the compactor named, one compartment group at a time.",
+    )
+    _slice(compacting)
+    _output(compacting)
+
     compactor = actions.add_parser(
         CONTEXT_COMPACTOR_ACTION,
         help="Show, name or clear the workflow that compacts the context (ADR 0176).",
@@ -166,6 +174,7 @@ __all__ = [
     "CONTEXT_ACTION_ATTRIBUTE",
     "CONTEXT_COMMAND",
     "CONTEXT_COMPACTOR_ACTION",
+    "CONTEXT_COMPACT_ACTION",
     "CONTEXT_COMPACTOR_ACTION_ATTRIBUTE",
     "CONTEXT_COMPACTOR_CLEAR_ACTION",
     "CONTEXT_COMPACTOR_SET_ACTION",

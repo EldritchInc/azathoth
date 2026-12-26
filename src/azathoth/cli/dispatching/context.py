@@ -10,6 +10,7 @@ from pydantic import JsonValue
 
 from azathoth.cli.parsing.context import (
     CONTEXT_ACTION_ATTRIBUTE,
+    CONTEXT_COMPACT_ACTION,
     CONTEXT_COMPACTOR_ACTION,
     CONTEXT_COMPACTOR_ACTION_ATTRIBUTE,
     CONTEXT_COMPACTOR_CLEAR_ACTION,
@@ -43,6 +44,7 @@ class ContextHandlers:
     compactor: Callable[[str], int]
     set_compactor: Callable[[UUID, str], int]
     clear_compactor: Callable[[str], int]
+    compact: Callable[[str, str], int]
 
 
 def dispatch_context_command(
@@ -70,6 +72,9 @@ def dispatch_context_command(
 
     if action == CONTEXT_HISTORY_ACTION:
         return handlers.history(key, slice_id, output)
+
+    if action == CONTEXT_COMPACT_ACTION:
+        return handlers.compact(slice_id, output)
 
     assert key is not None
 

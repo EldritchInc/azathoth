@@ -266,6 +266,7 @@ class AuditEventKind(StrEnum):
     CONTEXT_UNSET = "context_unset"
     CONTEXT_COMPACTOR_SET = "context_compactor_set"
     CONTEXT_COMPACTOR_CLEARED = "context_compactor_cleared"
+    CONTEXT_COMPACTED = "context_compacted"
     AGENT_READ = "agent_read"
     AGENT_CREATED = "agent_created"
     AGENT_PAUSED = "agent_paused"
@@ -342,6 +343,7 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
     AuditEventKind.CONTEXT_COMPACTOR_SET: Action.COMPACT_CONTEXT,
     AuditEventKind.CONTEXT_COMPACTOR_CLEARED: Action.COMPACT_CONTEXT,
+    AuditEventKind.CONTEXT_COMPACTED: Action.COMPACT_CONTEXT,
     AuditEventKind.AGENT_READ: Action.READ_AGENTS,
     AuditEventKind.AGENT_CREATED: Action.MANAGE_AGENTS,
     AuditEventKind.AGENT_PAUSED: Action.MANAGE_AGENTS,

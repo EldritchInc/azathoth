@@ -14,7 +14,14 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.agents import Agent, AgentChange, AgentGrant
 from azathoth.costs import CostBasis
-from azathoth.mutable_context import ContextCompactorSetting, ContextValue, ContextWrite
+from azathoth.mutable_context import (
+    CompactedGroup,
+    ContextCompaction,
+    ContextCompactionAttempt,
+    ContextCompactorSetting,
+    ContextValue,
+    ContextWrite,
+)
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
@@ -3205,6 +3212,29 @@ class ContextCompactor(ApiModel):
     )
 
 
+class ContextCompactionPass(ApiModel):
+    """What one compacting pass over a slice did (ADR 0176)."""
+
+    slice: str
+
+    compaction: ContextCompaction | None = Field(
+        description="The compaction the pass made or carried on, or None when nothing was "
+        "written since the slice was last compacted.",
+    )
+
+    compacted: tuple[CompactedGroup, ...] = Field(
+        description="The groups this pass compacted, in the order compacted.",
+    )
+
+    failed: tuple[ContextCompactionAttempt, ...] = Field(
+        description="The groups whose run came to no compaction this pass, each kept to try again.",
+    )
+
+    stopped: str | None = Field(
+        description="Why a budget's refusal ended the pass, or None when it did not.",
+    )
+
+
 class WikiRecall(ApiModel):
     """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
 
@@ -3578,6 +3608,7 @@ __all__ = [
     "PausedRun",
     "PausedRuns",
     "AgentList",
+    "ContextCompactionPass",
     "ContextCompactor",
     "ContextHistory",
     "ContextValues",

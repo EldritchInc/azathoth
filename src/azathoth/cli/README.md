@@ -285,6 +285,9 @@ azathoth
 │   │   ├── --key <KEY>
 │   │   ├── --slice <SLICE>
 │   │   └── --output text|json
+│   ├── compact
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
 │   └── compactor
 │       ├── show
 │       │   └── --output text|json
@@ -4591,6 +4594,30 @@ Named by Eris Discordia at 2026-12-26T17:00:00+00:00
 Given `--remote`, `show` is the remote's `read_context` action, and `set`
 and `clear` its `compact_context` action, one of the actions of high
 privilege.
+
+`context compact` compacts a slice, the instance's unless `--slice` names an
+agent's, with the compactor named. Each compartment group written since the
+slice was last compacted is given to one production run of the compactor,
+and what its run sets and unsets is written by that run, filed and labelled
+as the group is; a key written since the compaction started keeps that
+later write:
+
+```bash
+azathoth context compact
+```
+
+```text
+Compaction 1 of slice instance, through revision 5: finished at revision 7.
+  everyone: set style, unset tone  (run <RUN_ID>): Folded the tone into the style.
+```
+
+A group whose run fails, or answers what no compaction could make, such as
+a key of another group, is said with its attempt, and the compaction is
+left to be carried on by running the command again, which exits 1 until it
+is finished. A budget's refusal stops the pass. A tree's slice is never
+compacted, nor an ended agent's. Given `--remote`, it is the remote's
+`compact_context` action, and its `read_restricted` action too for a slice
+holding restricted values.
 
 # Manage Agents
 

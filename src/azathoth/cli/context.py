@@ -3,7 +3,8 @@
 `azathoth context list`, `show` and `history` read a slice, the instance's
 unless `--slice` names an agent's; `set` sets a key's value, given as JSON,
 and `unset` removes it. `context compactor show`, `set` and `clear` show,
-name and clear the workflow that compacts the context (ADR 0176). Each asks
+name and clear the workflow that compacts the context, and `context
+compact` compacts a slice with it (ADR 0176). Each asks
 the service API's `context`, here or on a remote.
 """
 
@@ -25,6 +26,7 @@ from azathoth.mutable_context import (
     ContextWriteKind,
     ContextWriter,
 )
+from azathoth.mutable_context.contracts import CompactGroup
 from azathoth.sensitivity import Sensitivity
 from azathoth.wiki import EVERYONE_COMPARTMENT
 
@@ -302,6 +304,76 @@ def context_clear_compactor(
     return _compactor_printed(_asked(lambda context: context.clear_compactor()), output)
 
 
+def _group_phrase(
+    group: CompactGroup,
+) -> str:
+    """Return a group as its compartments, and its label when it has one."""
+
+    named = ", ".join(group.compartments)
+
+    return f"{named} ({group.sensitivity.value})" if group.sensitivity is not None else named
+
+
+def render_compaction(
+    passed: api.ContextCompactionPass,
+) -> str:
+    """Return what a compacting pass did, as `azathoth context compact` prints it."""
+
+    compaction = passed.compaction
+
+    if compaction is None:
+        return f"Nothing was written to slice {passed.slice} since it was last compacted."
+
+    state = (
+        f"finished at revision {compaction.revision}"
+        if compaction.finished
+        else "not finished; run it again to carry it on"
+    )
+    lines = [
+        f"Compaction {compaction.position} of slice {passed.slice}, through revision "
+        f"{compaction.through}: {state}."
+    ]
+
+    for done in passed.compacted:
+        changes = [
+            *(f"set {key}" for key in done.sets),
+            *(f"unset {key}" for key in done.unsets),
+            *(f"kept {key}" for key in done.kept),
+        ]
+        reason = f": {done.reason}" if done.reason else ""
+        lines.append(
+            f"  {_group_phrase(done.group)}: {', '.join(changes) or 'nothing changed'}"
+            f"  (run {done.run_id}){reason}"
+        )
+
+    for attempt in passed.failed:
+        lines.append(
+            f"  {_group_phrase(attempt.group)}: {attempt.outcome.value}, attempt "
+            f"{attempt.attempt}: {attempt.message}"
+        )
+
+    if passed.stopped is not None:
+        lines.append(f"Stopped: {passed.stopped}")
+
+    return "\n".join(lines)
+
+
+def context_compact(
+    slice_id: str,
+    output: str,
+) -> int:
+    """Compact a slice with the compactor named, and print what was done."""
+
+    passed = _asked(lambda context: context.compact(slice=slice_id))
+
+    if passed is None:
+        return 1
+
+    _printed(passed, output, render_compaction, passed)
+
+    return 0 if passed.compaction is None or passed.compaction.finished else 1
+
+
 CONTEXT_HANDLERS = ContextHandlers(
     list=context_list,
     show=context_show,
@@ -311,6 +383,7 @@ CONTEXT_HANDLERS = ContextHandlers(
     compactor=context_compactor,
     set_compactor=context_set_compactor,
     clear_compactor=context_clear_compactor,
+    compact=context_compact,
 )
 """What each `azathoth context` command runs."""
 
@@ -318,6 +391,7 @@ CONTEXT_HANDLERS = ContextHandlers(
 __all__ = [
     "CONTEXT_HANDLERS",
     "context_clear_compactor",
+    "context_compact",
     "context_compactor",
     "context_history",
     "context_list",
@@ -325,6 +399,7 @@ __all__ = [
     "context_set",
     "context_show",
     "context_unset",
+    "render_compaction",
     "render_compactor",
     "render_history",
     "render_value",
