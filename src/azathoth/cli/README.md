@@ -4769,6 +4769,12 @@ given, are refused saying why. Given `--remote`, `list`, `show` and
 `history` are the remote's `read_agents` action, and `create` and each
 change its `manage_agents` action, one of the actions of high privilege.
 
+An agent that keeps working writes its slice again and again. `context
+compact --slice agent:<AGENT_ID>` compacts it with the compactor named,
+one compartment group at a time, and `context fold --slice
+agent:<AGENT_ID>` then removes the writes the compaction superseded (ADR
+0176). An ended agent's slice is never compacted.
+
 # Trace Model Usage
 
 Show everywhere one exact model is depended upon with:

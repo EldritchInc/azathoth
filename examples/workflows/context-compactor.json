@@ -1,0 +1,432 @@
+{
+  "metadata": {
+    "id": "c1760000-0000-4000-8000-000000000a01",
+    "name": "compact the context",
+    "description": "Compact one compartment group of a slice of the mutable context.",
+    "version": "1.0.0"
+  },
+  "steps": [
+    {
+      "id": "c1760000-0000-4000-8000-000000000a02",
+      "specification": {
+        "metadata": {
+          "id": "c1760000-0000-4000-8000-000000000a03",
+          "name": "compact the group",
+          "description": "Ask a language model which keys to set and unset.",
+          "version": "1.0.0"
+        },
+        "template": {
+          "text": "You compact one group of a mutable context: the values a workflow's runs keep between them, filed for the same people and labelled alike. You are given the group's values now, its writes since it was last compacted, and how many earlier writes were left out.\n\nKeep what later runs will need. Fold values that say the same thing into one key, and unset keys nothing will read again. Never state a fact the values and writes do not hold, and never name a key of another group.\n\nReply with only a JSON object holding sets, a list of objects each with a key and a value; unsets, a list of keys; and reason, one plain sentence saying what you kept and why. Reply with an empty JSON object to change nothing. Do not include Markdown or any other text.\n\nThe group: {group}",
+          "bindings": [
+            {
+              "variable_name": "group",
+              "event_type": "workflow.input.received",
+              "field_name": "input"
+            }
+          ]
+        },
+        "output_format": "json",
+        "model_selection": {
+          "requirements": {
+            "required_capabilities": [],
+            "required_input_modalities": [
+              "text"
+            ],
+            "required_output_modalities": [
+              "text"
+            ],
+            "minimum_context_window_tokens": null,
+            "minimum_output_tokens": null,
+            "maximum_input_usd_per_million_tokens": null,
+            "maximum_output_usd_per_million_tokens": null,
+            "require_known_pricing": false
+          }
+        }
+      },
+      "depends_on": [],
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "compaction",
+          "path": []
+        }
+      ],
+      "conditions": [],
+      "retry_policy": {
+        "max_attempts": 2,
+        "initial_delay_seconds": 0.0,
+        "backoff_multiplier": 1.0,
+        "maximum_delay_seconds": null
+      },
+      "failure_policy": "fail_workflow"
+    }
+  ],
+  "result": {
+    "producer_step_id": "c1760000-0000-4000-8000-000000000a02",
+    "name": "compaction"
+  },
+  "input_schema": {
+    "$defs": {
+      "Author": {
+        "additionalProperties": false,
+        "description": "The person a revision is recorded as authored by.\n\nAn author is recorded with each new revision. It is never part of a\ndigest, so the same work imported by two people is the same content.",
+        "properties": {
+          "name": {
+            "pattern": "^[^<>\\s](?:[^<>\\r\\n]*[^<>\\s])?$",
+            "title": "Name",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "pattern": "^[^@\\s<>]+@[^@\\s<>]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Email"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Author",
+        "type": "object"
+      },
+      "CompactGroup": {
+        "additionalProperties": false,
+        "description": "The compartments and the label a group of a slice's values is filed under.\n\nIts compartments are named in order, so a value filed in the same ones in\nanother order is of the same group.",
+        "properties": {
+          "compartments": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Compartments",
+            "type": "array"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sensitivity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "compartments"
+        ],
+        "title": "CompactGroup",
+        "type": "object"
+      },
+      "ContextValue": {
+        "additionalProperties": false,
+        "description": "A key's value in a slice: what its latest set wrote, at the revision that set raised.",
+        "properties": {
+          "slice": {
+            "title": "Slice",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "compartments": {
+            "default": [
+              "everyone"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Compartments",
+            "type": "array"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sensitivity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "revision": {
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "written_by": {
+            "$ref": "#/$defs/ContextWriter"
+          },
+          "written_at": {
+            "format": "date-time",
+            "title": "Written At",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        "required": [
+          "slice",
+          "key",
+          "revision",
+          "written_by",
+          "written_at",
+          "value"
+        ],
+        "title": "ContextValue",
+        "type": "object"
+      },
+      "ContextWrite": {
+        "additionalProperties": false,
+        "description": "One write to a slice, kept as it was made: a set with its value, or an unset.\n\n`revision` is the slice's revision the write raised it to. An unset\ncarries no value, and is filed in the compartments, and labelled, as the\nvalue it removed was, so a reader who could not see the value does not\nsee it removed either.",
+        "properties": {
+          "slice": {
+            "title": "Slice",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "compartments": {
+            "default": [
+              "everyone"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Compartments",
+            "type": "array"
+          },
+          "sensitivity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Sensitivity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "revision": {
+            "minimum": 1,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "written_by": {
+            "$ref": "#/$defs/ContextWriter"
+          },
+          "written_at": {
+            "format": "date-time",
+            "title": "Written At",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/$defs/ContextWriteKind"
+          },
+          "value": {
+            "$ref": "#/$defs/JsonValue",
+            "default": null
+          }
+        },
+        "required": [
+          "slice",
+          "key",
+          "revision",
+          "written_by",
+          "written_at",
+          "kind"
+        ],
+        "title": "ContextWrite",
+        "type": "object"
+      },
+      "ContextWriteKind": {
+        "description": "What a write did: set a key's value, or unset it.",
+        "enum": [
+          "set",
+          "unset"
+        ],
+        "title": "ContextWriteKind",
+        "type": "string"
+      },
+      "ContextWriter": {
+        "additionalProperties": false,
+        "description": "Who made a write: a run and maybe its step, an author, or an operator who gave no name.",
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Run Id"
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Step Id"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Author"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "title": "ContextWriter",
+        "type": "object"
+      },
+      "JsonValue": {},
+      "Sensitivity": {
+        "description": "How sensitive data is, from public to restricted.\n\nLabels are ordered by `rank`, never by their names: as text, `internal`\nsorts before `public`.",
+        "enum": [
+          "public",
+          "internal",
+          "restricted"
+        ],
+        "title": "Sensitivity",
+        "type": "string"
+      }
+    },
+    "additionalProperties": false,
+    "description": "What a compactor is given: one group of a slice, its values now, and its recent writes.",
+    "properties": {
+      "slice": {
+        "title": "Slice",
+        "type": "string"
+      },
+      "group": {
+        "$ref": "#/$defs/CompactGroup"
+      },
+      "revision": {
+        "description": "The slice's revision now.",
+        "minimum": 0,
+        "title": "Revision",
+        "type": "integer"
+      },
+      "since": {
+        "description": "The slice's revision when it was last compacted, or 0 if it never was.",
+        "minimum": 0,
+        "title": "Since",
+        "type": "integer"
+      },
+      "values": {
+        "description": "Every value of the group now, by key.",
+        "items": {
+          "$ref": "#/$defs/ContextValue"
+        },
+        "title": "Values",
+        "type": "array"
+      },
+      "history": {
+        "description": "The group's writes since the slice was last compacted, the latest of them, oldest first.",
+        "items": {
+          "$ref": "#/$defs/ContextWrite"
+        },
+        "maxItems": 1000,
+        "title": "History",
+        "type": "array"
+      },
+      "left_out": {
+        "description": "How many of the group's writes since then are older than `history` holds.",
+        "minimum": 0,
+        "title": "Left Out",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "slice",
+      "group",
+      "revision",
+      "since",
+      "values",
+      "history",
+      "left_out"
+    ],
+    "title": "CompactInput",
+    "type": "object"
+  },
+  "output_schema": {
+    "$defs": {
+      "CompactSet": {
+        "additionalProperties": false,
+        "description": "A key a compactor sets, and the value it sets it to.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "CompactSet",
+        "type": "object"
+      },
+      "JsonValue": {}
+    },
+    "additionalProperties": false,
+    "description": "What a compactor returns: the keys to set, the keys to unset, and why.",
+    "properties": {
+      "sets": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/CompactSet"
+        },
+        "maxItems": 1000,
+        "title": "Sets",
+        "type": "array"
+      },
+      "unsets": {
+        "default": [],
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 1000,
+        "title": "Unsets",
+        "type": "array"
+      },
+      "reason": {
+        "default": "",
+        "title": "Reason",
+        "type": "string"
+      }
+    },
+    "title": "CompactOutput",
+    "type": "object"
+  }
+}
