@@ -301,7 +301,13 @@ class SpendMeter:
             )
 
         root = None if step is None else step.root.run_id
-        reservation = Reservation.at(uuid4(), ceiling.cost_usd, root_run_id=root, now=now)
+        reservation = Reservation.at(
+            uuid4(),
+            ceiling.cost_usd,
+            root_run_id=root,
+            now=now,
+            agent_id=None if step is None else step.agent_id,
+        )
         crossing = self._spend.reserve(reservation, held)
 
         if crossing is not None:
@@ -358,6 +364,7 @@ class SpendMeter:
                 step_id=None if step is None else step.step.step_id,
                 attempt=None if step is None else step.step.attempt,
                 root_run_id=None if step is None else step.root.run_id,
+                agent_id=None if step is None else step.agent_id,
                 ceiling_usd=ceiling.cost_usd,
             ),
             releasing=reservation,

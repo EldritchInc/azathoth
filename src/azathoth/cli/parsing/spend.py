@@ -20,6 +20,7 @@ SPEND_GROUP_ATTRIBUTE: Final = "spend_group"
 SPEND_TIME_ZONE_ATTRIBUTE: Final = "spend_time_zone"
 
 SPEND_WORKFLOW_ATTRIBUTE: Final = "spend_workflow"
+SPEND_AGENT_ATTRIBUTE: Final = "spend_agent"
 
 SPEND_OUTPUT_ATTRIBUTE: Final = "spend_output"
 
@@ -100,6 +101,14 @@ def add_spend_parser(
         type=UUID,
         metavar="WORKFLOW_ID",
         help="Report only this workflow's spend.",
+    )
+
+    spend_parser.add_argument(
+        "--agent",
+        dest=SPEND_AGENT_ATTRIBUTE,
+        type=UUID,
+        metavar="AGENT_ID",
+        help="Report only the spend of runs acting for this agent.",
     )
 
     spend_parser.add_argument(

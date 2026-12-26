@@ -1,13 +1,18 @@
-"""What a run does when the agent its tree acts for is no longer active (ADR 0174).
+"""What a run does when the agent its tree acts for is no longer active (ADRs 0174 and 0175).
 
 A run checks its agent before each layer. An active agent's run carries on.
-A paused agent's root run stops there, journaled and unfinished, and
-resumes from its journal once the agent is resumed; a child carries on, and
-its root pauses before its own next layer. A stopped or ended agent's run,
-root or child, halts there, as a run halts on a failed step: the layer's
-first step fails with `RunAgentStoppedError` or `RunAgentEndedError`, the
-layer's other steps are skipped, and no later layer runs. A run whose agent cannot
-be found halts as one whose agent was ended.
+A paused agent's run, root or child, stops there, journaled as `run.paused`
+and unfinished. A step whose child stopped so, or whose attempt failed
+while the agent is paused, stops its own run too, its attempt unfinished,
+so the pause climbs to the root without failing or retrying any step. The
+root resumes from its journal once the agent is resumed, and each step it
+executes again resumes the child it started, under its attempt's key.
+
+A stopped or ended agent's run, root or child, halts before its next
+layer, as a run halts on a failed step: the layer's first step fails with
+`RunAgentStoppedError` or `RunAgentEndedError`, the layer's other steps
+are skipped, and no later layer runs. A run whose agent cannot be found
+halts as one whose agent was ended.
 """
 
 from datetime import UTC, datetime

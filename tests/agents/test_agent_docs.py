@@ -86,7 +86,7 @@ def status(
 def test_the_decision_is_accepted_indexed_and_amends_0127_and_0172() -> None:
     decision = flat(ADR)
 
-    assert status(ADR) == "- Status: Accepted"
+    assert status(ADR) == "- Status: Accepted; amended by ADR 0175"
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
     assert "This amends ADR 0127: six actions are of high privilege, not five." in decision
     assert "This amends ADR 0172" in decision
@@ -99,10 +99,14 @@ def test_the_decision_is_accepted_indexed_and_amends_0127_and_0172() -> None:
 def test_the_decision_names_every_status_change_and_table() -> None:
     decision = flat(ADR)
 
-    for named in (*AgentStatus, *AgentChangeKind):
+    # Agent loops added `looped`, decided by ADR 0175.
+    decided_later = (AgentChangeKind.LOOPED,)
+
+    for named in (*AgentStatus, *(kind for kind in AgentChangeKind if kind not in decided_later)):
         assert f"`{named.value}`" in decision, named
 
-    for table in AGENT_TABLES:
+    # Grants added `agent_grants`, decided by ADR 0175.
+    for table in (table for table in AGENT_TABLES if table.name != "agent_grants"):
         assert f"`{table.name}`" in decision, table.name
 
     assert "Schema version 11 adds `agents` and `agent_changes`" in decision

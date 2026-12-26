@@ -1,8 +1,8 @@
-"""Tests for how a run checks the agent its tree acts for before each layer (ADR 0174).
+"""Tests for how a run checks the agent its tree acts for before each layer (ADRs 0174 and 0175).
 
 An active agent's run carries on, and so does any run that acts for no
-agent or whose memory reaches no agents. A paused agent stops a root run,
-recording so in its journal, while a child carries on. A stopped or ended
+agent or whose memory reaches no agents. A paused agent stops a run of any
+depth, recording so in its journal. A stopped or ended
 agent, or one that cannot be found, halts a run of any depth. A journal
 names the runs paused for an agent until each is resumed.
 """
@@ -115,10 +115,13 @@ def test_a_paused_agent_stops_its_root_run() -> None:
     )
 
 
-def test_a_paused_agents_child_run_carries_on() -> None:
+def test_a_paused_agent_stops_its_child_run_too() -> None:
     agents, agent_id = agents_with(AgentChangeKind.PAUSED)
 
-    assert checked(agents, lineage(agent_id, depth=1)) is None
+    with pytest.raises(RunAgentPausedError) as stopped:
+        checked(agents, lineage(agent_id, depth=1))
+
+    assert stopped.value.run_id == UUID(int=4)
 
 
 @pytest.mark.parametrize("depth", [0, 1])

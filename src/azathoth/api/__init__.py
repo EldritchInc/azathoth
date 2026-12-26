@@ -72,7 +72,9 @@ from azathoth.api.invocations import Invocations
 from azathoth.api.judges import Judges
 from azathoth.api.models import (
     API_STABILITY,
+    AgentGrants,
     AgentHistory,
+    AgentLaunch,
     AgentList,
     Annotations,
     ApiModel,
@@ -271,7 +273,9 @@ from azathoth.sensitivity import DataPolicy, PolicyAnswer, Sensitivity
 from azathoth.workflows.replaying import ReplayMode
 
 __all__ = [
+    "AgentGrants",
     "AgentHistory",
+    "AgentLaunch",
     "PausedRun",
     "PausedRuns",
     "AgentList",

@@ -527,7 +527,7 @@ database alone, and asks no provider.
 
 | Call | Returns |
 | --- | --- |
-| `spend.report(since, until, period="day", group="workflow", time_zone="UTC", workflow_id=None)` | A `SpendReport`, as `azathoth spend` prints it: every period from `since` up to `until`, each with its `totals` and its `groups`, each group's totals over the whole range, the report's `totals`, and its `command`. |
+| `spend.report(since, until, period="day", group="workflow", time_zone="UTC", workflow_id=None, agent_id=None)` | A `SpendReport`, as `azathoth spend` prints it, of one workflow's calls when `workflow_id` names one, and of the calls of runs acting for one agent when `agent_id` names one (ADR 0175): every period from `since` up to `until`, each with its `totals` and its `groups`, each group's totals over the whole range, the report's `totals`, and its `command`. |
 
 Spend is a ledger of model calls, each counted once: each kept run's steps
 that called a model, a production invocation's run as `production`, and
@@ -559,8 +559,8 @@ week and month, and the output allowance, each with who set it and when.
 | Call | Returns |
 | --- | --- |
 | `budgets.list()` | Every budget and the output allowance, as `azathoth budget show` prints them. |
-| `budgets.set(scope, limit_usd, *, workflow_id=None)` | Sets one budget, replacing any of its scope and workflow, as `azathoth budget set` does. |
-| `budgets.clear(scope, *, workflow_id=None)` | Clears one budget, as `azathoth budget clear` does. |
+| `budgets.set(scope, limit_usd, *, workflow_id=None, agent_id=None)` | Sets one budget, replacing any of its scope, workflow and agent, as `azathoth budget set` does; a budget per day, week or month naming `agent_id` caps the runs acting for that agent (ADR 0175). |
+| `budgets.clear(scope, *, workflow_id=None, agent_id=None)` | Clears one budget, as `azathoth budget clear` does. |
 | `budgets.set_output_allowance(tokens)` | Sets the output allowance; `None` returns it to the default, 4,096 tokens. |
 
 `scope` is `run`, which caps everything a run's tree spends, or `day`,
@@ -809,7 +809,12 @@ ended for ever.
 | `agents.get(agent_id)` | The `Agent` as it stands, ended or not. |
 | `agents.history(agent_id)` | `AgentHistory`: the `Agent` and every `AgentChange` made to it, oldest first. |
 | `agents.paused_runs(agent_id)` | `PausedRuns`: each `PausedRun` the agent's pause stopped and nothing has resumed, oldest first, with the command that resumes it. |
-| `agents.create(name, *, agent_id=None)` | Creates an active agent, under a new ID unless one is named, and returns it. |
+| `agents.create(name, *, agent_id=None, loop_workflow_id=None)` | Creates an active agent, under a new ID unless one is named, looping on `loop_workflow_id` when given, and returns it. |
+| `agents.launch(name, *, workflow_id, input=None, loop_workflow_id=None, agent_id=None)` | `AgentLaunch`: creates an agent and invokes `workflow_id`'s production state for it with `input`, as `runs.invoke` does; the `agent`, stopped when the invocation did not succeed, and the invocation's `outcome` (ADR 0175). |
+| `agents.grants(agent_id)` | `AgentGrants`: each `AgentGrant` that stands of the agent, whose slices its runs `reads` and whose runs it is `read_by` (ADR 0175). |
+| `agents.grant(reader_id, agent_id, *, reason=None)` | Lets the reader's runs read the agent's slice, never write it, and returns the `AgentGrant`; neither may have been ended. |
+| `agents.revoke(reader_id, agent_id, *, reason=None)` | Revokes a grant that stands, and returns the `AgentGrant` that revoked it. |
+| `agents.set_loop(agent_id, workflow_id, *, reason=None)` | Names the workflow an agent loops on, or clears it given None, a `looped` change that leaves its status as it was, and returns it (ADR 0175). |
 | `agents.pause(agent_id, *, reason=None)` | Pauses an active agent, and returns it. |
 | `agents.resume(agent_id, *, reason=None)` | Resumes a paused or stopped agent, and returns it. |
 | `agents.stop(agent_id, *, reason=None)` | Stops an active or paused agent, and returns it. |
@@ -833,10 +838,15 @@ stops there, unfinished, as a `ConflictError` from the call that ran it:
 Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
 ```
 
-A child carries on, and its root stops before its own next step.
-`paused_runs` names the runs stopped so; resume each with `runs.resume`, or
+A child stops as its root does ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)). The step that started it records
+no failure and is not retried: its run stops too, and so on up to the root,
+and so does a step whose attempt failed while the agent was paused.
+`paused_runs` names the roots stopped so, each with `paused_children`, how
+many of its tree stopped with it; resume each root with `runs.resume`, or
 `invocations.resume` for one that executes an invocation, once the agent is
-no longer paused, as `azathoth agent resume`, `stop` and `end` do. A run
+no longer paused, as `azathoth agent resume`, `stop` and `end` do, and its
+tree resumes with it, each child from its journal under its step attempt's
+key. A run
 whose agent is stopped or ended, root or child, halts before its next step:
 that step fails with `RunAgentStoppedError` or `RunAgentEndedError`, the
 rest of its layer is skipped, and its `RunError` is `agent_stopped` or
@@ -1236,7 +1246,12 @@ refused.
 | `agents.get` | `read_agents` |  | `agent_read` |
 | `agents.history` | `read_agents` |  | `agent_read` |
 | `agents.paused_runs` | `read_agents` |  | `agent_read` |
+| `agents.grants` | `read_agents` |  | `agent_read` |
 | `agents.create` | `manage_agents` |  | `agent_created` |
+| `agents.launch` | `manage_agents`, `invoke` |  | `agent_launched` |
+| `agents.set_loop` | `manage_agents` |  | `agent_looped` |
+| `agents.grant` | `manage_agents` |  | `agent_granted` |
+| `agents.revoke` | `manage_agents` |  | `agent_revoked` |
 | `agents.pause` | `manage_agents` |  | `agent_paused` |
 | `agents.resume` | `manage_agents` |  | `agent_resumed` |
 | `agents.stop` | `manage_agents` |  | `agent_stopped` |

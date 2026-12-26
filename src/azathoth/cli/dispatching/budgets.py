@@ -7,6 +7,7 @@ from uuid import UUID
 
 from azathoth.cli.parsing import (
     BUDGET_ACTION_ATTRIBUTE,
+    BUDGET_AGENT_ATTRIBUTE,
     BUDGET_CLEAR_ACTION,
     BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE,
     BUDGET_SCOPE_ATTRIBUTES,
@@ -28,6 +29,7 @@ class BudgetSetHandler(Protocol):
         limit_usd: float | None,
         workflow_id: UUID | None,
         output_allowance: int | None,
+        agent_id: UUID | None,
     ) -> int: ...
 
 
@@ -39,6 +41,7 @@ class BudgetClearHandler(Protocol):
         *,
         scope: str | None,
         workflow_id: UUID | None,
+        agent_id: UUID | None,
     ) -> int: ...
 
 
@@ -53,6 +56,7 @@ def dispatch_budget_command(
 
     action = cast(str | None, getattr(arguments, BUDGET_ACTION_ATTRIBUTE, None))
     workflow_id = cast(UUID | None, getattr(arguments, BUDGET_WORKFLOW_ATTRIBUTE, None))
+    agent_id = cast(UUID | None, getattr(arguments, BUDGET_AGENT_ATTRIBUTE, None))
 
     if action == BUDGET_SHOW_ACTION:
         return show_budgets()
@@ -71,6 +75,7 @@ def dispatch_budget_command(
             output_allowance=cast(
                 int | None, getattr(arguments, BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE)
             ),
+            agent_id=agent_id,
         )
 
     if action == BUDGET_CLEAR_ACTION:
@@ -81,6 +86,7 @@ def dispatch_budget_command(
         return clear_budget(
             scope=cleared[0] if cleared else None,
             workflow_id=workflow_id,
+            agent_id=agent_id,
         )
 
     return None

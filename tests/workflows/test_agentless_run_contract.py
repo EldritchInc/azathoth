@@ -63,11 +63,19 @@ STEP_DIGEST = "037460921fb5424003199202bba632dfc36b1885a82ab8f30c9d115e0abb6a13"
 SLICE_INPUT = {"type": "string", "enum": ["instance", "agent"]}
 """Whose slice a context tool reaches; a run that acts for no agent reaches the instance's."""
 
+GRANTED_SLICE_INPUT = {
+    "type": "string",
+    "pattern": (
+        "^(instance|agent|agent:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
+    ),
+}
+"""Whose slice `context_get` reads, which may be another agent's it is granted (ADR 0175)."""
+
 GET_SCHEMA = {
     "type": "object",
     "properties": {
         "key": {"type": "string", "minLength": 1, "maxLength": 255},
-        "slice": SLICE_INPUT,
+        "slice": GRANTED_SLICE_INPUT,
     },
     "additionalProperties": False,
 }

@@ -23,6 +23,7 @@ BUDGET_PER_WEEK_ATTRIBUTE: Final = "budget_per_week"
 BUDGET_PER_MONTH_ATTRIBUTE: Final = "budget_per_month"
 BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE: Final = "budget_output_allowance"
 BUDGET_WORKFLOW_ATTRIBUTE: Final = "budget_workflow"
+BUDGET_AGENT_ATTRIBUTE: Final = "budget_agent"
 
 BUDGET_SCOPE_ATTRIBUTES: Final = (
     ("run", BUDGET_PER_RUN_ATTRIBUTE),
@@ -110,6 +111,14 @@ def _scopes(
         type=UUID,
         metavar="WORKFLOW_ID",
         help="With --per-run, the budget of this workflow's runs alone.",
+    )
+
+    parser.add_argument(
+        "--agent",
+        dest=BUDGET_AGENT_ATTRIBUTE,
+        type=UUID,
+        metavar="AGENT_ID",
+        help="With --per-day, --per-week or --per-month, the budget of this agent's runs alone.",
     )
 
 

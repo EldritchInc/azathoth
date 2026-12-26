@@ -68,6 +68,9 @@ def render_spend_report(
     if report.workflow_id is not None:
         lines.append(f"Workflow ID: {report.workflow_id}")
 
+    if report.agent_id is not None:
+        lines.append(f"Agent ID: {report.agent_id}")
+
     lines.extend(
         (
             f"Billed: {_dollars(report.totals.billed_usd)}",

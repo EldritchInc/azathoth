@@ -150,6 +150,7 @@ VERSION_11_TABLE_NAMES = (
     "context_writes",
     "agents",
     "agent_changes",
+    "agent_grants",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)

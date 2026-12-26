@@ -68,6 +68,7 @@ MODEL_SPEND_TABLES: Final = (
                     step_id TEXT,
                     attempt INTEGER,
                     root_run_id TEXT,
+                    agent_id TEXT,
                     ceiling_usd DOUBLE PRECISION
                 )
             """,
@@ -81,6 +82,11 @@ MODEL_SPEND_TABLES: Final = (
                 model_spend_by_root_run
             ON model_spend (root_run_id)
             """,
+            """
+            CREATE INDEX IF NOT EXISTS
+                model_spend_by_agent
+            ON model_spend (agent_id)
+            """,
         ),
     ),
     Table(
@@ -92,6 +98,7 @@ MODEL_SPEND_TABLES: Final = (
                     id TEXT NOT NULL PRIMARY KEY,
                     ceiling_usd DOUBLE PRECISION NOT NULL,
                     root_run_id TEXT,
+                    agent_id TEXT,
                     reserved_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL
                 )
@@ -122,6 +129,7 @@ class SpentCall(BaseModel):
     reply longer than the output allowance costs more than it. A step's call names the step, its
     attempt, its run and workflow, and the root run of its tree; a call made
     outside any step, such as a judge's or an embedding, names none of them.
+    A step's call whose tree acts for an agent names the agent too (ADR 0175).
     """
 
     model_config = ConfigDict(
@@ -145,6 +153,7 @@ class SpentCall(BaseModel):
     step_id: UUID | None = None
     attempt: int | None = Field(default=None, ge=1)
     root_run_id: UUID | None = None
+    agent_id: UUID | None = None
     ceiling_usd: float | None = Field(default=None, ge=0.0)
 
     @field_validator("asked_at", "answered_at")
@@ -186,6 +195,9 @@ class SpentCall(BaseModel):
                 "and any other call names none of them."
             )
 
+        if self.agent_id is not None and self.root_run_id is None:
+            raise ValueError("Only a step's call names the agent its tree acts for.")
+
         return self
 
 
@@ -200,6 +212,7 @@ class Reservation(BaseModel):
     id: UUID
     ceiling_usd: float = Field(ge=0.0)
     root_run_id: UUID | None = None
+    agent_id: UUID | None = None
     reserved_at: datetime
     expires_at: datetime
 
@@ -228,6 +241,7 @@ class Reservation(BaseModel):
         *,
         root_run_id: UUID | None,
         now: datetime,
+        agent_id: UUID | None = None,
     ) -> "Reservation":
         """Return a reservation made now, expiring after `RESERVATION_SECONDS`."""
 
@@ -235,6 +249,7 @@ class Reservation(BaseModel):
             id=identifier,
             ceiling_usd=ceiling_usd,
             root_run_id=root_run_id,
+            agent_id=agent_id,
             reserved_at=now,
             expires_at=now + timedelta(seconds=RESERVATION_SECONDS),
         )
@@ -245,7 +260,9 @@ class Hold(BaseModel):
 
     A budget per run counts the calls of one run's tree, by its root. A
     budget per day, week or month counts the calls answered from `since`
-    until `until`. Every reservation still held counts against either.
+    until `until`, of the trees acting for `agent_id` alone when the budget
+    names an agent (ADR 0175). Every reservation still held counts against
+    any of them, an agent's only those made for its trees.
     """
 
     model_config = ConfigDict(
@@ -255,6 +272,7 @@ class Hold(BaseModel):
 
     budget: Budget
     root_run_id: UUID | None = None
+    agent_id: UUID | None = None
     since: datetime | None = None
     until: datetime | None = None
     given: bool = False
@@ -274,7 +292,21 @@ class Hold(BaseModel):
         elif self.root_run_id is not None or self.since is None or self.until is None:
             raise ValueError("A budget per day, week or month counts the calls of a window.")
 
+        if self.agent_id != self.budget.agent_id:
+            raise ValueError("A budget of an agent counts that agent's calls, and any other none.")
+
         return self
+
+    def counts(
+        self,
+        root_run_id: UUID | None,
+        agent_id: UUID | None,
+    ) -> bool:
+        """Return whether a call or reservation of this tree and agent counts against it."""
+
+        return (self.root_run_id is None or root_run_id == self.root_run_id) and (
+            self.agent_id is None or agent_id == self.agent_id
+        )
 
 
 class Crossing(BaseModel):
@@ -360,10 +392,12 @@ class ModelSpendRepository(Protocol):
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered at or after `since` and before `until`, oldest first.
 
-        With `root_run_id`, only the calls of the steps of that run's tree.
+        With `root_run_id`, only the calls of the steps of that run's tree;
+        with `agent_id`, only those of trees that act for that agent.
         """
 
         ...
@@ -411,12 +445,12 @@ class InMemoryModelSpendRepository:
                 reserved = sum(
                     held.ceiling_usd
                     for held in self._reservations.values()
-                    if hold.root_run_id is None or held.root_run_id == hold.root_run_id
+                    if hold.counts(held.root_run_id, held.agent_id)
                 )
                 spent = sum(
                     counted_usd(call)
                     for call in self._calls.values()
-                    if (hold.root_run_id is None or call.root_run_id == hold.root_run_id)
+                    if hold.counts(call.root_run_id, call.agent_id)
                     and (hold.since is None or call.answered_at >= hold.since)
                     and (hold.until is None or call.answered_at < hold.until)
                 )
@@ -457,6 +491,7 @@ class InMemoryModelSpendRepository:
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered in a window, oldest first."""
 
@@ -468,6 +503,7 @@ class InMemoryModelSpendRepository:
                     if (since is None or call.answered_at >= since)
                     and (until is None or call.answered_at < until)
                     and (root_run_id is None or call.root_run_id == root_run_id)
+                    and (agent_id is None or call.agent_id == agent_id)
                 ),
                 key=lambda call: (call.answered_at, str(call.id)),
             )
@@ -477,7 +513,7 @@ class InMemoryModelSpendRepository:
 _COLUMNS: Final = (
     "id, kind, asked, provider, model, asked_at, answered_at, prompt_tokens, "
     "completion_tokens, cost_usd, cost_basis, workflow_id, run_id, step_id, attempt, root_run_id, "
-    "ceiling_usd"
+    "agent_id, ceiling_usd"
 )
 
 
@@ -514,7 +550,7 @@ class SqlModelSpendRepository:
 
             session.execute(
                 f"INSERT INTO model_spend ({_COLUMNS}) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(call.id),
                     call.kind,
@@ -532,6 +568,7 @@ class SqlModelSpendRepository:
                     _text(call.step_id),
                     call.attempt,
                     _text(call.root_run_id),
+                    _text(call.agent_id),
                     call.ceiling_usd,
                 ),
             )
@@ -542,6 +579,7 @@ class SqlModelSpendRepository:
         since: datetime | None = None,
         until: datetime | None = None,
         root_run_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> tuple[SpentCall, ...]:
         """Return the calls answered in a window, oldest first."""
 
@@ -559,6 +597,10 @@ class SqlModelSpendRepository:
         if root_run_id is not None:
             conditions.append("root_run_id = ?")
             parameters.append(str(root_run_id))
+
+        if agent_id is not None:
+            conditions.append("agent_id = ?")
+            parameters.append(str(agent_id))
 
         where = f"WHERE {' AND '.join(conditions)} " if conditions else ""
 
@@ -589,20 +631,24 @@ class SqlModelSpendRepository:
             session.execute("DELETE FROM spend_reservations WHERE expires_at <= ?", (now,))
 
             for hold in holds:
-                root = None if hold.root_run_id is None else str(hold.root_run_id)
+                counted, parameters = _counted_by(hold)
                 reserved = session.fetchone(
                     "SELECT COALESCE(SUM(ceiling_usd), 0) FROM spend_reservations"
-                    + ("" if root is None else " WHERE root_run_id = ?"),
-                    () if root is None else (root,),
+                    + ("" if not counted else f" WHERE {' AND '.join(counted)}"),
+                    tuple(parameters),
                 )
+                window = ["answered_at >= ?", "answered_at < ?"] if hold.root_run_id is None else []
                 spent = session.fetchone(
                     "SELECT COALESCE(SUM(COALESCE(cost_usd, ceiling_usd, 0)), 0) FROM model_spend "
-                    + (
-                        "WHERE answered_at >= ? AND answered_at < ?"
-                        if root is None
-                        else "WHERE root_run_id = ?"
+                    f"WHERE {' AND '.join([*window, *counted])}",
+                    (
+                        *(
+                            (_window(hold.since), _window(hold.until))
+                            if hold.root_run_id is None
+                            else ()
+                        ),
+                        *parameters,
                     ),
-                    ((_window(hold.since), _window(hold.until)) if root is None else (root,)),
                 )
                 crossing = _crosses(
                     hold,
@@ -620,15 +666,17 @@ class SqlModelSpendRepository:
                     id,
                     ceiling_usd,
                     root_run_id,
+                    agent_id,
                     reserved_at,
                     expires_at
                 )
-                VALUES (?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
                     str(reservation.id),
                     reservation.ceiling_usd,
                     _text(reservation.root_run_id),
+                    _text(reservation.agent_id),
                     now,
                     _stored_time(reservation.expires_at),
                 ),
@@ -653,7 +701,7 @@ class SqlModelSpendRepository:
         with self._database.transaction(read_only=True) as session:
             rows = session.fetchall(
                 """
-                SELECT id, ceiling_usd, root_run_id, reserved_at, expires_at
+                SELECT id, ceiling_usd, root_run_id, agent_id, reserved_at, expires_at
                 FROM spend_reservations
                 ORDER BY reserved_at, id
                 """
@@ -664,15 +712,35 @@ class SqlModelSpendRepository:
                 id=UUID(require_text(row[0], "A reservation's ID was not text.")),
                 ceiling_usd=_sum(row[1]),
                 root_run_id=_identifier(row[2], "root run"),
+                agent_id=_identifier(row[3], "agent"),
                 reserved_at=datetime.fromisoformat(
-                    require_text(row[3], "When a reservation was made was not text.")
+                    require_text(row[4], "When a reservation was made was not text.")
                 ),
                 expires_at=datetime.fromisoformat(
-                    require_text(row[4], "When a reservation expires was not text.")
+                    require_text(row[5], "When a reservation expires was not text.")
                 ),
             )
             for row in rows
         )
+
+
+def _counted_by(
+    hold: Hold,
+) -> tuple[list[str], list[str]]:
+    """Return the conditions, and their parameters, that pick the tree and agent a hold counts."""
+
+    conditions: list[str] = []
+    parameters: list[str] = []
+
+    if hold.root_run_id is not None:
+        conditions.append("root_run_id = ?")
+        parameters.append(str(hold.root_run_id))
+
+    if hold.agent_id is not None:
+        conditions.append("agent_id = ?")
+        parameters.append(str(hold.agent_id))
+
+    return conditions, parameters
 
 
 class SQLiteModelSpendRepository(SqlModelSpendRepository):
@@ -806,7 +874,8 @@ def _call(
             "step_id": _identifier(row[13], "step"),
             "attempt": _count(row[14], "attempt"),
             "root_run_id": _identifier(row[15], "root run"),
-            "ceiling_usd": _amount(row[16], "ceiling"),
+            "agent_id": _identifier(row[16], "agent"),
+            "ceiling_usd": _amount(row[17], "ceiling"),
         }
     )
 

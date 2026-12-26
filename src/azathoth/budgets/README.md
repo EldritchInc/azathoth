@@ -27,14 +27,16 @@ SpentCall
 ├── cost_basis       billed or estimated (ADR 0132)
 ├── workflow_id, run_id, step_id, attempt, root_run_id
 │                    a step's call names them all; any other call none
+├── agent_id         the agent a step's tree acts for, if any (ADR 0175)
 └── ceiling_usd      what it was taken to be able to cost before it was asked
 ```
 
 A `ModelSpendRepository` (in memory, SQLite, or the SQL database
 `Repositories.model_spend` opens) keeps the calls in `model_spend`, a table
-of schema version 11. `calls(since=..., until=..., root_run_id=...)` reads
-those answered from `since` until `until`, oldest first, of one run's tree
-when given its root. Nothing in the ledger is changed or removed.
+of schema version 11. `calls(since=..., until=..., root_run_id=...,
+agent_id=...)` reads those answered from `since` until `until`, oldest
+first, of one run's tree when given its root, and of the trees acting for
+one agent when given the agent. Nothing in the ledger is changed or removed.
 
 # The Meter
 
@@ -91,6 +93,7 @@ when:
 Budget
 ├── scope        run, day, week or month
 ├── workflow_id  a budget per run's workflow, or None for every other run
+├── agent_id     a budget per day, week or month's agent, or None for the instance
 ├── limit_usd    0 or more, finite
 ├── author
 └── set_at
@@ -100,7 +103,9 @@ A budget per run caps everything one run's tree spends: the run, and every
 child it starts. One that names a workflow caps that workflow's runs in
 place of the one that names none. A budget per day, week or month caps
 everything the instance spends in that UTC calendar period, a week starting
-on Monday. Setting a budget again replaces it.
+on Monday; one that names an agent caps what the runs acting for that agent
+spend in it, beside the instance's, and stands after the agent is ended
+([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)). Setting a budget again replaces it.
 
 The `OutputAllowance` is the number of output tokens a call is taken to be
 able to cost before it is asked, since a reply's length cannot yet be
@@ -121,7 +126,12 @@ per run     a step's call: the budget per run naming its root's workflow,
 per day     every call: the calls answered in the UTC calendar day now
 per week    every call: the ISO week now, from Monday
 per month   every call: the calendar month now
+per agent   a step's call whose tree acts for an agent: that agent's budgets per
+            day, week and month, counting the calls of its trees alone
 ```
+
+A reservation names the agent its call's tree acts for, so a call held to
+an agent's budget counts only what is reserved for that agent's calls.
 
 A call held to no budget is asked whatever it may cost. One held to a
 budget is asked only when its ceiling is known, and what the budget's calls

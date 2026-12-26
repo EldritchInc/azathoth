@@ -37,6 +37,7 @@ from azathoth.cli.parsing.benchmarks import (
 )
 from azathoth.cli.parsing.budgets import (
     BUDGET_ACTION_ATTRIBUTE,
+    BUDGET_AGENT_ATTRIBUTE,
     BUDGET_CLEAR_ACTION,
     BUDGET_COMMAND,
     BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE,
@@ -186,6 +187,7 @@ from azathoth.cli.parsing.runs import (
     add_run_parser,
 )
 from azathoth.cli.parsing.spend import (
+    SPEND_AGENT_ATTRIBUTE,
     SPEND_BY_ATTRIBUTE,
     SPEND_COMMAND,
     SPEND_GROUP_ATTRIBUTE,
@@ -362,6 +364,7 @@ def build_parser() -> ArgumentParser:
 
 __all__ = [
     "BUDGET_ACTION_ATTRIBUTE",
+    "BUDGET_AGENT_ATTRIBUTE",
     "BUDGET_CLEAR_ACTION",
     "BUDGET_COMMAND",
     "BUDGET_OUTPUT_ALLOWANCE_ATTRIBUTE",
@@ -480,6 +483,7 @@ __all__ = [
     "SPEND_SINCE_ATTRIBUTE",
     "SPEND_TIME_ZONE_ATTRIBUTE",
     "SPEND_UNTIL_ATTRIBUTE",
+    "SPEND_AGENT_ATTRIBUTE",
     "SPEND_WORKFLOW_ATTRIBUTE",
     "REMOTE_HOST_ATTRIBUTE",
     "REMOTE_INCLUDE_RESTRICTED_ATTRIBUTE",

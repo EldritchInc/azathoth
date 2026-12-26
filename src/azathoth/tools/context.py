@@ -7,7 +7,9 @@ writes it as the step, labelled at least as sensitive as the run. A step of
 a tree not started for production writes its tree's own slice instead, and
 reads the instance's values with its tree's over them. Given `slice:
 "agent"`, either reaches the slice of the agent the step's tree acts for in
-the same way, and is refused in a tree that acts for none (ADR 0174). The
+the same way, and is refused in a tree that acts for none (ADR 0174).
+`context_get` given `slice: "agent:<ID>"` reads another agent's slice when
+a grant lets the step's agent read it; nothing writes one (ADR 0175). The
 memory used is the one made current inside `providing_memory`; otherwise,
 the one Azathoth's own environment configures.
 
@@ -26,6 +28,7 @@ from azathoth.mutable_context import (
     check_key,
 )
 from azathoth.mutable_context.memory import (
+    NO_WRITE_REFUSAL,
     ContextReach,
     ContextScope,
     ContextScopeError,
@@ -34,6 +37,8 @@ from azathoth.mutable_context.memory import (
     context_lines,
     context_reach,
     environment_memory,
+    granted_reach,
+    reached,
     read_target,
     visible_values,
 )
@@ -84,27 +89,42 @@ def _refused(
 def _reach(
     implementation: ToolImplementation,
     inputs: dict[str, JsonValue],
+    access: MemoryAccess,
 ) -> ContextReach:
-    """Return the slices the running step reaches, of the instance's or its agent's.
+    """Return the slices the running step reaches: the instance's, its agent's, or another's.
+
+    `context_get` reads another agent's slice, named `agent:` and its ID,
+    when a grant lets the step's agent read it; `context_set` never writes
+    one (ADR 0175).
 
     Raises:
-        ToolExecutionError: The slice named is neither, or is the agent's in a
-            tree that acts for no agent.
+        ToolExecutionError: The slice named is none of them, is the agent's
+            in a tree that acts for no agent, is another agent's no grant
+            lets the step's agent read, or is another agent's to write.
     """
 
     step = active_step_lineage()
     named = inputs.get("slice", ContextScope.INSTANCE.value)
 
     try:
-        scope = ContextScope(str(named))
+        scope = reached(str(named))
     except ValueError as exc:
         raise ToolExecutionError(
             f"Tool implementation {implementation.id} was given slice {named!r}; a step reaches "
-            "the `instance` slice or its `agent`'s."
+            "the `instance` slice or its `agent`'s, or reads `agent:` and another agent's ID."
         ) from exc
 
     try:
-        return context_reach(step, scope)
+        if isinstance(scope, ContextScope):
+            return context_reach(step, scope)
+
+        if implementation.entrypoint == CONTEXT_SET_OPERATION:
+            if step is not None and scope == step.agent_id:
+                return context_reach(step, ContextScope.AGENT)
+
+            raise ToolExecutionError(NO_WRITE_REFUSAL)
+
+        return granted_reach(access.agents, step, scope)
     except ContextScopeError as exc:
         raise ToolExecutionError(str(exc)) from exc
 
@@ -158,7 +178,7 @@ class ContextToolExecutor:
 
         assert key is None or isinstance(key, str)
 
-        reach = _reach(implementation, inputs)
+        reach = _reach(implementation, inputs, access)
 
         if implementation.entrypoint == CONTEXT_GET_OPERATION:
             context = access.context

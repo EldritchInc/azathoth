@@ -8,6 +8,11 @@ tombstone saying who ended it, when and why, and is never changed again.
 Every change is kept as an `AgentChange`, in the order made, and none is
 ever changed or removed. An agent's revision is the number of changes made
 to it, its creation included.
+
+An agent may name the workflow it loops on, which `azathoth agent run`
+invokes for it again and again. Naming it is a change of its own,
+`looped`, made in any status but ended, which leaves the status as it was
+(ADR 0175).
 """
 
 from enum import StrEnum
@@ -44,6 +49,7 @@ class AgentChangeKind(StrEnum):
     RESUMED = "resumed"
     STOPPED = "stopped"
     ENDED = "ended"
+    LOOPED = "looped"
 
 
 BECOMES: Final[dict[AgentChangeKind, AgentStatus]] = {
@@ -53,13 +59,16 @@ BECOMES: Final[dict[AgentChangeKind, AgentStatus]] = {
     AgentChangeKind.STOPPED: AgentStatus.STOPPED,
     AgentChangeKind.ENDED: AgentStatus.ENDED,
 }
-"""The status each change leaves an agent in."""
+"""The status each change leaves an agent in; `looped` leaves it as it was."""
 
 ALLOWED_FROM: Final[dict[AgentChangeKind, frozenset[AgentStatus]]] = {
     AgentChangeKind.PAUSED: frozenset({AgentStatus.ACTIVE}),
     AgentChangeKind.RESUMED: frozenset({AgentStatus.PAUSED, AgentStatus.STOPPED}),
     AgentChangeKind.STOPPED: frozenset({AgentStatus.ACTIVE, AgentStatus.PAUSED}),
     AgentChangeKind.ENDED: frozenset({AgentStatus.ACTIVE, AgentStatus.PAUSED, AgentStatus.STOPPED}),
+    AgentChangeKind.LOOPED: frozenset(
+        {AgentStatus.ACTIVE, AgentStatus.PAUSED, AgentStatus.STOPPED}
+    ),
 }
 """The statuses each change may be made from; an agent is created only once."""
 
@@ -138,7 +147,10 @@ class AgentEnding(BaseModel):
 
 
 class Agent(BaseModel):
-    """An agent: its ID, its name, who created it, where it is in its life, and how it ended."""
+    """An agent: its ID, its name, who created it, where it is in its life, and how it ended.
+
+    `loop_workflow_id` is the workflow it loops on, if one is named (ADR 0175).
+    """
 
     model_config = _FROZEN
 
@@ -150,6 +162,7 @@ class Agent(BaseModel):
     created_at: AwareDatetime
     changed_at: AwareDatetime
     ending: AgentEnding | None = None
+    loop_workflow_id: UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -178,7 +191,11 @@ class Agent(BaseModel):
 
 
 class AgentChange(BaseModel):
-    """One change to an agent: what it did, its revision, who made it, when and why."""
+    """One change to an agent: what it did, its revision, who made it, when and why.
+
+    A `looped` change names the loop workflow it set, or None for one it
+    cleared, as does the creation of an agent named with one (ADR 0175).
+    """
 
     model_config = _FROZEN
 
@@ -188,6 +205,25 @@ class AgentChange(BaseModel):
     changed_by: ContextWriter
     changed_at: AwareDatetime
     reason: str | None = Field(default=None, min_length=1, max_length=MAX_REASON_LENGTH)
+    loop_workflow_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def check_loop(
+        self,
+    ) -> Self:
+        """Let only a creation or a `looped` change name a loop workflow.
+
+        Raises:
+            ValueError: Another change names one.
+        """
+
+        if self.loop_workflow_id is not None and self.kind not in (
+            AgentChangeKind.CREATED,
+            AgentChangeKind.LOOPED,
+        ):
+            raise ValueError("Only an agent's creation or a looped change names a loop workflow.")
+
+        return self
 
 
 def run_refusal(
@@ -214,8 +250,9 @@ def created(
     *,
     created_by: ContextWriter,
     created_at: AwareDatetime,
+    loop_workflow_id: UUID | None = None,
 ) -> tuple[Agent, AgentChange]:
-    """Return a new agent and the change that created it.
+    """Return a new agent, looping on `loop_workflow_id` if given, and the change that created it.
 
     Raises:
         ValueError: The name is refused.
@@ -229,6 +266,7 @@ def created(
         created_by=created_by,
         created_at=created_at,
         changed_at=created_at,
+        loop_workflow_id=loop_workflow_id,
     )
     change = AgentChange(
         agent_id=agent_id,
@@ -236,6 +274,7 @@ def created(
         revision=1,
         changed_by=created_by,
         changed_at=created_at,
+        loop_workflow_id=loop_workflow_id,
     )
 
     return agent, change
@@ -248,8 +287,12 @@ def changed(
     changed_by: ContextWriter,
     changed_at: AwareDatetime,
     reason: str | None = None,
+    loop_workflow_id: UUID | None = None,
 ) -> tuple[Agent, AgentChange]:
     """Return an agent as a change leaves it, and the change.
+
+    A `looped` change sets the loop workflow to `loop_workflow_id`, or
+    clears it given None, and leaves the status as it was.
 
     Raises:
         AgentEndedError: The agent was ended.
@@ -271,6 +314,7 @@ def changed(
         changed_by=changed_by,
         changed_at=changed_at,
         reason=reason,
+        loop_workflow_id=loop_workflow_id if kind is AgentChangeKind.LOOPED else None,
     )
     ending = (
         AgentEnding(ended_by=changed_by, ended_at=changed_at, reason=reason)
@@ -279,10 +323,13 @@ def changed(
     )
     after = agent.model_copy(
         update={
-            "status": BECOMES[kind],
+            "status": BECOMES.get(kind, agent.status),
             "revision": change.revision,
             "changed_at": changed_at,
             "ending": ending,
+            "loop_workflow_id": (
+                loop_workflow_id if kind is AgentChangeKind.LOOPED else agent.loop_workflow_id
+            ),
         }
     )
 

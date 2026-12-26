@@ -95,6 +95,7 @@ class SpendReport(BaseModel):
     period: SpendPeriod
     group: SpendGroup
     workflow_id: UUID | None = None
+    agent_id: UUID | None = None
     periods: tuple[SpendPeriodTotals, ...]
     groups: tuple[SpendGroupTotals, ...]
     """Each group's spend over every period."""
@@ -288,10 +289,12 @@ def spend_report(
     group: SpendGroup = "workflow",
     time_zone: str = "UTC",
     workflow_id: UUID | None = None,
+    agent_id: UUID | None = None,
 ) -> SpendReport:
     """Return what the calls given spent from `since` up to `until`, period by period.
 
-    Only the calls of `workflow_id`, when it is named, are counted. A
+    Only the calls of `workflow_id`, when it is named, are counted, and only
+    those of trees acting for `agent_id`, when it is named (ADR 0175). A
     workflow's group is called by the name its latest call recorded.
 
     Raises:
@@ -312,6 +315,8 @@ def spend_report(
         if entry.at < since or entry.at >= until:
             continue
         if workflow_id is not None and entry.workflow_id != workflow_id:
+            continue
+        if agent_id is not None and entry.agent_id != agent_id:
             continue
 
         while bounds[index][1] <= entry.at:
@@ -336,6 +341,7 @@ def spend_report(
         period=period,
         group=group,
         workflow_id=workflow_id,
+        agent_id=agent_id,
         periods=tuple(
             SpendPeriodTotals(start=start, end=end, totals=total.totals(), groups=_groups(within))
             for (start, end), (total, within) in zip(bounds, periods, strict=True)

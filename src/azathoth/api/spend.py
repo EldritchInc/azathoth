@@ -150,6 +150,7 @@ def spend_command(
     group: SpendGroup,
     time_zone: str,
     workflow_id: UUID | None,
+    agent_id: UUID | None = None,
 ) -> str:
     """Return the `azathoth spend` command that prints a report."""
 
@@ -158,7 +159,10 @@ def spend_command(
         f" --by {period} --group {group} --time-zone {time_zone}"
     )
 
-    return command if workflow_id is None else f"{command} --workflow {workflow_id}"
+    if workflow_id is not None:
+        command = f"{command} --workflow {workflow_id}"
+
+    return command if agent_id is None else f"{command} --agent {agent_id}"
 
 
 class Spend:
@@ -187,12 +191,14 @@ class Spend:
         group: SpendGroup = "workflow",
         time_zone: str = "UTC",
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> SpendReport:
         """Return what was spent from `since` up to `until`, by period, in `time_zone`.
 
         Each period holds its spend by `group`: each workflow, model,
         provider or source. Only `workflow_id`'s calls are counted when it
-        is named. It is the `read_spend` action (ADR 0132).
+        is named, and only those of trees acting for `agent_id` when it is
+        named (ADR 0175). It is the `read_spend` action (ADR 0132).
 
         Raises:
             InstanceClosedError: The instance was closed.
@@ -200,7 +206,7 @@ class Spend:
                 `until`, the period or grouping is not one listed, or the
                 time zone is not one.
             NotFoundError: `workflow_id` is neither configured nor made any
-                call.
+                call, or no agent has the ID `agent_id`.
             ProviderConfigurationError: The prices document named cannot be
                 used.
         """
@@ -215,6 +221,9 @@ class Spend:
         ):
             raise NotFoundError(f"Workflow {workflow_id} is not configured.")
 
+        if agent_id is not None and repositories.agents.agent(agent_id) is None:
+            raise NotFoundError(f"No agent has ID {agent_id}.")
+
         try:
             report = spend_report(
                 entries,
@@ -224,6 +233,7 @@ class Spend:
                 group=group,
                 time_zone=time_zone,
                 workflow_id=workflow_id,
+                agent_id=agent_id,
             )
         except SpendReportError as exc:
             raise InvalidArgumentError(str(exc)) from exc
@@ -238,6 +248,7 @@ class Spend:
                     group=report.group,
                     time_zone=report.time_zone,
                     workflow_id=workflow_id,
+                    agent_id=agent_id,
                 ),
             }
         )

@@ -5,6 +5,7 @@ import contextlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import NoReturn
 from uuid import UUID, uuid4
 
 from pydantic import JsonValue
@@ -187,7 +188,8 @@ def _first_exception(
     """Return the exception a layer's task group stopped for.
 
     A journal entry that could not be recorded is preferred, so the run stops
-    with the journal's error rather than a sibling's cancellation.
+    with the journal's error rather than a sibling's cancellation; then a
+    step that stopped for the paused agent (ADR 0175).
     """
 
     leaves: list[BaseException] = []
@@ -203,6 +205,10 @@ def _first_exception(
 
     for leaf in leaves:
         if isinstance(leaf, RunJournalError):
+            return leaf
+
+    for leaf in leaves:
+        if isinstance(leaf, RunAgentPausedError):
             return leaf
 
     return leaves[0]
@@ -310,11 +316,11 @@ class WorkflowRunner:
         """Return the error a run halts with before its next layer, for its agent, or None.
 
         A run that acts for no agent, or whose memory reaches no agents,
-        carries on. A root run whose agent is paused records so and stops
-        (ADR 0174).
+        carries on. A run of any depth whose agent is paused records so and
+        stops (ADRs 0174 and 0175).
 
         Raises:
-            RunAgentPausedError: The run is a root, and its agent is paused.
+            RunAgentPausedError: The run's agent is paused.
             RunJournalError: The pause could not be recorded.
         """
 
@@ -331,15 +337,49 @@ class WorkflowRunner:
         agent = agents.agent(agent_id)
 
         if agent is not None and agent.status is AgentStatus.PAUSED:
-            if lineage.depth > 0:
-                return None
-
-            if journal is not None:
-                journal.record(JournalRunPaused(agent_id=agent_id, paused_at=paused_at()))
-
-            raise RunAgentPausedError(agent_id, lineage.run.run_id)
+            self._paused(lineage, journal=journal)
 
         return agent_halt(agent_id, agent)
+
+    def _agent_is_paused(
+        self,
+        lineage: RunLineage | None,
+    ) -> bool:
+        """Return whether the agent a run acts for is paused now (ADR 0175)."""
+
+        if lineage is None or lineage.agent_id is None:
+            return False
+
+        agents = self._memory_of().agents
+
+        if agents is None:
+            return False
+
+        agent = agents.agent(lineage.agent_id)
+
+        return agent is not None and agent.status is AgentStatus.PAUSED
+
+    @staticmethod
+    def _paused(
+        lineage: RunLineage,
+        *,
+        journal: RunJournalWriter | None,
+    ) -> NoReturn:
+        """Record that a run stopped for its paused agent, and stop it (ADRs 0174 and 0175).
+
+        Raises:
+            RunAgentPausedError: Always, naming the run.
+            RunJournalError: The pause could not be recorded.
+        """
+
+        agent_id = lineage.agent_id
+
+        assert agent_id is not None
+
+        if journal is not None:
+            journal.record(JournalRunPaused(agent_id=agent_id, paused_at=paused_at()))
+
+        raise RunAgentPausedError(agent_id, lineage.run.run_id)
 
     def _agent_halted_layer(
         self,
@@ -921,6 +961,13 @@ class WorkflowRunner:
         A step that replays, run by a runner that replays, may be given a
         recorded answer on its first attempt instead of asking its model
         (ADR 0153). It is checked as any answer is, and a retry asks.
+
+        An attempt whose child stopped for the run's paused agent, or that
+        failed while the agent is paused, is no failure: it is left
+        unfinished, and the step stops the run (ADR 0175).
+
+        Raises:
+            RunAgentPausedError: The attempt stopped for the paused agent.
         """
 
         if confidence is not None and step_id is None:
@@ -1019,6 +1066,21 @@ class WorkflowRunner:
 
             except Exception as caught:
                 error = caught
+
+            #
+            # A child that stopped for the paused agent, or any attempt that
+            # failed while the agent is paused, is no failure of the step:
+            # the attempt is left unfinished, to execute again under the
+            # same number once the agent is resumed (ADR 0175).
+            #
+            if (
+                error is not None
+                and lineage is not None
+                and lineage.agent_id is not None
+                and step_id is not None
+                and (isinstance(error, RunAgentPausedError) or self._agent_is_paused(lineage))
+            ):
+                raise RunAgentPausedError(lineage.agent_id, lineage.run.run_id) from error
 
             completed_at = datetime.now(
                 tz=UTC,
@@ -1199,6 +1261,9 @@ class WorkflowRunner:
         Raises:
             RunJournalError: An entry of the run's journal could not be
                 recorded. The layer's other steps are cancelled.
+            RunAgentPausedError: A step stopped for the run's paused agent.
+                The layer's other steps are cancelled, and every unfinished
+                attempt executes again once the agent is resumed (ADR 0175).
         """
 
         try:
@@ -1698,13 +1763,21 @@ class WorkflowRunner:
             #
             # Execute every eligible step of the layer concurrently.
             #
-            outcomes = await self._execute_layer(
-                tuple(eligible),
-                layer_index=layer_index,
-                lineage=lineage,
-                journal=journal,
-                prior_attempts=layer_prior,
-            )
+            try:
+                outcomes = await self._execute_layer(
+                    tuple(eligible),
+                    layer_index=layer_index,
+                    lineage=lineage,
+                    journal=journal,
+                    prior_attempts=layer_prior,
+                )
+            except RunAgentPausedError:
+                #
+                # A step stopped for the paused agent: so does this run,
+                # its layer uncommitted, and the pause climbs to its parent
+                # (ADR 0175).
+                #
+                self._paused(lineage, journal=journal)
 
             for (step, step_context), outcome in zip(
                 eligible,

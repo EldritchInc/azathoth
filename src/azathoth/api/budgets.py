@@ -51,27 +51,32 @@ class Budgeting:
         limit_usd: float,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> Budgets:
         """Set one budget, as `azathoth budget set` does, replacing any of its scope and workflow.
 
         `scope` is `run`, which caps a run's tree, or `day`, `week` or
         `month`, which cap everything the instance spends in that UTC
         calendar period. A budget per run that names `workflow_id` caps that
-        workflow's runs in place of the one that names none. Who sets it, as
-        the author the instance records, and when, are recorded.
+        workflow's runs in place of the one that names none. A budget per
+        day, week or month that names `agent_id` caps what the runs acting
+        for that agent spend in the period, beside the instance's, and
+        stands after the agent is ended (ADR 0175). Who sets it, as the
+        author the instance records, and when, are recorded.
 
         It is the `set_budget` action (ADR 0164).
 
         Raises:
             InstanceClosedError: The instance was closed.
             InvalidArgumentError: The scope is not one listed, the amount is
-                negative or not finite, or a budget per day, week or month
-                names a workflow.
+                negative or not finite, a budget per day, week or month
+                names a workflow, or a budget per run an agent.
             InvalidAuthorError: Who is setting it could not be told.
-            NotFoundError: `workflow_id` is not configured.
+            NotFoundError: `workflow_id` is not configured, or no agent has
+                the ID `agent_id`.
         """
 
-        _require_scope(scope, workflow_id)
+        _require_scope(scope, workflow_id, agent_id)
 
         if isinstance(limit_usd, bool) or not math.isfinite(limit_usd) or limit_usd < 0:
             raise InvalidArgumentError(
@@ -83,8 +88,15 @@ class Budgeting:
         if workflow_id is not None and repositories.workflows.get(workflow_id) is None:
             raise NotFoundError(f"Workflow {workflow_id} is not configured.")
 
+        if agent_id is not None and repositories.agents.agent(agent_id) is None:
+            raise NotFoundError(f"No agent has ID {agent_id}.")
+
         repositories.budgets.set_budget(
-            scope, float(limit_usd), workflow_id=workflow_id, author=self._author()
+            scope,
+            float(limit_usd),
+            workflow_id=workflow_id,
+            agent_id=agent_id,
+            author=self._author(),
         )
 
         return _budgets(repositories)
@@ -94,6 +106,7 @@ class Budgeting:
         scope: BudgetScope,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> Budgets:
         """Clear one budget, as `azathoth budget clear` does; return every budget that stands.
 
@@ -101,21 +114,18 @@ class Budgeting:
 
         Raises:
             InstanceClosedError: The instance was closed.
-            InvalidArgumentError: The scope is not one listed, or a budget per
-                day, week or month names a workflow.
+            InvalidArgumentError: The scope is not one listed, a budget per
+                day, week or month names a workflow, or a budget per run an
+                agent.
             NotFoundError: No such budget is set.
         """
 
-        _require_scope(scope, workflow_id)
+        _require_scope(scope, workflow_id, agent_id)
 
         repositories = self._repositories()
 
-        if not repositories.budgets.clear_budget(scope, workflow_id=workflow_id):
-            named = (
-                f"per {scope}" if workflow_id is None else f"per {scope} of workflow {workflow_id}"
-            )
-
-            raise NotFoundError(f"No budget {named} is set.")
+        if not repositories.budgets.clear_budget(scope, workflow_id=workflow_id, agent_id=agent_id):
+            raise NotFoundError(f"No budget {budget_named(scope, workflow_id, agent_id)} is set.")
 
         return _budgets(repositories)
 
@@ -153,14 +163,32 @@ class Budgeting:
         return _budgets(repositories)
 
 
+def budget_named(
+    scope: str,
+    workflow_id: UUID | None = None,
+    agent_id: UUID | None = None,
+) -> str:
+    """Return how a budget is named: `per day`, `per run of workflow <ID>`, or an agent's.
+
+    An agent's budget is named `per day of agent <ID>` (ADR 0175).
+    """
+
+    if agent_id is not None:
+        return f"per {scope} of agent {agent_id}"
+
+    return f"per {scope}" if workflow_id is None else f"per {scope} of workflow {workflow_id}"
+
+
 def _require_scope(
     scope: str,
     workflow_id: UUID | None,
+    agent_id: UUID | None = None,
 ) -> None:
-    """Refuse a scope not listed, and a workflow named by a budget that is not per run.
+    """Refuse a scope not listed, a workflow named not per run, and an agent named per run.
 
     Raises:
-        InvalidArgumentError: The scope is not listed, or names a workflow it cannot.
+        InvalidArgumentError: The scope is not listed, or names a workflow or
+            an agent it cannot.
     """
 
     if scope not in BUDGET_SCOPES:
@@ -168,6 +196,9 @@ def _require_scope(
 
     if workflow_id is not None and scope != "run":
         raise InvalidArgumentError("Only a budget per run names a workflow.")
+
+    if agent_id is not None and scope == "run":
+        raise InvalidArgumentError("Only a budget per day, week or month names an agent.")
 
 
 def _budget(
@@ -178,6 +209,7 @@ def _budget(
     return Budget(
         scope=budget.scope,
         workflow_id=budget.workflow_id,
+        agent_id=budget.agent_id,
         limit_usd=budget.limit_usd,
         set_by=author_view(budget.author),
         set_at=budget.set_at,

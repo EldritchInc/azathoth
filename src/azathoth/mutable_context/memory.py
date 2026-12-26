@@ -15,6 +15,10 @@ of the instance's, in the same way: production's reads and writes it, and
 any other tree writes its own slice of the agent's and reads the agent's
 values with it over them (ADR 0174). A tree that acts for no agent has no
 agent's slice to reach.
+
+A step of a tree that acts for an agent may read another agent's slice
+too, naming it `agent:` and its ID, when a grant lets its agent read it;
+it reads it as it stands, and never writes it (ADR 0175).
 """
 
 import importlib
@@ -33,6 +37,7 @@ from azathoth.context import RunLineage, StepLineage
 from azathoth.mutable_context.shapes import (
     CONTEXT_INSTANCE_SLICE,
     ContextValue,
+    agent_of,
     agent_slice,
     run_agent_slice,
     run_slice,
@@ -49,6 +54,17 @@ ENVIRONMENT_MEMORY_MODULE: Final = "azathoth.cli.memory"
 NO_AGENT_REFUSAL: Final = "A run that acts for no agent has no agent's slice of the context."
 """Why a run that acts for no agent cannot reach an agent's slice."""
 
+NO_WRITE_REFUSAL: Final = (
+    "A step never writes another agent's slice; it writes the instance's or its own agent's."
+)
+"""Why a step cannot write another agent's slice, granted or not (ADR 0175)."""
+
+SLICE_NAMED_REFUSAL: Final = (
+    "A step reaches the `instance` slice, its `agent`'s, or `agent:` and another agent's ID; "
+    "got {named!r}."
+)
+"""Why a slice a step names is refused."""
+
 _ACTIVE: ContextVar["MemoryAccess | None"] = ContextVar("azathoth_active_memory", default=None)
 
 
@@ -60,6 +76,15 @@ class AgentReader(Protocol):
         agent_id: UUID,
     ) -> "Agent | None":
         """Return the agent with this ID, or None."""
+
+        ...
+
+    def may_read(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> bool:
+        """Return whether a grant lets the reader's runs read the agent's slice (ADR 0175)."""
 
         ...
 
@@ -201,6 +226,61 @@ def context_reach(
     return ContextReach(read=read, over=over)
 
 
+def reached(
+    named: str,
+) -> ContextScope | UUID:
+    """Return the slice a step names: `instance`, its `agent`'s, or another agent's ID.
+
+    Raises:
+        ValueError: It names none of them.
+    """
+
+    if named in (ContextScope.INSTANCE.value, ContextScope.AGENT.value):
+        return ContextScope(named)
+
+    try:
+        agent_id = agent_of(named)
+    except ValueError:
+        agent_id = None
+
+    if agent_id is None or named != agent_slice(agent_id):
+        raise ValueError(SLICE_NAMED_REFUSAL.format(named=named))
+
+    return agent_id
+
+
+def granted_reach(
+    agents: AgentReader | None,
+    lineage: RunLineage | StepLineage | None,
+    agent_id: UUID,
+) -> ContextReach:
+    """Return the slice a step reads of another agent's, when a grant lets its agent read it.
+
+    Its own agent's is reached as `agent` reaches it. Another's is read as
+    it stands, with no tree's slice over it, and is never written.
+
+    Raises:
+        ContextScopeError: The run acts for no agent, or no grant lets its
+            agent read the other's.
+    """
+
+    reader = None if lineage is None else lineage.agent_id
+
+    if reader is None:
+        raise ContextScopeError(NO_AGENT_REFUSAL)
+
+    if agent_id == reader:
+        return context_reach(lineage, ContextScope.AGENT)
+
+    if agents is None or not agents.may_read(reader, agent_id):
+        raise ContextScopeError(
+            f"Agent {reader} may not read the slice of agent {agent_id}; grant it with "
+            f"`azathoth agent grant {reader} --reads {agent_id}`."
+        )
+
+    return ContextReach(read=agent_slice(agent_id), over=None)
+
+
 def tree_slice(
     lineage: RunLineage | StepLineage | None,
 ) -> str | None:
@@ -283,6 +363,8 @@ def context_lines(
 __all__ = [
     "ENVIRONMENT_MEMORY_MODULE",
     "NO_AGENT_REFUSAL",
+    "NO_WRITE_REFUSAL",
+    "SLICE_NAMED_REFUSAL",
     "AgentReader",
     "ContextReach",
     "ContextScope",
@@ -291,6 +373,8 @@ __all__ = [
     "active_memory",
     "context_lines",
     "context_reach",
+    "granted_reach",
+    "reached",
     "environment_memory",
     "providing_memory",
     "read_target",

@@ -11,6 +11,7 @@ from uuid import UUID
 import pytest
 
 from azathoth import api
+from azathoth.cli.termination import PAUSED_STATUS
 from azathoth.persistence.repositories import open_repositories
 from tests.api.test_agent_runs import TWO_STEP_WORKFLOW_ID, acting, run
 from tests.cli.test_agent_commands import database, said
@@ -99,3 +100,19 @@ def test_an_agent_with_no_paused_runs_resumes_none(
         f"Resumed agent {agent.id} at revision 3.\n",
         "",
     )
+
+
+def test_a_run_resumed_while_its_agent_is_paused_exits_as_a_temporary_failure(
+    database: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    agent_id, run_id = paused(database)
+
+    status, out, err = said(capsys, "run", "resume", str(run_id))
+
+    assert (status, err) == (
+        PAUSED_STATUS,
+        f"Agent {agent_id} is paused, so run {run_id} stopped before its next step; "
+        "resuming the agent resumes it.\n",
+    )
+    assert PAUSED_STATUS == 75

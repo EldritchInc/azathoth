@@ -115,7 +115,7 @@ def raising_refusal() -> str:
 
 
 def test_the_decision_is_accepted_indexed_and_amends_0104() -> None:
-    assert "\n- Status: Accepted\n" in ADR.read_text(encoding="utf-8")
+    assert "\n- Status: Accepted; amended by ADR 0175\n" in ADR.read_text(encoding="utf-8")
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
 
     status = next(

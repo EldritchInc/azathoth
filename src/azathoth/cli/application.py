@@ -146,6 +146,7 @@ from azathoth.cli.streams import use_utf8_streams
 from azathoth.cli.termination import (
     INTERRUPTED_MESSAGE,
     INTERRUPTED_STATUS,
+    PAUSED_STATUS,
     TERMINATED_MESSAGE,
     TERMINATED_STATUS,
     CommandTerminated,
@@ -271,6 +272,17 @@ def main(
         )
 
         return TERMINATED_STATUS
+    except RunAgentPausedError as exc:
+        #
+        # A run that stopped for its paused agent stays unfinished, and
+        # resumes once the agent is resumed (ADRs 0174 and 0175).
+        #
+        print(
+            str(exc),
+            file=sys.stderr,
+        )
+
+        return PAUSED_STATUS
     except (
         DatabaseUnavailableError,
         DatabaseSchemaError,
@@ -281,7 +293,6 @@ def main(
         RunJournalError,
         RunLeaseError,
         RunResumeError,
-        RunAgentPausedError,
         WorkerError,
         InputUnavailableError,
         ContentStoreError,
@@ -297,8 +308,7 @@ def main(
         # whose models cannot be discovered (ADR 0103). So does a child
         # whose lineage is not valid, or that would be nested too deeply
         # (ADR 0104). So does a run that could not be journaled, lost its
-        # lease, or cannot be resumed (ADR 0105): it stays unfinished, as
-        # does a run its paused agent stopped (ADR 0174). So
+        # lease, or cannot be resumed (ADR 0105): it stays unfinished. So
         # does a worker without its extra, whose queue cannot be used, or
         # whose heartbeat cannot be written (ADR 0107), or that cannot
         # reach S3 for an input it is allowed to read (ADR 0108). So does

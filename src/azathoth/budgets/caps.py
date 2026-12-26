@@ -2,7 +2,8 @@
 
 A budget caps one run's tree, by default or for one workflow's runs, or
 everything the instance spends in a UTC calendar day, ISO week or month, as
-the spend report counts them. Each is kept with who set it and when, and
+the spend report counts them, or everything the runs acting for one agent
+spend in such a period (ADR 0175). Each is kept with who set it and when, and
 setting one again replaces it.
 
 Before a call, what it may cost is its prompt at the input price and an
@@ -37,6 +38,9 @@ OUTPUT_ALLOWANCE_SETTING: Final = "output_allowance_tokens"
 _ANY_WORKFLOW: Final = ""
 """How a budget per run that names no workflow is kept."""
 
+_ANY_AGENT: Final = ""
+"""How a budget that names no agent is kept."""
+
 BUDGET_TABLES: Final = (
     Table(
         name="budgets",
@@ -46,11 +50,12 @@ BUDGET_TABLES: Final = (
                 budgets (
                     scope TEXT NOT NULL,
                     workflow_id TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
                     limit_usd DOUBLE PRECISION NOT NULL,
                     author_name TEXT,
                     author_email TEXT,
                     set_at TEXT NOT NULL,
-                    PRIMARY KEY (scope, workflow_id)
+                    PRIMARY KEY (scope, workflow_id, agent_id)
                 )
             """,
         ),
@@ -96,7 +101,9 @@ class Budget(BaseModel):
     A budget per run caps everything a run's tree spends: the run, and every
     child it starts. One that names a workflow caps that workflow's runs in
     place of the budget per run that names none. A budget per day, week or
-    month caps everything the instance spends in that UTC calendar period.
+    month caps everything the instance spends in that UTC calendar period;
+    one that names an agent caps what the runs acting for that agent spend
+    in it, beside the instance's (ADR 0175).
     """
 
     model_config = ConfigDict(
@@ -106,6 +113,7 @@ class Budget(BaseModel):
 
     scope: BudgetScope
     workflow_id: UUID | None = None
+    agent_id: UUID | None = None
     limit_usd: float = Field(ge=0.0)
     author: Author | None = None
     set_at: datetime
@@ -139,14 +147,18 @@ class Budget(BaseModel):
 
     @model_validator(mode="after")
     def validate_workflow(self) -> Self:
-        """Let only a budget per run name a workflow.
+        """Let only a budget per run name a workflow, and only one per period name an agent.
 
         Raises:
-            ValueError: A budget per day, week or month names a workflow.
+            ValueError: A budget per day, week or month names a workflow, or
+                a budget per run names an agent.
         """
 
         if self.workflow_id is not None and self.scope != "run":
             raise ValueError("Only a budget per run names a workflow.")
+
+        if self.agent_id is not None and self.scope == "run":
+            raise ValueError("Only a budget per day, week or month names an agent.")
 
         return self
 
@@ -199,12 +211,13 @@ def usd(
 
 def _order(
     budget: Budget,
-) -> tuple[int, str]:
-    """Return where a budget is listed: by scope, a run's that names no workflow first."""
+) -> tuple[int, str, str]:
+    """Return where a budget is listed: by scope, one naming no workflow or agent first."""
 
     return (
         BUDGET_SCOPES.index(budget.scope),
         "" if budget.workflow_id is None else str(budget.workflow_id),
+        "" if budget.agent_id is None else str(budget.agent_id),
     )
 
 
@@ -217,13 +230,14 @@ class BudgetRepository(Protocol):
         limit_usd: float,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
         author: Author | None = None,
     ) -> Budget:
-        """Set one budget, replacing any of its scope and workflow.
+        """Set one budget, replacing any of its scope, workflow and agent.
 
         Raises:
-            ValueError: The amount is negative or not finite, or a budget per
-                day, week or month names a workflow.
+            ValueError: The amount is negative or not finite, a budget per
+                day, week or month names a workflow, or one per run an agent.
         """
 
         ...
@@ -233,6 +247,7 @@ class BudgetRepository(Protocol):
         scope: BudgetScope,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> bool:
         """Clear one budget; return whether one was set."""
 
@@ -271,7 +286,7 @@ class InMemoryBudgetRepository:
     """Keep the caps on spend in memory, for tests and short-lived instances."""
 
     def __init__(self) -> None:
-        self._budgets: dict[tuple[BudgetScope, UUID | None], Budget] = {}
+        self._budgets: dict[tuple[BudgetScope, UUID | None, UUID | None], Budget] = {}
         self._allowance = DEFAULT_OUTPUT_ALLOWANCE
 
     def set_budget(
@@ -280,18 +295,20 @@ class InMemoryBudgetRepository:
         limit_usd: float,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
         author: Author | None = None,
     ) -> Budget:
-        """Set one budget, replacing any of its scope and workflow."""
+        """Set one budget, replacing any of its scope, workflow and agent."""
 
         budget = Budget(
             scope=scope,
             workflow_id=workflow_id,
+            agent_id=agent_id,
             limit_usd=limit_usd,
             author=author,
             set_at=datetime.now(UTC),
         )
-        self._budgets[(scope, workflow_id)] = budget
+        self._budgets[(scope, workflow_id, agent_id)] = budget
 
         return budget
 
@@ -300,10 +317,11 @@ class InMemoryBudgetRepository:
         scope: BudgetScope,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> bool:
         """Clear one budget; return whether one was set."""
 
-        return self._budgets.pop((scope, workflow_id), None) is not None
+        return self._budgets.pop((scope, workflow_id, agent_id), None) is not None
 
     def budgets(
         self,
@@ -352,32 +370,37 @@ class SqlBudgetRepository:
         limit_usd: float,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
         author: Author | None = None,
     ) -> Budget:
-        """Set one budget, replacing any of its scope and workflow."""
+        """Set one budget, replacing any of its scope, workflow and agent."""
 
         budget = Budget(
             scope=scope,
             workflow_id=workflow_id,
+            agent_id=agent_id,
             limit_usd=limit_usd,
             author=author,
             set_at=datetime.now(UTC),
         )
-        key = (scope, _ANY_WORKFLOW if workflow_id is None else str(workflow_id))
+        key = _key(scope, workflow_id, agent_id)
 
         with self._database.transaction() as session:
-            session.execute("DELETE FROM budgets WHERE scope = ? AND workflow_id = ?", key)
+            session.execute(
+                "DELETE FROM budgets WHERE scope = ? AND workflow_id = ? AND agent_id = ?", key
+            )
             session.execute(
                 """
                 INSERT INTO budgets (
                     scope,
                     workflow_id,
+                    agent_id,
                     limit_usd,
                     author_name,
                     author_email,
                     set_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     *key,
@@ -395,13 +418,14 @@ class SqlBudgetRepository:
         scope: BudgetScope,
         *,
         workflow_id: UUID | None = None,
+        agent_id: UUID | None = None,
     ) -> bool:
         """Clear one budget; return whether one was set."""
 
         with self._database.transaction() as session:
             cleared = session.execute(
-                "DELETE FROM budgets WHERE scope = ? AND workflow_id = ?",
-                (scope, _ANY_WORKFLOW if workflow_id is None else str(workflow_id)),
+                "DELETE FROM budgets WHERE scope = ? AND workflow_id = ? AND agent_id = ?",
+                _key(scope, workflow_id, agent_id),
             )
 
         return cleared > 0
@@ -414,7 +438,7 @@ class SqlBudgetRepository:
         with self._database.transaction(read_only=True) as session:
             rows = session.fetchall(
                 """
-                SELECT scope, workflow_id, limit_usd, author_name, author_email, set_at
+                SELECT scope, workflow_id, agent_id, limit_usd, author_name, author_email, set_at
                 FROM budgets
                 """
             )
@@ -521,7 +545,8 @@ def _budget(
     """Return the budget one row holds."""
 
     workflow = require_text(row[1], "A budget's workflow was not text.")
-    limit = row[2]
+    agent = require_text(row[2], "A budget's agent was not text.")
+    limit = row[3]
 
     if isinstance(limit, bool) or not isinstance(limit, int | float):
         raise ValueError("A budget's amount was not a number.")
@@ -530,12 +555,27 @@ def _budget(
         {
             "scope": require_text(row[0], "A budget's scope was not text."),
             "workflow_id": None if workflow == _ANY_WORKFLOW else UUID(workflow),
+            "agent_id": None if agent == _ANY_AGENT else UUID(agent),
             "limit_usd": float(limit),
-            "author": _author(row[3], row[4]),
+            "author": _author(row[4], row[5]),
             "set_at": datetime.fromisoformat(
-                require_text(row[5], "When a budget was set was not text.")
+                require_text(row[6], "When a budget was set was not text.")
             ),
         }
+    )
+
+
+def _key(
+    scope: BudgetScope,
+    workflow_id: UUID | None,
+    agent_id: UUID | None,
+) -> tuple[str, str, str]:
+    """Return how a budget's scope, workflow and agent are kept."""
+
+    return (
+        scope,
+        _ANY_WORKFLOW if workflow_id is None else str(workflow_id),
+        _ANY_AGENT if agent_id is None else str(agent_id),
     )
 
 

@@ -1,6 +1,6 @@
 # ADR 0174: Run Workflows for Agents
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0175
 - Date: 2026-12-24
 
 ## Context

@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from azathoth.agents import Agent, AgentChange
+from azathoth.agents import Agent, AgentChange, AgentGrant
 from azathoth.costs import CostBasis
 from azathoth.mutable_context import ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
@@ -2913,6 +2913,11 @@ class SpendReport(ApiModel):
         description="The one workflow whose spend is reported, or None for every workflow.",
     )
 
+    agent_id: UUID | None = Field(
+        default=None,
+        description="The one agent whose trees' spend is reported, or None for all (ADR 0175).",
+    )
+
     periods: tuple[SpendPeriodTotals, ...]
 
     groups: tuple[SpendGroupTotals, ...] = Field(
@@ -2937,6 +2942,14 @@ class Budget(ApiModel):
 
     workflow_id: UUID | None = Field(
         description="The workflow whose runs a budget per run caps, or None for every other run.",
+    )
+
+    agent_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The agent whose runs a budget per day, week or month caps, or None for the "
+            "instance's (ADR 0175)."
+        ),
     )
 
     limit_usd: float = Field(ge=0.0)
@@ -3082,6 +3095,34 @@ class AgentList(ApiModel):
     )
 
 
+class AgentGrants(ApiModel):
+    """The grants that stand of one agent: whose slices its runs read, and whose runs read its.
+
+    Each is the grant's last change (ADR 0175).
+    """
+
+    agent_id: UUID
+
+    reads: tuple[AgentGrant, ...] = Field(
+        description="The grants that let this agent's runs read another agent's slice.",
+    )
+
+    read_by: tuple[AgentGrant, ...] = Field(
+        description="The grants that let another agent's runs read this agent's slice.",
+    )
+
+
+class AgentLaunch(ApiModel):
+    """An agent launched, and how its launch workflow's invocation ended (ADR 0175).
+
+    An agent whose launch did not succeed is stopped, its reason saying why.
+    """
+
+    agent: Agent = Field(description="The agent as the launch left it.")
+
+    outcome: InvocationOutcome = Field(description="How its launch workflow's invocation ended.")
+
+
 class AgentHistory(ApiModel):
     """Every change made to one agent, oldest first (ADR 0174)."""
 
@@ -3093,7 +3134,10 @@ class AgentHistory(ApiModel):
 
 
 class PausedRun(ApiModel):
-    """A run its agent's pause stopped, and that has not been resumed since (ADR 0174)."""
+    """A root run its agent's pause stopped, and that has not been resumed since (ADR 0174).
+
+    Its children the pause stopped resume with it (ADR 0175).
+    """
 
     run_id: UUID
 
@@ -3105,13 +3149,19 @@ class PausedRun(ApiModel):
 
     paused_at: datetime
 
+    paused_children: int = Field(
+        default=0,
+        ge=0,
+        description="How many runs of its tree the pause stopped too; they resume with it.",
+    )
+
     command: str = Field(
         description="The `azathoth` command that resumes it, as resuming the agent does.",
     )
 
 
 class PausedRuns(ApiModel):
-    """The runs an agent's pause stopped, oldest first (ADR 0174)."""
+    """The root runs an agent's pause stopped, oldest first (ADRs 0174 and 0175)."""
 
     agent_id: UUID
 
@@ -3506,7 +3556,9 @@ __all__ = [
     "BudgetScope",
     "Budgets",
     "ContextChanged",
+    "AgentGrants",
     "AgentHistory",
+    "AgentLaunch",
     "PausedRun",
     "PausedRuns",
     "AgentList",

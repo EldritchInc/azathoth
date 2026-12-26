@@ -10,6 +10,7 @@ from typing import cast
 from uuid import UUID
 
 from azathoth import api
+from azathoth.api.budgets import budget_named
 from azathoth.budgets import usd
 from azathoth.cli.configuration import CliRuntimeConfiguration
 from azathoth.cli.service import service_instance
@@ -18,10 +19,11 @@ from azathoth.cli.service import service_instance
 def budget_name(
     scope: str,
     workflow_id: UUID | None = None,
+    agent_id: UUID | None = None,
 ) -> str:
-    """Return how a budget is named: `per day`, or `per run of workflow <ID>`."""
+    """Return how a budget is named: `per day`, `per run of workflow <ID>`, or an agent's."""
 
-    return f"per {scope}" if workflow_id is None else f"per {scope} of workflow {workflow_id}"
+    return budget_named(scope, workflow_id, agent_id)
 
 
 def render_budgets(
@@ -35,7 +37,8 @@ def render_budgets(
         author = "unknown" if budget.set_by is None else budget.set_by.name
 
         lines.append(
-            f"  {budget_name(budget.scope, budget.workflow_id)}: {usd(budget.limit_usd)}, "
+            f"  {budget_name(budget.scope, budget.workflow_id, budget.agent_id)}: "
+            f"{usd(budget.limit_usd)}, "
             f"by {author}, {budget.set_at.isoformat()}"
         )
 
@@ -75,6 +78,7 @@ def set_budget(
     limit_usd: float | None,
     workflow_id: UUID | None,
     output_allowance: int | None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Set one budget, or the output allowance, and print every budget that stands."""
 
@@ -88,9 +92,14 @@ def set_budget(
             assert limit_usd is not None
 
             budgets = instance.budgets.set(
-                cast(api.BudgetScope, scope), limit_usd, workflow_id=workflow_id
+                cast(api.BudgetScope, scope),
+                limit_usd,
+                workflow_id=workflow_id,
+                agent_id=agent_id,
             )
-            done = f"Set the budget {budget_name(scope, workflow_id)} to {usd(limit_usd)}."
+            done = (
+                f"Set the budget {budget_name(scope, workflow_id, agent_id)} to {usd(limit_usd)}."
+            )
     except api.ApiError as exc:
         print(str(exc), file=sys.stderr)
 
@@ -106,6 +115,7 @@ def clear_budget(
     *,
     scope: str | None,
     workflow_id: UUID | None,
+    agent_id: UUID | None = None,
 ) -> int:
     """Clear one budget, or return the output allowance to its default, and print what stands."""
 
@@ -116,8 +126,10 @@ def clear_budget(
             budgets = instance.budgets.set_output_allowance(None)
             done = "Returned the output allowance to its default."
         else:
-            budgets = instance.budgets.clear(cast(api.BudgetScope, scope), workflow_id=workflow_id)
-            done = f"Cleared the budget {budget_name(scope, workflow_id)}."
+            budgets = instance.budgets.clear(
+                cast(api.BudgetScope, scope), workflow_id=workflow_id, agent_id=agent_id
+            )
+            done = f"Cleared the budget {budget_name(scope, workflow_id, agent_id)}."
     except api.ApiError as exc:
         print(str(exc), file=sys.stderr)
 

@@ -177,6 +177,7 @@ azathoth
 │   ├── --group workflow|model|provider|source
 │   ├── --time-zone <IANA_ZONE>
 │   ├── --workflow <WORKFLOW_ID>
+│   ├── --agent <AGENT_ID>
 │   ├── --output text|json|csv
 │   └── --output-file <PATH>
 │
@@ -184,15 +185,15 @@ azathoth
 │   ├── show
 │   ├── set
 │   │   ├── --per-run <USD> [--workflow <WORKFLOW_ID>]
-│   │   ├── --per-day <USD>
-│   │   ├── --per-week <USD>
-│   │   ├── --per-month <USD>
+│   │   ├── --per-day <USD> [--agent <AGENT_ID>]
+│   │   ├── --per-week <USD> [--agent <AGENT_ID>]
+│   │   ├── --per-month <USD> [--agent <AGENT_ID>]
 │   │   └── --output-allowance <TOKENS>
 │   └── clear
 │       ├── --per-run [--workflow <WORKFLOW_ID>]
-│       ├── --per-day
-│       ├── --per-week
-│       ├── --per-month
+│       ├── --per-day [--agent <AGENT_ID>]
+│       ├── --per-week [--agent <AGENT_ID>]
+│       ├── --per-month [--agent <AGENT_ID>]
 │       └── --output-allowance
 │
 ├── wiki
@@ -294,7 +295,28 @@ azathoth
 │   ├── history <AGENT_ID>
 │   │   └── --output text|json
 │   ├── create <NAME>
+│   │   ├── --id <AGENT_ID>
+│   │   └── --loop <WORKFLOW_ID>
+│   ├── launch <NAME>
+│   │   ├── --workflow <WORKFLOW_ID>
+│   │   ├── --input <JSON>
+│   │   ├── --loop <WORKFLOW_ID>
 │   │   └── --id <AGENT_ID>
+│   ├── loop <AGENT_ID>
+│   │   ├── --workflow <WORKFLOW_ID> | --clear
+│   │   └── --reason <REASON>
+│   ├── run <AGENT_ID>
+│   │   ├── --every <SECONDS>
+│   │   ├── --times <N>
+│   │   └── --input <JSON>
+│   ├── grants <AGENT_ID>
+│   │   └── --output text|json
+│   ├── grant <READER_ID>
+│   │   ├── --reads <AGENT_ID>
+│   │   └── --reason <REASON>
+│   ├── revoke <READER_ID>
+│   │   ├── --reads <AGENT_ID>
+│   │   └── --reason <REASON>
 │   ├── pause <AGENT_ID>
 │   │   └── --reason <REASON>
 │   ├── resume <AGENT_ID>
@@ -4049,7 +4071,9 @@ an ISO 8601 time; a time without an offset is read in the time zone, and
 today. The time zone is this computer's unless `--time-zone` names one.
 `--by day`, `week` or `month` sets each period, a week starting on Monday;
 `--group workflow`, `model`, `provider` or `source` groups each period's
-spend; `--workflow <WORKFLOW_ID>` counts only that workflow's.
+spend; `--workflow <WORKFLOW_ID>` counts only that workflow's, and
+`--agent <AGENT_ID>` only that of runs acting for the agent, the report
+naming it as `Agent ID: <AGENT_ID>` ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)).
 
 ```text
 Since: 2026-11-18T00:00:00-05:00
@@ -4124,7 +4148,9 @@ Output Allowance: 4096 tokens, the default
 with `--workflow <WORKFLOW_ID>` it caps that workflow's runs in place of the
 budget per run that names none. `--per-day`, `--per-week` and `--per-month`
 cap everything this instance spends in a UTC calendar day, ISO week or
-month. An amount is US dollars, 0 or more, such as `5`, `0.25` or `$5`.
+month; with `--agent <AGENT_ID>`, everything the runs acting for that agent
+spend in it, beside the instance's, the budget standing after the agent is
+ended (ADR 0175). An amount is US dollars, 0 or more, such as `5`, `0.25` or `$5`.
 Setting a budget again replaces it. Each is kept in this instance's database
 with who set it, `AZATHOTH_AUTHOR` or the operating system's username, and
 when (ADR 0164).
@@ -4137,6 +4163,7 @@ Budgets:
   per run: $0.50, by <AUTHOR>, <TIME>
   per run of workflow <WORKFLOW_ID>: $2.00, by <AUTHOR>, <TIME>
   per day: $5.00, by <AUTHOR>, <TIME>
+  per day of agent <AGENT_ID>: $1.00, by <AUTHOR>, <TIME>
 Output Allowance: 2048 tokens, by <AUTHOR>, <TIME>
 ```
 
@@ -4161,6 +4188,12 @@ fails before the model is asked, and is not retried:
 
 ```text
 Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of $5.00: $4.98 spent and $0.005 reserved today (UTC). Raise it with `azathoth budget set --per-day <USD>`, or wait until tomorrow.
+```
+
+A call held to an agent's budget is refused naming it:
+
+```text
+Step <STEP_ID> asked nothing. Model <MODEL> may cost up to $0.0615, which would take spend past the budget per day of agent <AGENT_ID> of $1.00: $0.98 spent and $0.00 reserved by agent <AGENT_ID> today (UTC). Raise it with `azathoth budget set --per-day <USD> --agent <AGENT_ID>`, or wait until tomorrow.
 ```
 
 `workflow run --budget-usd <USD>` holds one run, and every child it starts,
@@ -4544,6 +4577,58 @@ azathoth agent create Concierge
 Created agent <AGENT_ID>: Concierge.
 ```
 
+`agent launch <NAME> --workflow <WORKFLOW_ID>` creates an agent and
+invokes the launch workflow's production state for it, with `--input
+<JSON>` when given, as `workflow invoke --agent` would (ADR 0175). A
+launch that does not succeed stops the agent, the reason saying why, and
+exits with status 1:
+
+```text
+Launched agent <AGENT_ID>: Concierge.
+Its launch workflow succeeded: invocation <INVOCATION_ID>.
+```
+
+`--loop <WORKFLOW_ID>`, on `create` or `launch`, names the workflow the
+agent loops on, which `agent run` invokes for it; `agent loop <AGENT_ID>
+--workflow <WORKFLOW_ID>` names another, and `--clear` clears it, each a
+`looped` change of its own that leaves the agent's status as it was.
+`agent show` prints it as `Loop Workflow: <WORKFLOW_ID>`:
+
+```text
+Agent <AGENT_ID> loops on workflow <WORKFLOW_ID> from revision 2.
+```
+
+`agent run <AGENT_ID>` keeps the agent working: it invokes the workflow
+the agent loops on, in production, for the agent, one invocation after
+another, `--every <SECONDS>` apart, 60 unless given, with `--input <JSON>`
+each time when given; the agent carries what it knows from one invocation
+to the next in its slice of the context. It ends once the agent is stopped
+or ended, with status 0, or after `--times <N>` invocations, with status
+1 when the last did not succeed. While the agent is paused it invokes
+nothing, and looks again each interval; an invocation the pause stopped
+resumes when the agent does. A failed invocation doubles the wait, up to
+an hour, and one that succeeds returns it to the interval. With
+`--remote`, each invocation is made on that remote (ADR 0175):
+
+```text
+Run 1 of agent <AGENT_ID>: succeeded, invocation <INVOCATION_ID>.
+Run 2 of agent <AGENT_ID>: failed, invocation <INVOCATION_ID>: <MESSAGE>
+Agent <AGENT_ID> is stopped, so its loop ends.
+```
+
+An agent's runs read its own slice and no other agent's, unless granted.
+`agent grant <READER_ID> --reads <AGENT_ID>` lets the reader's runs read
+the agent's slice, never write it, and `agent revoke` takes that back,
+each kept with who made it, when and why; `agent grants <AGENT_ID>` lists
+whose slices an agent's runs read and whose runs read its (ADR 0175). A
+step reads it with `slice: "agent:<AGENT_ID>"`, on `context_get` or a
+declared `context` read, filtered by the compartments its caller may see;
+without a grant the read fails:
+
+```text
+Agent <READER_ID> may not read the slice of agent <AGENT_ID>; grant it with `azathoth agent grant <READER_ID> --reads <AGENT_ID>`.
+```
+
 `agent pause`, `resume`, `stop` and `end` change one, each with an optional
 `--reason` kept with the change. A paused or stopped agent is resumed; an
 ended one is never changed again, and ending unsets every value of its
@@ -4581,8 +4666,9 @@ Agent <AGENT_ID> is paused, so no run is started for it.
 ```
 
 A run that acts for an agent checks it before each step. Pausing the agent
-stops a root run there, unfinished; a child carries on, and its root stops
-before its own next step:
+stops a run there, unfinished, child or root; a step whose child stopped so
+fails nothing, and stops its own run, up to the root (ADR 0175). A command
+whose run stopped so exits with status 75:
 
 ```text
 Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.

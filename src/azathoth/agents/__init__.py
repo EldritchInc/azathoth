@@ -1,5 +1,15 @@
-"""Agents: what an instance knows of each, and every change to one (ADR 0174)."""
+"""Agents: what an instance knows of each, every change to one, and grants between them.
 
+ADRs 0174 and 0175.
+"""
+
+from azathoth.agents.grants import (
+    AgentGrant,
+    AgentGrantError,
+    AgentGrantKind,
+    next_grant,
+    stands,
+)
 from azathoth.agents.shapes import (
     ALLOWED_FROM,
     BECOMES,
@@ -40,6 +50,9 @@ __all__ = [
     "AgentEndedError",
     "AgentEnding",
     "AgentError",
+    "AgentGrant",
+    "AgentGrantError",
+    "AgentGrantKind",
     "AgentNotFoundError",
     "AgentRepository",
     "AgentStatus",
@@ -49,5 +62,7 @@ __all__ = [
     "changed",
     "check_name",
     "created",
+    "next_grant",
     "run_refusal",
+    "stands",
 ]

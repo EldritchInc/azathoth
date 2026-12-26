@@ -343,6 +343,10 @@ def test_audit_kinds_are_the_protocols_eight_then_the_catalogs_outcomes() -> Non
         "agent_resumed",
         "agent_stopped",
         "agent_ended",
+        "agent_launched",
+        "agent_looped",
+        "agent_granted",
+        "agent_revoked",
         "restricted_read",
         "request_failed",
         "job_cancelled",
@@ -413,6 +417,10 @@ def test_each_audit_kind_records_one_action_and_a_refusal_records_none() -> None
         AuditEventKind.AGENT_RESUMED: Action.MANAGE_AGENTS,
         AuditEventKind.AGENT_STOPPED: Action.MANAGE_AGENTS,
         AuditEventKind.AGENT_ENDED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_LAUNCHED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_LOOPED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_GRANTED: Action.MANAGE_AGENTS,
+        AuditEventKind.AGENT_REVOKED: Action.MANAGE_AGENTS,
         AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
     }
 
