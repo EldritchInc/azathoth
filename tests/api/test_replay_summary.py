@@ -60,6 +60,7 @@ def test_each_workflow_with_runs_is_summed_as_its_own_report_says(
         unpriced_asked=report.steps[0].unpriced_asked,
         saved_usd=report.saved_usd,
         unpriced_replayed=report.steps[0].unpriced_replayed,
+        saved_seconds=report.saved_seconds,
     )
     assert (counting.workflow_id, counting.configured_runs, counting.steps) == (
         COUNT_WORKFLOW_ID,
@@ -101,6 +102,7 @@ def test_totals_sum_what_a_workflows_report_read() -> None:
         unpriced_asked=0,
         saved_usd=read.saved_usd,
         unpriced_replayed=0,
+        saved_seconds=read.saved_seconds,
     )
 
 

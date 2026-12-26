@@ -957,6 +957,7 @@ class Runs:
             workflows=tuple(workflows),
             spent_usd=sum(workflow.spent_usd for workflow in workflows),
             saved_usd=sum(workflow.saved_usd for workflow in workflows),
+            saved_seconds=sum(workflow.saved_seconds for workflow in workflows),
         )
 
     def resume(
@@ -1436,13 +1437,15 @@ def replay_totals(
         name=name,
         configured_runs=report.configured_runs,
         production_runs=report.production_runs,
-        steps=len(report.steps),
+        steps=sum(1 for step in report.steps if step.kind == "model"),
+        tool_steps=sum(1 for step in report.steps if step.kind == "tool"),
         asked=sum(step.asked for step in report.steps),
         replayed=sum(step.replayed for step in report.steps),
         spent_usd=report.spent_usd,
         unpriced_asked=sum(step.unpriced_asked for step in report.steps),
         saved_usd=report.saved_usd,
         unpriced_replayed=sum(step.unpriced_replayed for step in report.steps),
+        saved_seconds=report.saved_seconds,
     )
 
 

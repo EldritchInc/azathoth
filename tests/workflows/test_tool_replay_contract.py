@@ -94,6 +94,7 @@ DECISION = DecisionRequest(
 
 STEP_FIELDS = (
     "step_id",
+    "kind",
     "replay_slots",
     "replay_scope",
     "asked",
@@ -104,8 +105,9 @@ STEP_FIELDS = (
     "unpriced_replayed",
     "compared",
     "agreeing",
+    "saved_seconds",
 )
-"""What a replay report says of each step."""
+"""What a replay report says of each step: its kind and the time saved since ADR 0177."""
 
 
 def columns(
