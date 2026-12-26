@@ -1407,7 +1407,7 @@ and in either database through `SqlReplayAnswerRepository`, whose tables,
 `replay_answers` and `replay_evicted_runs`, schema version 10 adds.
 
 A tool step may replay too, when its tool's implementation is replayable
-(ADR 0177). It names `replay` as a step asking a model does, and its
+([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)). It names `replay` as a step asking a model does, and its
 `ToolStrategy` names its key before running; on its first attempt it is
 given one of the outputs found as a model step is given an answer, and
 otherwise runs the tool. Production, labels, scopes, retries, eviction and

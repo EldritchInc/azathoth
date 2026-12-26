@@ -1741,7 +1741,7 @@ never known, saved an amount nobody knows, so it is counted apart, never
 as free. A step whose model rarely agrees with itself may be one whose
 answers are meant to vary: keep its slots few.
 
-A step running a replayable tool is shown too (ADR 0177). A tool costs
+A step running a replayable tool is shown too ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)). A tool costs
 nothing, so its step says how often the tool ran and how often its output
 was replayed, the time the replayed outputs' sources took, and how often
 the tool gave the same output to the same inputs; the workflow's totals

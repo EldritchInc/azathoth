@@ -448,7 +448,7 @@ with that question's most common answer. It holds no answer. A workflow
 neither configured nor run raises `NotFoundError` (ADR 0153).
 
 A step running a replayable tool is counted the same way, its
-`ReplayedStep` of `kind` `tool` (ADR 0177): how often the tool ran and its
+`ReplayedStep` of `kind` `tool` ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)): how often the tool ran and its
 output was replayed, and how often it gave the same output to the same
 inputs. A tool costs nothing, so each step's `saved_seconds`, and the
 report's, is the time the replayed outputs' sources took.

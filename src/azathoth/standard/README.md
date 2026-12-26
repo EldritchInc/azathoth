@@ -100,7 +100,7 @@ output keeps it, so a run keeps what each of its tools read.
 
 `wiki_read`, `wiki_page` and `wiki_recall` are replayable from their
 implementations' version 1.1.0: each declares it only reads, so a step
-running one may replay its recorded outputs (ADR 0177).
+running one may replay its recorded outputs ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)).
 
 ## The Context Tools
 

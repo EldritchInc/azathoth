@@ -674,7 +674,7 @@ only what it declares.
 
 An implementation may also say it is `replayable`: a step running it may
 then replay its recorded outputs instead of running it again, as a step
-asking a model replays its answers (ADR 0177). Only an implementation that
+asking a model replays its answers ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)). Only an implementation that
 declares its side effects, and they are `read` at most, may say so, and
 none given content or keeping an extraction, since a replayed output names
 nothing kept:
