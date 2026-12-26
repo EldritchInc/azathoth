@@ -544,3 +544,67 @@ def test_only_a_recall_that_would_embed_asks_to_run_workflows_first(
         Action.READ_WIKI_EVIDENCE,
         Action.RUN_WORKFLOW,
     ]
+
+
+def test_compacting_a_slice_holding_restricted_values_asks_to_read_them_first(
+    remote: Remote,
+) -> None:
+    kept = remote.everything.call(
+        "context.set",
+        {"key": "quit_date", "value": "2027-01-15", "sensitivity": "restricted"},
+    )
+
+    assert kept.status == 200, kept.json()
+
+    served = remote.served(Action.READ_RESTRICTED)
+    answer = served.call("context.compact", {})
+
+    assert answer.status == 403
+    assert answer.json()["error"] == "Eris may not read restricted data."
+    assert asked(served) == [Action.COMPACT_CONTEXT, Action.READ_RESTRICTED]
+
+    allowed = remote.served()
+    compacted = allowed.call("context.compact", {})
+
+    assert (compacted.status, compacted.json()["error"]) == (
+        404,
+        "The context names no compactor.",
+    )
+    assert asked(allowed) == [Action.COMPACT_CONTEXT, Action.READ_RESTRICTED]
+
+
+def test_compacting_a_slice_holding_nothing_restricted_asks_only_to_compact(
+    remote: Remote,
+) -> None:
+    remote.everything.call("context.set", {"key": "tone", "value": "formal"})
+    remote.everything.call(
+        "context.set",
+        {
+            "key": "quit_date",
+            "value": "2027-01-15",
+            "sensitivity": "restricted",
+            "slice": "agent:c1760000-0000-4000-8000-000000000b01",
+        },
+    )
+    served = remote.served(Action.READ_RESTRICTED)
+    answer = served.call("context.compact", {})
+
+    assert (answer.status, answer.json()["code"]) == (404, "not_found")
+    assert asked(served) == [Action.COMPACT_CONTEXT]
+
+
+def test_a_caller_who_may_not_compact_the_context_is_told_so(
+    remote: Remote,
+) -> None:
+    served = remote.served(Action.COMPACT_CONTEXT)
+
+    for call in ("context.compact", "context.set_compactor", "context.clear_compactor"):
+        arguments = (
+            {"workflow_id": "c1760000-0000-4000-8000-000000000b02"}
+            if call == "context.set_compactor"
+            else {}
+        )
+        answer = served.call(call, arguments)
+
+        assert answer.status == 403, call
+        assert answer.json()["error"] == "Eris may not compact the context.", call

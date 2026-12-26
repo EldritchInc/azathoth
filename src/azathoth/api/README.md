@@ -781,6 +781,10 @@ slice is read here and never written.
 | `context.set(key, value, *, slice="instance", compartments=("everyone",), sensitivity=None)` | Sets the key's value, and returns the `ContextValue` kept. |
 | `context.unset(key, *, slice="instance")` | Removes the key's value, and returns the `ContextWrite` kept. |
 | `context.history(*, slice="instance", key=None)` | `ContextHistory`: every `ContextWrite` to the slice, or to one key, oldest first. |
+| `context.compactor()` | `ContextCompactor`: the workflow named to compact the context, its revision in production, and every naming before (ADR 0176). |
+| `context.set_compactor(workflow_id)` | Names the workflow that compacts the context, which must fit a compactor's schemas, and returns the `ContextCompactor`. |
+| `context.clear_compactor()` | Names no compactor, keeping every naming before, and returns the `ContextCompactor`. |
+| `context.compact(*, slice="instance")` | `ContextCompactionPass`: compacts the slice with the compactor named, one run for each compartment group written since its last compaction, and says what each did. |
 
 The last writer wins: a key's value is what its latest set wrote. A value is
 any JSON value, null included, filed in compartments and labelled as wiki
@@ -796,6 +800,35 @@ show. A slice, key, value or compartment refused is an
 An agent's slice is written only while the agent exists and was not ended:
 one no agent is, is a `NotFoundError`, and an ended agent's a
 `ConflictError` (ADR 0174).
+
+The compactor is a workflow given one compartment group of a slice at a
+time, its values now and its writes since the slice was last compacted,
+that returns the keys to set and unset to keep what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). It
+fits when its input schema takes a `CompactInput` and its output schema
+allows every `CompactOutput`, published in `docs/schemas` as
+`context-compactor-input.json` and `context-compactor-output.json`; a workflow that does not fit is an
+`InvalidArgumentError`, and one the instance does not hold a
+`NotFoundError`. On a remote, reading what is named is `read_context`, and
+naming or clearing it `compact_context`, one of the actions of high
+privilege.
+
+`context.compact` starts a `ContextCompaction` of the slice as it stands,
+or carries on one left unfinished, and gives each compartment group written
+since the slice was last compacted to one production run of the
+compactor's production revision, labelled as the group is. Its answer is
+applied as writes by that run, each key set filed and labelled as the
+group is; a key written since the compaction started keeps that later
+write, named in `kept`. A run that fails, or answers what no compaction
+could make, such as a key of another group, is a
+`ContextCompactionAttempt`, and the compaction waits to be carried on; a
+budget's refusal ends the pass, named in `stopped`. Each run is invoked
+under a key naming the compaction, the group and the attempt, so a pass
+stopped part way through resumes. It is `compact_context`, with
+`read_restricted` too for a slice holding restricted values, audited as
+`context_compacted`; a tree's slice is an `InvalidArgumentError`, an ended
+agent's a `ConflictError`, and a compactor not in production, or whose
+production revision does not fit, a `ConflictError`.
 
 ## Agents
 
@@ -1242,6 +1275,10 @@ refused.
 | `context.set` | `write_context` |  | `context_set` |
 | `context.unset` | `write_context` |  | `context_unset` |
 | `context.history` | `read_context` | `read_restricted` for restricted values | `context_read`, `restricted_read` |
+| `context.compactor` | `read_context` |  | `context_read` |
+| `context.set_compactor` | `compact_context` |  | `context_compactor_set` |
+| `context.clear_compactor` | `compact_context` |  | `context_compactor_cleared` |
+| `context.compact` | `compact_context` | `read_restricted` for a slice holding restricted values | `context_compacted`, `restricted_read` |
 | `agents.list` | `read_agents` |  | `agent_read` |
 | `agents.get` | `read_agents` |  | `agent_read` |
 | `agents.history` | `read_agents` |  | `agent_read` |

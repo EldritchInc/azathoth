@@ -1,0 +1,53 @@
+{
+  "$defs": {
+    "CompactSet": {
+      "additionalProperties": false,
+      "description": "A key a compactor sets, and the value it sets it to.",
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/JsonValue"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "title": "CompactSet",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "additionalProperties": false,
+  "description": "What a compactor returns: the keys to set, the keys to unset, and why.",
+  "properties": {
+    "sets": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/CompactSet"
+      },
+      "maxItems": 1000,
+      "title": "Sets",
+      "type": "array"
+    },
+    "unsets": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Unsets",
+      "type": "array"
+    },
+    "reason": {
+      "default": "",
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "title": "CompactOutput",
+  "type": "object"
+}

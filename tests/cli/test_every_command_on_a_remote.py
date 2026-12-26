@@ -274,6 +274,10 @@ def script(
         ("context", "history", "--key", "tone", "--output", "json"),
         ("context", "list", "--slice", "people"),
         ("context", "list", "--slice", f"agent:{MISSING_ID}"),
+        ("context", "compactor", "show"),
+        ("context", "compactor", "set", missing),
+        ("context", "compactor", "clear"),
+        ("context", "compact"),
         # Agents
         ("agent", "list"),
         ("agent", "create", "Concierge", "--id", AGENT_ID),

@@ -27,7 +27,8 @@ that runs and operators set, read as its run reads and recorded with it.
 Runs can act for an agent, with a slice of that memory of its own, and
 stop when it is paused, stopped or ended. An agent can be launched and kept
 working, its spend reported and capped on its own, and granted to read
-another agent's memory. SQLite keeps a connection for
+another agent's memory, and the context is compacted by a workflow the
+instance names, one compartment group at a time. SQLite keeps a connection for
 each thread, so a write on Windows no longer pays to open the file.
 
 ### Child Workflows
@@ -422,6 +423,33 @@ each thread, so a write on Windows no longer pays to open the file.
   Schema version 11 adds `agent_grants`, and the service API gains
   `agents.grant`, `agents.revoke` and `agents.grants`, audited as
   `agent_granted` and `agent_revoked`.
+
+### Context Compaction
+
+- The instance names a compactor, a workflow given one compartment group
+  of a slice at a time and returning the keys to set and unset to keep
+  what matters ([ADR 0176](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0176-compact-the-mutable-context.md)). `azathoth context compactor show`, `set`
+  and `clear` name it, refusing a workflow whose schemas do not fit
+  `docs/schemas/context-compactor-input.json` and
+  `context-compactor-output.json`.
+- `azathoth context compact` compacts a slice as it stood when the
+  compaction started, one production run for each group written since its
+  last compaction, labelled as the group is, and never given another
+  group's values. Each answer is written by its run; a key written since
+  keeps that later write. A run that fails or answers a key of another
+  group is kept as an attempt, and the compaction is carried on by running
+  it again. Schema version 11 adds `context_workflows`,
+  `context_compactions` and `context_compaction_attempts`.
+- `azathoth context fold` removes, from this machine's database, the
+  writes a finished compaction superseded, keeping each key's latest
+  write; it takes no `--remote`. `run prune` removes a pruned tree's own
+  `run:` slices.
+- On a remote, naming, clearing and compacting are the new
+  `compact_context` action, audited as `context_compactor_set`,
+  `context_compactor_cleared` and `context_compacted`, and one of the
+  actions of high privilege, now seven; compacting a slice holding
+  restricted values asks `read_restricted` too.
+- `examples/workflows/context-compactor.json` is a compactor to start from.
 
 ### SQLite Connections
 

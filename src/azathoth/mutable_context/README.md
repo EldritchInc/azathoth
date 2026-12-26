@@ -75,6 +75,47 @@ The service API's `context` reads and writes it, recording the author the
 instance records with each write, and `azathoth context` asks that, here or
 on a remote.
 
+# The Compactor
+
+Every write is kept, so a slice's history only grows. The instance names a
+compactor, a workflow that keeps what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). It is given one
+compartment group of a slice at a time, a `CompactInput`: the compartments
+and the label the group is filed under, its values now, and its writes
+since the slice was last compacted, the latest `MAX_COMPACTION_WRITES` of
+them, with how many earlier ones were left out. It returns a
+`CompactOutput`: the keys of the group to set, each with its value, the
+keys to unset, and why. It is never given a value of another group, so what
+it returns draws on nothing filed for anyone else.
+
+`compact_input` builds what it is given. A workflow fits when its input
+schema takes every input `contract_examples` builds and its output schema
+allows every answer there, as `contract_violations` checks; the schemas are
+published in `docs/schemas` as `context-compactor-input.json` and
+`context-compactor-output.json`, written by `python -m
+azathoth.mutable_context docs/schemas`. `Repositories.context_workflows`
+keeps every naming and clearing, a `ContextCompactorSetting`, in
+`context_workflows`, and what is named now is the latest.
+
+A compaction compacts a slice as it stood when it started, `through`, and
+is given what was written since the slice was last compacted, `since`.
+`compaction_groups` names the groups written in between, and `values_at`
+works out a slice's values at a revision from its history, so a compaction
+carried on later is given the same. `Repositories.context_compactions`
+keeps each `ContextCompaction`, numbered in its slice, in
+`context_compactions`, kept again as each group is compacted and once it is
+finished, and each `ContextCompactionAttempt` that came to no compaction in
+`context_compaction_attempts`. The service API runs the compactor and
+applies its answers.
+
+Once a slice is compacted, `ContextRepository.fold` removes each write up
+to the revision it was compacted through that a later write to its key
+superseded, as `superseded` names them. Each key's latest write is kept,
+an unset still in effect included, so a slice's values and revision are as
+they were; `azathoth context fold` folds a slice of this machine's
+database. Pruning a tree's runs removes its slice, `run:` and its root
+run's ID, and its agents' under it.
+
 # Reading It in a Step
 
 A step reads the context as its run reads: its caller's compartment, the

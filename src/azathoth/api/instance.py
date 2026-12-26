@@ -150,7 +150,7 @@ class Azathoth:
         self._wiki = Wiki(
             self._open_repositories, self._caller, self._author, self._models, self._runs
         )
-        self._context = MutableContext(self._open_repositories, self._author)
+        self._context = MutableContext(self._open_repositories, self._author, self._runs)
         self._agents = Agents(self._open_repositories, self._author, self._runs.invoke)
         self._remotes = Remotes(self._open_repositories)
 

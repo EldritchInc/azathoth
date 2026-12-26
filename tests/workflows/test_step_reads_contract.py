@@ -117,7 +117,7 @@ def reads(
 
 
 def test_every_shipped_workflow_reads_only_the_runs_input_by_name() -> None:
-    assert len(WORKFLOW_DOCUMENTS) == 22
+    assert len(WORKFLOW_DOCUMENTS) == 23
 
     by_name: set[str] = set()
 

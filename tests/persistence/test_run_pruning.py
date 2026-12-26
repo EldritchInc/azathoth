@@ -5,7 +5,8 @@ it alone: its journal, its lease, its place among its parent's children,
 its judges' evaluations and its replay answers. A run is kept when
 production, a benchmark's execution, an experiment, a benchmark case, a
 person's feedback or replay names it, and a run is removed or kept with the
-runs it started and the run that started it, so no tree is left in part.
+runs it started and the run that started it, so no tree is left in part. A
+tree removed takes its slice of the mutable context with it (ADR 0176).
 """
 
 import json
@@ -16,6 +17,13 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from azathoth.mutable_context import (
+    CONTEXT_INSTANCE_SLICE,
+    ContextWriter,
+    SqlContextRepository,
+    run_agent_slice,
+    run_slice,
+)
 from azathoth.persistence import Database, Parameter, SQLiteDatabase
 from azathoth.persistence.repositories import SCHEMA_TABLES
 from azathoth.workflows import (
@@ -24,7 +32,12 @@ from azathoth.workflows import (
     SqlWorkflowRunRepository,
     WorkflowRun,
 )
-from azathoth.workflows.run_pruning import PruningPlan, plan_pruning, prune
+from azathoth.workflows.run_pruning import (
+    REMOVED_WITH_A_TREE,
+    PruningPlan,
+    plan_pruning,
+    prune,
+)
 from tests.persistence.conftest import BACKENDS
 from tests.workflows.test_run_storage import chain
 
@@ -460,3 +473,30 @@ def test_each_sensitivity_keeps_its_own_slots(
 
     assert plan.runs == ()
     assert plan.kept == 3
+
+
+def test_a_removed_trees_slice_of_the_context_goes_with_it(
+    database: Database,
+) -> None:
+    old = finished(database, 1)
+    new = finished(database, 20)
+    agent = uuid4()
+    context = SqlContextRepository(database)
+    writer = ContextWriter.of_run(old.id)
+
+    for slice_id in (
+        run_slice(old.id),
+        run_agent_slice(old.id, agent),
+        run_slice(new.id),
+        CONTEXT_INSTANCE_SLICE,
+    ):
+        context.set_value(slice_id, "tone", "trial", written_by=writer, written_at=CUTOFF)
+
+    pruned(database)
+
+    assert context.history(run_slice(old.id)) == ()
+    assert context.values(run_agent_slice(old.id, agent)) == ()
+    assert context.history(run_agent_slice(old.id, agent)) == ()
+    assert len(context.history(run_slice(new.id))) == 1
+    assert len(context.history(CONTEXT_INSTANCE_SLICE)) == 1
+    assert REMOVED_WITH_A_TREE == ("context_values", "context_writes")

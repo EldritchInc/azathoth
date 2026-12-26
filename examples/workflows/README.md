@@ -375,6 +375,22 @@ azathoth workflow run de000000-0000-4000-8000-000000000001 \
     --input '"The package arrived with a broken screen."' --output result
 ```
 
+## Context Compactor Workflow
+
+`context-compactor.json` compacts one compartment group of a slice of the
+mutable context (ADR 0176). Its one step shows a language model the group's
+values and its writes since it was last compacted, and asks which keys to
+set and unset to keep what later runs will need. It declares the published
+compactor schemas, so it can be named as the context's compactor once it
+is in production:
+
+```bash
+azathoth workflow import examples/workflows/context-compactor.json
+azathoth workflow promote c1760000-0000-4000-8000-000000000a01
+azathoth context compactor set c1760000-0000-4000-8000-000000000a01
+azathoth context compact
+```
+
 ## JSON Document Format
 
 Workflow JSON files use the canonical serialized representation of

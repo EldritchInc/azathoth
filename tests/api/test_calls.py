@@ -213,7 +213,7 @@ def test_restricted_data_is_only_ever_asked_for_when_a_call_would_show_some() ->
         assert Action.READ_RESTRICTED not in call.actions, call.name
 
 
-def test_only_mcp_tools_standard_tools_and_managing_agents_always_ask_high_privilege() -> None:
+def test_only_mcp_tools_standard_tools_agents_and_compaction_always_ask_high_privilege() -> None:
     always = {
         call.name: set(call.actions) & HIGH_PRIVILEGE_ACTIONS
         for call in SERVICE_CALLS
@@ -223,6 +223,9 @@ def test_only_mcp_tools_standard_tools_and_managing_agents_always_ask_high_privi
     assert always == {
         "tools.from_mcp": {Action.TOOL_FROM_MCP},
         "tools.install_standard": {Action.INSTALL_STANDARD_TOOLS},
+        "context.set_compactor": {Action.COMPACT_CONTEXT},
+        "context.clear_compactor": {Action.COMPACT_CONTEXT},
+        "context.compact": {Action.COMPACT_CONTEXT},
         "agents.create": {Action.MANAGE_AGENTS},
         "agents.launch": {Action.MANAGE_AGENTS},
         "agents.set_loop": {Action.MANAGE_AGENTS},

@@ -281,10 +281,23 @@ azathoth
 │   │   └── --sensitivity public|internal|restricted
 │   ├── unset <KEY>
 │   │   └── --slice <SLICE>
-│   └── history
-│       ├── --key <KEY>
-│       ├── --slice <SLICE>
-│       └── --output text|json
+│   ├── history
+│   │   ├── --key <KEY>
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── compact
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   ├── fold
+│   │   ├── --slice <SLICE>
+│   │   └── --dry-run
+│   └── compactor
+│       ├── show
+│       │   └── --output text|json
+│       ├── set <WORKFLOW_ID>
+│       │   └── --output text|json
+│       └── clear
+│           └── --output text|json
 │
 ├── agent
 │   ├── list
@@ -4564,6 +4577,70 @@ only while the agent exists and was not ended ([ADR 0174](../../../docs/adrs/017
 Agent <AGENT_ID> was ended, and its slice is never written again.
 ```
 
+`context compactor set <WORKFLOW_ID>` names the workflow that compacts the
+context, given one compartment group of a slice at a time and returning the
+keys to set and unset to keep what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). Its input and output schemas
+must fit those published in `docs/schemas/context-compactor-input.json` and
+`context-compactor-output.json`; `context compactor show` prints what is
+named, and `clear` names nothing, every naming kept with who made it and
+when:
+
+```bash
+azathoth context compactor set <WORKFLOW_ID>
+```
+
+```text
+Compactor: workflow <WORKFLOW_ID>, revision 1 in production
+Named by Eris Discordia at 2026-12-26T17:00:00+00:00
+```
+
+Given `--remote`, `show` is the remote's `read_context` action, and `set`
+and `clear` its `compact_context` action, one of the actions of high
+privilege.
+
+`context compact` compacts a slice, the instance's unless `--slice` names an
+agent's, with the compactor named. Each compartment group written since the
+slice was last compacted is given to one production run of the compactor,
+and what its run sets and unsets is written by that run, filed and labelled
+as the group is; a key written since the compaction started keeps that
+later write:
+
+```bash
+azathoth context compact
+```
+
+```text
+Compaction 1 of slice instance, through revision 5: finished at revision 7.
+  everyone: set style, unset tone  (run <RUN_ID>): Folded the tone into the style.
+```
+
+A group whose run fails, or answers what no compaction could make, such as
+a key of another group, is said with its attempt, and the compaction is
+left to be carried on by running the command again, which exits 1 until it
+is finished. A budget's refusal stops the pass. A tree's slice is never
+compacted, nor an ended agent's. Given `--remote`, it is the remote's
+`compact_context` action, and its `read_restricted` action too for a slice
+holding restricted values.
+
+Once a slice is compacted, `context fold` removes from this machine's
+database each write up to the revision its latest finished compaction
+compacted it through that a later write to its key superseded. Each key's
+latest write is kept, an unset still in effect included, so the slice's
+values and revision are as they were; a slice never compacted folds nothing.
+`--dry-run` says what would be folded and folds nothing:
+
+```bash
+azathoth context fold
+```
+
+```text
+Folded 3 superseded writes of slice instance up to revision 5, which compaction 1 compacted it through.
+```
+
+`run prune` removes a tree's own slice, `run:` and its root run's ID, and
+its agents' under it, with the tree's runs.
+
 # Manage Agents
 
 `agent create` creates an active agent, under a new ID unless `--id` names
@@ -4692,6 +4769,12 @@ Resuming run <RUN_ID>, paused for agent <AGENT_ID>.
 given, are refused saying why. Given `--remote`, `list`, `show` and
 `history` are the remote's `read_agents` action, and `create` and each
 change its `manage_agents` action, one of the actions of high privilege.
+
+An agent that keeps working writes its slice again and again. `context
+compact --slice agent:<AGENT_ID>` compacts it with the compactor named,
+one compartment group at a time, and `context fold --slice
+agent:<AGENT_ID>` then removes the writes the compaction superseded (ADR
+0176). An ended agent's slice is never compacted.
 
 # Trace Model Usage
 
@@ -4835,7 +4918,7 @@ from that changing provider state.
 
 # Running a Command on a Remote
 
-Every command but sixteen takes `--remote <NAME>`, a remote this instance
+Every command but seventeen takes `--remote <NAME>`, a remote this instance
 named with `remote add`, or its URL, and runs on that remote rather than
 on this machine's database (ADR 0140). Its token is read as a push reads
 it, from the variable its name keeps, or from `AZATHOTH_REMOTE_TOKEN` for
@@ -4922,6 +5005,7 @@ and exits with status 2:
 | `tool verify` | tool verify runs a tool's tests on this machine, so it takes no --remote. |
 | `run compact` | run compact rewrites this machine's database, so it takes no --remote. |
 | `run prune` | run prune removes runs from this machine's database, so it takes no --remote. |
+| `context fold` | context fold removes writes from this machine's database, so it takes no --remote. |
 
 # Serving a Remote
 

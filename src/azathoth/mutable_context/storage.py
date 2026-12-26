@@ -2,11 +2,14 @@
 
 The last writer wins: a key's value is what its latest set wrote, until an
 unset removes it. Every set and unset is also kept as a write, in the order
-made, and no write is ever changed or removed, so a context's history can
-always be read back, and a compacted context made from it later.
+made, and no write is ever changed, so a context's history can always be
+read back, and a compacted context made from it. Once a slice is compacted,
+folding removes the writes up to the revision it was compacted through that
+a later write to their key superseded, and nothing else (ADR 0176): each
+key's latest write is always kept, an unset still in effect included.
 
 Each slice's revision is the revision of its latest write: 0 until it is
-first written, raised by one with every write.
+first written, raised by one with every write, and never lowered by a fold.
 """
 
 import threading
@@ -179,6 +182,49 @@ class ContextRepository(Protocol):
 
         ...
 
+    def fold(
+        self,
+        slice_id: str,
+        *,
+        through: int,
+    ) -> tuple[ContextWrite, ...]:
+        """Remove each write up to `through` that a later write superseded; return those removed.
+
+        Raises:
+            ValueError: The slice is refused, or `through` is below 0.
+        """
+
+        ...
+
+
+def superseded(
+    history: Sequence[ContextWrite],
+    through: int,
+) -> tuple[ContextWrite, ...]:
+    """Return each write up to `through` that a later write to its key superseded, oldest first.
+
+    Each key's latest write is never among them, so folding them leaves
+    every value, every unset still in effect, and the slice's revision as
+    they were.
+
+    Raises:
+        ValueError: `through` is below 0.
+    """
+
+    if through < 0:
+        raise ValueError(f"A slice is folded through a revision of 0 or more, not {through}.")
+
+    latest: dict[str, int] = {}
+
+    for write in history:
+        latest[write.key] = max(latest.get(write.key, 0), write.revision)
+
+    return tuple(
+        write
+        for write in history
+        if write.revision <= through and write.revision < latest[write.key]
+    )
+
 
 def _set(
     slice_id: str,
@@ -250,6 +296,7 @@ class InMemoryContextRepository:
         self._lock = threading.Lock()
         self._values: dict[str, dict[str, ContextValue]] = {}
         self._writes: dict[str, list[ContextWrite]] = {}
+        self._revisions: dict[str, int] = {}
 
     def revision(
         self,
@@ -260,7 +307,7 @@ class InMemoryContextRepository:
         _checked(slice_id)
 
         with self._lock:
-            return len(self._writes.get(slice_id, ()))
+            return self._revisions.get(slice_id, 0)
 
     def set_value(
         self,
@@ -280,13 +327,14 @@ class InMemoryContextRepository:
                 slice_id,
                 key,
                 value,
-                revision=len(self._writes.get(slice_id, ())) + 1,
+                revision=self._revisions.get(slice_id, 0) + 1,
                 written_by=written_by,
                 written_at=written_at,
                 compartments=compartments,
                 sensitivity=sensitivity,
             )
             kept = ContextValue.of(write)
+            self._revisions[slice_id] = write.revision
             self._writes.setdefault(slice_id, []).append(write)
             self._values.setdefault(slice_id, {})[key] = kept
 
@@ -312,10 +360,11 @@ class InMemoryContextRepository:
 
             write = _unset(
                 held[key],
-                revision=len(self._writes[slice_id]) + 1,
+                revision=self._revisions[slice_id] + 1,
                 written_by=written_by,
                 written_at=written_at,
             )
+            self._revisions[slice_id] = write.revision
             self._writes[slice_id].append(write)
             del held[key]
 
@@ -360,6 +409,24 @@ class InMemoryContextRepository:
             return tuple(
                 write for write in self._writes.get(slice_id, ()) if key is None or write.key == key
             )
+
+    def fold(
+        self,
+        slice_id: str,
+        *,
+        through: int,
+    ) -> tuple[ContextWrite, ...]:
+        """Remove each write up to `through` that a later write superseded; return those removed."""
+
+        _checked(slice_id)
+
+        with self._lock:
+            writes = self._writes.get(slice_id, [])
+            removed = superseded(writes, through)
+            gone = {write.revision for write in removed}
+            self._writes[slice_id] = [write for write in writes if write.revision not in gone]
+
+        return removed
 
 
 _REVISION: Final = "SELECT MAX(revision) FROM context_writes WHERE slice = ?"
@@ -583,6 +650,33 @@ class SqlContextRepository:
 
         return tuple(ContextWrite.model_validate_json(_document(row)) for row in rows)
 
+    def fold(
+        self,
+        slice_id: str,
+        *,
+        through: int,
+    ) -> tuple[ContextWrite, ...]:
+        """Remove each write up to `through` that a later write superseded; return those removed."""
+
+        _checked(slice_id)
+
+        with self._database.transaction(lock="context_writes") as session:
+            rows = session.fetchall(
+                "SELECT document FROM context_writes WHERE slice = ? ORDER BY revision",
+                (slice_id,),
+            )
+            removed = superseded(
+                [ContextWrite.model_validate_json(_document(row)) for row in rows], through
+            )
+
+            for write in removed:
+                session.execute(
+                    "DELETE FROM context_writes WHERE slice = ? AND revision = ?",
+                    (slice_id, write.revision),
+                )
+
+        return removed
+
 
 class SQLiteContextRepository(SqlContextRepository):
     """Keep a mutable context in a SQLite database."""
@@ -600,4 +694,5 @@ __all__ = [
     "InMemoryContextRepository",
     "SQLiteContextRepository",
     "SqlContextRepository",
+    "superseded",
 ]

@@ -338,5 +338,5 @@ def test_the_schemas_are_written_where_asked(
 ) -> None:
     assert main([str(tmp_path)]) == 0
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
-        path.name for path in SCHEMAS.iterdir()
+        path.name for path in SCHEMAS.iterdir() if path.name.startswith("wiki-")
     )

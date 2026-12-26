@@ -28,7 +28,7 @@ import pytest
 
 from azathoth.agents import AGENT_TABLES
 from azathoth.budgets import BUDGET_TABLES, MODEL_SPEND_TABLES
-from azathoth.mutable_context import CONTEXT_TABLES
+from azathoth.mutable_context import COMPACTION_TABLES, CONTEXT_TABLES
 from azathoth.persistence import (
     SCHEMA_TABLE,
     SCHEMA_VERSION,
@@ -151,6 +151,9 @@ VERSION_11_TABLE_NAMES = (
     "agents",
     "agent_changes",
     "agent_grants",
+    "context_workflows",
+    "context_compactions",
+    "context_compaction_attempts",
 )
 
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
@@ -176,6 +179,7 @@ VERSION_11_TABLES = (
     *WIKI_TABLES,
     *CONTEXT_TABLES,
     *AGENT_TABLES,
+    *COMPACTION_TABLES,
 )
 
 VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)

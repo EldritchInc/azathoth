@@ -590,6 +590,10 @@ benchmark: [Novel Example](../examples/novel/README.md).
   model whether a support ticket reports damage, which team handles it and
   how urgent it is, answered with probabilities; see
   [Deciding With Decision Models](decisions.md).
+- `workflows/context-compactor.json`: a compactor for the mutable context,
+  which asks a language model which keys of one compartment group to set
+  and unset to keep what later runs will need; name it with `azathoth
+  context compactor set` and run `azathoth context compact`.
 - `goals/accurate-answer.json`: a goal document, for `azathoth goal import`.
 - `documents/claim.pdf` and `documents/segment-claim.json`: a two-page
   claim, and a workflow that divides it with the standard `segment_pdf` tool

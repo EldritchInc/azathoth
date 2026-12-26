@@ -106,6 +106,11 @@ RESTRICTED_CONTEXT: Final = Condition(
     when="for restricted values",
 )
 
+RESTRICTED_COMPACTION: Final = Condition(
+    action=Action.READ_RESTRICTED,
+    when="for a slice holding restricted values",
+)
+
 RESTRICTED_RECEIPT: Final = Condition(
     action=Action.READ_RESTRICTED,
     when="for a receipt of restricted evidence",
@@ -545,6 +550,23 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         (Action.READ_CONTEXT,),
         also=(RESTRICTED_CONTEXT,),
         audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
+    ),
+    ServiceCall("context.compactor", (Action.READ_CONTEXT,), audit=(AuditEventKind.CONTEXT_READ,)),
+    ServiceCall(
+        "context.set_compactor",
+        (Action.COMPACT_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_COMPACTOR_SET,),
+    ),
+    ServiceCall(
+        "context.clear_compactor",
+        (Action.COMPACT_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_COMPACTOR_CLEARED,),
+    ),
+    ServiceCall(
+        "context.compact",
+        (Action.COMPACT_CONTEXT,),
+        also=(RESTRICTED_COMPACTION,),
+        audit=(AuditEventKind.CONTEXT_COMPACTED, AuditEventKind.RESTRICTED_READ),
     ),
     # Agents
     ServiceCall("agents.list", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),

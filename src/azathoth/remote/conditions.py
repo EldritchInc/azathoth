@@ -153,6 +153,21 @@ def _judges_restricted_evidence(
     return waiting.sensitivity is Sensitivity.RESTRICTED
 
 
+def _compacts_restricted_values(
+    instance: Azathoth,
+    arguments: Arguments,
+) -> bool:
+    """Return whether a compacting pass would give a workflow restricted values, reading them.
+
+    Every write to the slice is read, since a pass is given those written
+    since the slice was last compacted, before anything is compacted.
+    """
+
+    history = instance.context.history(slice=arguments.get("slice", "instance"))
+
+    return history.sensitivity is Sensitivity.RESTRICTED
+
+
 def _weighs_restricted_evidence(
     instance: Azathoth,
     arguments: Arguments,
@@ -326,6 +341,11 @@ CONDITION_CHECKS: Final[tuple[ConditionCheck, ...]] = (
         "context.history",
         _also("context.history", "for restricted values"),
         after=_restricted_result,
+    ),
+    ConditionCheck(
+        "context.compact",
+        _also("context.compact", "for a slice holding restricted values"),
+        before=_compacts_restricted_values,
     ),
 )
 """How a remote tells, for each call, each condition the catalog names; in the catalog's order."""
