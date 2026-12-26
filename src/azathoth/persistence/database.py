@@ -36,7 +36,10 @@ of the caps the operator sets on spend (ADR 0164), and the tables of the wiki's
 subjects, submissions, verdicts, claims and their ends, and of what each tree
 not started for production submitted (ADR 0165), and the tables of the
 mutable context's values and of every write to them (ADR 0172), and the
-tables of agents and of every change to one (ADR 0174).
+tables of agents and of every change to one (ADR 0174), and the table of the
+grants of one agent's memory to another (ADR 0175), and the tables of the
+workflows an instance names to compact its context, of the compactions they
+made and of the attempts that made none (ADR 0176).
 """
 
 Parameter = str | int | float | bytes | None

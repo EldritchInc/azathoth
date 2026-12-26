@@ -512,6 +512,72 @@ each thread, so a write on Windows no longer pays to open the file.
 - Azathoth 1.7 cannot read the runs 1.8 stores. Once 1.8 has written to an
   SQLite database, do not open it with 1.7 again.
 
+### Upgrading From 1.7
+
+Upgrade, and run `azathoth init` as after every upgrade:
+
+```bash
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+```powershell
+python -m pip install --upgrade azathoth-ai
+azathoth init
+```
+
+If you serve workflows with `azathoth-mcp`, upgrade it in the same command,
+as [Installing Azathoth](https://github.com/EldritchInc/azathoth/blob/main/docs/install.md#upgrading-leaving-and-uninstalling) shows: 1.8 of it requires 1.8 of
+`azathoth-ai`.
+
+The database schema moves from version 10 to version 11, which adds the
+tables of:
+
+- the data labels an operator declares each tool implementation may be
+  given, and the side effects the instance refuses ([ADR 0163](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0163-declare-what-a-tool-does-and-what-it-may-be-given.md));
+- the spend ledger of every model call, and the caps an operator sets on
+  spend ([ADR 0164](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0164-cap-what-an-instance-spends-on-models.md));
+- the wiki's subjects, submissions, verdicts and claims ([ADR 0165](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0165-give-workflows-the-mechanics-of-a-wiki.md));
+- the mutable context's values and every write to them ([ADR 0172](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0172-give-a-step-the-memory-it-reads.md)), and
+  the workflows that compact it and what they compacted ([ADR 0176](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0176-compact-the-mutable-context.md));
+- agents and every change to one ([ADR 0174](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0174-run-workflows-for-agents.md)), and the grants of one
+  agent's memory to another ([ADR 0175](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0175-keep-agents-working.md)).
+
+An SQLite file is upgraded the first time it is used. A PostgreSQL database
+refuses every command until `azathoth init` has run once, from any one
+machine, and 1.7 refuses it after that, so upgrade Azathoth on every machine
+first. `init` keeps everything the database holds.
+
+`azathoth init` installs the new standard tools, `wiki_submit`,
+`wiki_receipt`, `wiki_read`, `wiki_page`, `wiki_recall`, `context_get` and
+`context_set`, and new versions of the others, which declare what they do
+and run child workflows in process. It also says how many runs and journals
+were stored before 1.8, and `azathoth run compact` stores each once.
+
+What you may notice:
+
+- A step is given only the events it reads by name. A strategy of your own
+  that reads the run's context must declare `context_reads`.
+- A step that names no runtime runs its child workflows in process, as
+  steps written with 1.7's editor do, once `init` has installed the new
+  tools.
+- A tool implementation of your own that declares no data labels may be
+  given public and internal data, never restricted, so on a run holding
+  restricted data its step sends nothing. Declare its `data_labels`, or
+  give it them with `azathoth tool policy`.
+- `azathoth spend` prices each call that was not billed at the price in
+  effect when it ran, beside what it recorded.
+- A run started with `--replay latest` replays the standard wiki tools'
+  recorded outputs too, as it replays a model's answers.
+- Azathoth 1.7 cannot read the runs 1.8 stores. Once 1.8 has written to an
+  SQLite database, do not open it with 1.7 again.
+
+Nothing else changes until you set it. No budget refuses a call until one
+is set. The wiki holds what workflows submit to it, and decides nothing
+until the instance names a judge. A run acts for an agent only when it is
+started for one, and no slice of the context is compacted until the
+instance names a compactor.
+
 ## 1.7.6
 
 Azathoth 1.7.6 waits for a model that thinks before it answers. It gave up
