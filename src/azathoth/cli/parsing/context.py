@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from argparse import ArgumentParser, _SubParsersAction
 from typing import Final
+from uuid import UUID
 
 from azathoth.cli.parsing.common import json_value, sensitivity
 from azathoth.mutable_context import CONTEXT_INSTANCE_SLICE
@@ -17,6 +18,13 @@ CONTEXT_SHOW_ACTION: Final = "show"
 CONTEXT_SET_ACTION: Final = "set"
 CONTEXT_UNSET_ACTION: Final = "unset"
 CONTEXT_HISTORY_ACTION: Final = "history"
+CONTEXT_COMPACTOR_ACTION: Final = "compactor"
+
+CONTEXT_COMPACTOR_ACTION_ATTRIBUTE: Final = "context_compactor_action"
+
+CONTEXT_COMPACTOR_SHOW_ACTION: Final = "show"
+CONTEXT_COMPACTOR_SET_ACTION: Final = "set"
+CONTEXT_COMPACTOR_CLEAR_ACTION: Final = "clear"
 
 CONTEXT_SLICE_ATTRIBUTE: Final = "context_slice"
 CONTEXT_KEY_ATTRIBUTE: Final = "context_key"
@@ -24,6 +32,7 @@ CONTEXT_VALUE_ATTRIBUTE: Final = "context_value"
 CONTEXT_COMPARTMENTS_ATTRIBUTE: Final = "context_compartments"
 CONTEXT_SENSITIVITY_ATTRIBUTE: Final = "context_sensitivity"
 CONTEXT_OUTPUT_ATTRIBUTE: Final = "context_output"
+CONTEXT_WORKFLOW_ATTRIBUTE: Final = "context_workflow"
 
 CONTEXT_OUTPUT_FORMATS: Final = ("text", "json")
 """How a command that reads the context prints it."""
@@ -125,10 +134,42 @@ def add_context_parser(
     _slice(history)
     _output(history)
 
+    compactor = actions.add_parser(
+        CONTEXT_COMPACTOR_ACTION,
+        help="Show, name or clear the workflow that compacts the context (ADR 0176).",
+    )
+    naming = compactor.add_subparsers(dest=CONTEXT_COMPACTOR_ACTION_ATTRIBUTE)
+
+    shown_compactor = naming.add_parser(
+        CONTEXT_COMPACTOR_SHOW_ACTION, help="Show the compactor named, and every naming before."
+    )
+    _output(shown_compactor)
+
+    named = naming.add_parser(
+        CONTEXT_COMPACTOR_SET_ACTION, help="Name the workflow that compacts the context."
+    )
+    named.add_argument(
+        CONTEXT_WORKFLOW_ATTRIBUTE,
+        type=UUID,
+        metavar="WORKFLOW_ID",
+        help="The workflow, whose schemas fit a compactor's.",
+    )
+    _output(named)
+
+    cleared = naming.add_parser(
+        CONTEXT_COMPACTOR_CLEAR_ACTION, help="Name no workflow to compact the context."
+    )
+    _output(cleared)
+
 
 __all__ = [
     "CONTEXT_ACTION_ATTRIBUTE",
     "CONTEXT_COMMAND",
+    "CONTEXT_COMPACTOR_ACTION",
+    "CONTEXT_COMPACTOR_ACTION_ATTRIBUTE",
+    "CONTEXT_COMPACTOR_CLEAR_ACTION",
+    "CONTEXT_COMPACTOR_SET_ACTION",
+    "CONTEXT_COMPACTOR_SHOW_ACTION",
     "CONTEXT_COMPARTMENTS_ATTRIBUTE",
     "CONTEXT_HISTORY_ACTION",
     "CONTEXT_KEY_ATTRIBUTE",
@@ -141,5 +182,6 @@ __all__ = [
     "CONTEXT_SLICE_ATTRIBUTE",
     "CONTEXT_UNSET_ACTION",
     "CONTEXT_VALUE_ATTRIBUTE",
+    "CONTEXT_WORKFLOW_ATTRIBUTE",
     "add_context_parser",
 ]

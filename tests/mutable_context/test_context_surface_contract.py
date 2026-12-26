@@ -6,7 +6,9 @@ pruning a tree's slice with its runs. These tests pin what a value and a
 write hold, the tables they are kept in, that every write is kept, what
 the service API's context answers and which actions it is, the `context`
 commands, the actions of high privilege, and what pruning a run removes,
-so that every change to them is a deliberate one.
+so that every change to them is a deliberate one. Naming the compactor
+(ADR 0176) added its calls, its command and a seventh action of high
+privilege on purpose.
 """
 
 import re
@@ -80,7 +82,16 @@ CONTEXT_COLUMNS = {
 REPOSITORY_OPERATIONS = ("revision", "set_value", "unset_value", "value", "values", "history")
 """What a context's store does: nothing in it removes a write."""
 
-CONTEXT_OPERATIONS = ("list", "get", "set", "unset", "history")
+CONTEXT_OPERATIONS = (
+    "list",
+    "get",
+    "set",
+    "unset",
+    "history",
+    "compactor",
+    "set_compactor",
+    "clear_compactor",
+)
 """What the service API's context does."""
 
 READ = ((Action.READ_CONTEXT,), (AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ))
@@ -91,10 +102,16 @@ CONTEXT_CALLS = {
     "context.set": ((Action.WRITE_CONTEXT,), (AuditEventKind.CONTEXT_SET,)),
     "context.unset": ((Action.WRITE_CONTEXT,), (AuditEventKind.CONTEXT_UNSET,)),
     "context.history": READ,
+    "context.compactor": ((Action.READ_CONTEXT,), (AuditEventKind.CONTEXT_READ,)),
+    "context.set_compactor": ((Action.COMPACT_CONTEXT,), (AuditEventKind.CONTEXT_COMPACTOR_SET,)),
+    "context.clear_compactor": (
+        (Action.COMPACT_CONTEXT,),
+        (AuditEventKind.CONTEXT_COMPACTOR_CLEARED,),
+    ),
 }
 """Every call of the service API's context, with its actions and what it audits."""
 
-CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history")
+CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history", "compactor")
 """Every `azathoth context` command."""
 
 HIGH_PRIVILEGE = {
@@ -102,6 +119,7 @@ HIGH_PRIVILEGE = {
     Action.TOOL_FROM_MCP,
     Action.INSTALL_STANDARD_TOOLS,
     Action.READ_RESTRICTED,
+    Action.COMPACT_CONTEXT,
     Action.MANAGE_AGENTS,
     Action.MANAGE_TOKENS,
 }
@@ -241,9 +259,9 @@ def test_the_context_commands_are_what_they_are_today() -> None:
     assert commands(build_parser(), "context") == CONTEXT_COMMANDS
 
 
-def test_six_actions_are_of_high_privilege() -> None:
+def test_seven_actions_are_of_high_privilege() -> None:
     assert set(HIGH_PRIVILEGE_ACTIONS) == HIGH_PRIVILEGE
-    assert len(HIGH_PRIVILEGE_ACTIONS) == 6
+    assert len(HIGH_PRIVILEGE_ACTIONS) == 7
 
 
 def test_pruning_a_run_removes_no_slice_of_the_context() -> None:

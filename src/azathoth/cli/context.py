@@ -2,14 +2,16 @@
 
 `azathoth context list`, `show` and `history` read a slice, the instance's
 unless `--slice` names an agent's; `set` sets a key's value, given as JSON,
-and `unset` removes it. Each asks the service API's `context`, here or on a
-remote.
+and `unset` removes it. `context compactor show`, `set` and `clear` show,
+name and clear the workflow that compacts the context (ADR 0176). Each asks
+the service API's `context`, here or on a remote.
 """
 
 import json
 import sys
 from collections.abc import Callable
 from typing import TypeVar
+from uuid import UUID
 
 from pydantic import BaseModel, JsonValue
 
@@ -239,23 +241,91 @@ def context_history(
     return _printed(history, output, render_history, history)
 
 
+def render_compactor(
+    shown: api.ContextCompactor,
+) -> str:
+    """Return what the context names to compact it, as `context compactor show` prints it."""
+
+    setting = shown.setting
+
+    if setting is None or setting.workflow_id is None:
+        return "The context names no compactor."
+
+    revision = shown.production_revision
+    production = (
+        f"revision {revision} in production" if revision is not None else "not in production"
+    )
+    named = f"by {setting.set_by} at" if setting.set_by is not None else "at"
+
+    return "\n".join(
+        [
+            f"Compactor: workflow {setting.workflow_id}, {production}",
+            f"Named {named} {setting.set_at.isoformat()}",
+        ]
+    )
+
+
+def _compactor_printed(
+    shown: api.ContextCompactor | None,
+    output: str,
+) -> int:
+    """Print what the context names to compact it, or return 1 when it was refused."""
+
+    if shown is None:
+        return 1
+
+    return _printed(shown, output, render_compactor, shown)
+
+
+def context_compactor(
+    output: str,
+) -> int:
+    """Print the workflow named to compact the context."""
+
+    return _compactor_printed(_asked(lambda context: context.compactor()), output)
+
+
+def context_set_compactor(
+    workflow_id: UUID,
+    output: str,
+) -> int:
+    """Name the workflow that compacts the context, and print what is named."""
+
+    return _compactor_printed(_asked(lambda context: context.set_compactor(workflow_id)), output)
+
+
+def context_clear_compactor(
+    output: str,
+) -> int:
+    """Name no workflow to compact the context, and print what is named."""
+
+    return _compactor_printed(_asked(lambda context: context.clear_compactor()), output)
+
+
 CONTEXT_HANDLERS = ContextHandlers(
     list=context_list,
     show=context_show,
     set=context_set,
     unset=context_unset,
     history=context_history,
+    compactor=context_compactor,
+    set_compactor=context_set_compactor,
+    clear_compactor=context_clear_compactor,
 )
 """What each `azathoth context` command runs."""
 
 
 __all__ = [
     "CONTEXT_HANDLERS",
+    "context_clear_compactor",
+    "context_compactor",
     "context_history",
     "context_list",
+    "context_set_compactor",
     "context_set",
     "context_show",
     "context_unset",
+    "render_compactor",
     "render_history",
     "render_value",
     "render_values",

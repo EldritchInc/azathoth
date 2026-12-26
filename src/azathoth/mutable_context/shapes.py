@@ -180,7 +180,7 @@ def check_key(
     return key
 
 
-def _check_value(
+def check_value(
     value: JsonValue,
 ) -> JsonValue:
     """Return a value whose compact JSON is no longer than the limit.
@@ -369,7 +369,7 @@ class ContextWrite(_Written):
     ) -> JsonValue:
         """Require a value no longer than the limit."""
 
-        return _check_value(value)
+        return check_value(value)
 
     @model_validator(mode="after")
     def check_unset(
@@ -400,7 +400,7 @@ class ContextValue(_Written):
     ) -> JsonValue:
         """Require a value no longer than the limit."""
 
-        return _check_value(value)
+        return check_value(value)
 
     @classmethod
     def of(
@@ -432,4 +432,5 @@ __all__ = [
     "agent_slice",
     "check_key",
     "check_slice",
+    "check_value",
 ]

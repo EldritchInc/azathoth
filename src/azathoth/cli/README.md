@@ -281,10 +281,17 @@ azathoth
 │   │   └── --sensitivity public|internal|restricted
 │   ├── unset <KEY>
 │   │   └── --slice <SLICE>
-│   └── history
-│       ├── --key <KEY>
-│       ├── --slice <SLICE>
-│       └── --output text|json
+│   ├── history
+│   │   ├── --key <KEY>
+│   │   ├── --slice <SLICE>
+│   │   └── --output text|json
+│   └── compactor
+│       ├── show
+│       │   └── --output text|json
+│       ├── set <WORKFLOW_ID>
+│       │   └── --output text|json
+│       └── clear
+│           └── --output text|json
 │
 ├── agent
 │   ├── list
@@ -4563,6 +4570,27 @@ only while the agent exists and was not ended ([ADR 0174](../../../docs/adrs/017
 ```text
 Agent <AGENT_ID> was ended, and its slice is never written again.
 ```
+
+`context compactor set <WORKFLOW_ID>` names the workflow that compacts the
+context, given one compartment group of a slice at a time and returning the
+keys to set and unset to keep what matters (ADR 0176). Its input and output schemas
+must fit those published in `docs/schemas/context-compactor-input.json` and
+`context-compactor-output.json`; `context compactor show` prints what is
+named, and `clear` names nothing, every naming kept with who made it and
+when:
+
+```bash
+azathoth context compactor set <WORKFLOW_ID>
+```
+
+```text
+Compactor: workflow <WORKFLOW_ID>, revision 1 in production
+Named by Eris Discordia at 2026-12-26T17:00:00+00:00
+```
+
+Given `--remote`, `show` is the remote's `read_context` action, and `set`
+and `clear` its `compact_context` action, one of the actions of high
+privilege.
 
 # Manage Agents
 

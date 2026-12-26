@@ -110,6 +110,7 @@ class Action(StrEnum):
     JUDGE_WIKI = "judge_wiki"
     READ_CONTEXT = "read_context"
     WRITE_CONTEXT = "write_context"
+    COMPACT_CONTEXT = "compact_context"
     READ_AGENTS = "read_agents"
     MANAGE_AGENTS = "manage_agents"
     MANAGE_TOKENS = "manage_tokens"
@@ -143,6 +144,7 @@ _DESCRIPTIONS: Final[Mapping[Action, str]] = {
     Action.SUBMIT_WIKI: "submit to the wiki",
     Action.GRANT_WIKI: "grant wiki compartments",
     Action.JUDGE_WIKI: "name and run the wiki judge and weigher",
+    Action.COMPACT_CONTEXT: "compact the context",
 }
 """The actions whose description is worded rather than read from their value."""
 
@@ -153,16 +155,18 @@ HIGH_PRIVILEGE_ACTIONS: Final = frozenset(
         Action.INSTALL_STANDARD_TOOLS,
         Action.READ_RESTRICTED,
         Action.MANAGE_AGENTS,
+        Action.COMPACT_CONTEXT,
         Action.MANAGE_TOKENS,
     }
 )
-"""The six actions of high privilege (ADRs 0127 and 0174).
+"""The seven actions of high privilege (ADRs 0127, 0174 and 0176).
 
 Each lets a caller run code on the remote, read what should not spread,
 let others in, or end what cannot come back: a process tool runs a
 command; making a tool from an MCP server starts one; the standard tools
 are installed for everyone; restricted data is not to spread; an agent
-ended is ended for ever, its memory unset; and tokens let others in.
+ended is ended for ever, its memory unset; compacting rewrites a slice
+and folding removes its history; and tokens let others in.
 """
 
 
@@ -260,6 +264,8 @@ class AuditEventKind(StrEnum):
     CONTEXT_READ = "context_read"
     CONTEXT_SET = "context_set"
     CONTEXT_UNSET = "context_unset"
+    CONTEXT_COMPACTOR_SET = "context_compactor_set"
+    CONTEXT_COMPACTOR_CLEARED = "context_compactor_cleared"
     AGENT_READ = "agent_read"
     AGENT_CREATED = "agent_created"
     AGENT_PAUSED = "agent_paused"
@@ -334,6 +340,8 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.CONTEXT_READ: Action.READ_CONTEXT,
     AuditEventKind.CONTEXT_SET: Action.WRITE_CONTEXT,
     AuditEventKind.CONTEXT_UNSET: Action.WRITE_CONTEXT,
+    AuditEventKind.CONTEXT_COMPACTOR_SET: Action.COMPACT_CONTEXT,
+    AuditEventKind.CONTEXT_COMPACTOR_CLEARED: Action.COMPACT_CONTEXT,
     AuditEventKind.AGENT_READ: Action.READ_AGENTS,
     AuditEventKind.AGENT_CREATED: Action.MANAGE_AGENTS,
     AuditEventKind.AGENT_PAUSED: Action.MANAGE_AGENTS,

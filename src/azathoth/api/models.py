@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
 from azathoth.agents import Agent, AgentChange, AgentGrant
 from azathoth.costs import CostBasis
-from azathoth.mutable_context import ContextValue, ContextWrite
+from azathoth.mutable_context import ContextCompactorSetting, ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
 from azathoth.tools.implementation import SideEffect
 from azathoth.wiki import (
@@ -3189,6 +3189,22 @@ class ContextHistory(ApiModel):
     )
 
 
+class ContextCompactor(ApiModel):
+    """What the instance names to compact its context, and every naming before (ADR 0176)."""
+
+    setting: ContextCompactorSetting | None = Field(
+        description="The workflow named now, or None when none is.",
+    )
+
+    production_revision: int | None = Field(
+        description="The revision of the named workflow in production now, or None.",
+    )
+
+    history: tuple[ContextCompactorSetting, ...] = Field(
+        description="Every naming and clearing, in the order they were made.",
+    )
+
+
 class WikiRecall(ApiModel):
     """What the wiki knows of what was asked, read in every compartment (ADR 0170)."""
 
@@ -3562,6 +3578,7 @@ __all__ = [
     "PausedRun",
     "PausedRuns",
     "AgentList",
+    "ContextCompactor",
     "ContextHistory",
     "ContextValues",
     "DocumentProblem",

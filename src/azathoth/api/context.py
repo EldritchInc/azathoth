@@ -11,21 +11,34 @@ and setting or unsetting a key is `write_context`; each write is kept with
 the author the instance records and when. An agent's slice is written only
 while the agent exists and was not ended (ADR 0174). `azathoth context`
 asks these, here or on a remote.
+
+The instance names a compactor, a workflow given one compartment group of
+a slice at a time that returns the keys to set and unset to keep what
+matters (ADR 0176). Reading what is named is `read_context`; naming it or
+clearing it is `compact_context`, an action of high privilege.
 """
 
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import TypeVar
+from uuid import UUID
 
 from pydantic import JsonValue, ValidationError
 
 from azathoth.agents import AgentStatus
 from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
-from azathoth.api.errors import ConflictError, InvalidArgumentError, NotFoundError
-from azathoth.api.models import ContextHistory, ContextValues
+from azathoth.api.errors import (
+    ConflictError,
+    InvalidArgumentError,
+    InvalidAuthorError,
+    NotFoundError,
+)
+from azathoth.api.models import ContextCompactor, ContextHistory, ContextValues
 from azathoth.mutable_context import (
     CONTEXT_INSTANCE_SLICE,
+    ContextCompactionConflictError,
+    ContextCompactorSetting,
     ContextValue,
     ContextWrite,
     ContextWriter,
@@ -34,6 +47,8 @@ from azathoth.mutable_context import (
     check_slice,
     is_run_slice,
 )
+from azathoth.mutable_context.contracts import contract_violations
+from azathoth.persistence.repositories import Repositories
 from azathoth.sensitivity import Sensitivity, most_sensitive, stored_sensitivity
 from azathoth.wiki import EVERYONE_COMPARTMENT
 
@@ -234,6 +249,119 @@ class MutableContext:
             writes=writes,
             sensitivity=_label(write.sensitivity for write in writes),
         )
+
+    def compactor(
+        self,
+    ) -> ContextCompactor:
+        """Return the workflow named to compact the context, as `context compactor show` does.
+
+        It says which revision of the named workflow is in production now,
+        the one a compaction would run, and every naming and clearing
+        before. It is the `read_context` action (ADR 0176).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+        """
+
+        return _compactor(self._repositories())
+
+    def set_compactor(
+        self,
+        workflow_id: UUID,
+    ) -> ContextCompactor:
+        """Name the workflow that compacts the context, as `context compactor set` does.
+
+        The workflow's latest revision must fit: declare an input and an
+        output schema that take what a compactor is given and allow every
+        answer it may give, as `contract_violations` checks. Who names it,
+        as the author the instance records, and when, are recorded; every
+        earlier naming is kept. It is the `compact_context` action (ADR
+        0176).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The instance holds no such workflow.
+            InvalidArgumentError: The workflow does not fit a compactor.
+            ConflictError: Another naming was made at the same moment.
+        """
+
+        repositories = self._repositories()
+        specification = repositories.workflows.get(workflow_id)
+
+        if specification is None:
+            raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+        unfit = contract_violations(specification)
+
+        if unfit:
+            raise InvalidArgumentError(
+                f"Workflow {workflow_id} does not fit a compactor: {'; '.join(unfit)}."
+            )
+
+        return self._named(repositories, workflow_id)
+
+    def clear_compactor(
+        self,
+    ) -> ContextCompactor:
+        """Name no workflow to compact the context; every naming before is kept.
+
+        It is the `compact_context` action (ADR 0176).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: The context names no compactor.
+            ConflictError: Another naming was made at the same moment.
+        """
+
+        repositories = self._repositories()
+
+        if repositories.context_workflows.current() is None:
+            raise NotFoundError("The context names no compactor.")
+
+        return self._named(repositories, None)
+
+    def _named(
+        self,
+        repositories: Repositories,
+        workflow_id: UUID | None,
+    ) -> ContextCompactor:
+        """Keep a naming or clearing by the author the instance records; say what is named."""
+
+        try:
+            set_by: str | None = str(self._author())
+        except InvalidAuthorError:
+            set_by = None
+
+        try:
+            repositories.context_workflows.record(
+                ContextCompactorSetting(
+                    workflow_id=workflow_id, set_by=set_by, set_at=datetime.now(UTC)
+                )
+            )
+        except ContextCompactionConflictError as exc:
+            raise ConflictError(str(exc)) from exc
+
+        return _compactor(repositories)
+
+
+def _compactor(
+    repositories: Repositories,
+) -> ContextCompactor:
+    """Return what is named to compact the context, its revision in production, and its history."""
+
+    workflows = repositories.context_workflows
+    setting = workflows.current()
+    state = (
+        repositories.production_states.get(setting.workflow_id)
+        if setting is not None and setting.workflow_id is not None
+        else None
+    )
+
+    return ContextCompactor(
+        setting=setting,
+        production_revision=state.specification_revision if state is not None else None,
+        history=workflows.history(),
+    )
 
 
 def _checked(

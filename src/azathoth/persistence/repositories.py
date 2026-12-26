@@ -39,10 +39,14 @@ from azathoth.evaluation import (
 from azathoth.goals import GOAL_TABLES, GoalRepository, SqlGoalRepository, SQLiteGoalRepository
 from azathoth.inputs import CONTENT_TABLES, ContentStore, SqlContentStore, SQLiteContentStore
 from azathoth.mutable_context import (
+    COMPACTION_TABLES,
     CONTEXT_TABLES,
     ContextRepository,
+    ContextWorkflows,
     SqlContextRepository,
+    SqlContextWorkflows,
     SQLiteContextRepository,
+    SQLiteContextWorkflows,
 )
 from azathoth.persistence.database import Database, Table
 from azathoth.persistence.location import (
@@ -212,6 +216,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *WIKI_TABLES,
     *CONTEXT_TABLES,
     *AGENT_TABLES,
+    *COMPACTION_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 
@@ -469,6 +474,20 @@ class Repositories:
             SQLiteContextRepository(path)
             if path is not None
             else SqlContextRepository(self._database)
+        )
+
+    @cached_property
+    def context_workflows(
+        self,
+    ) -> ContextWorkflows:
+        """Return every naming of the context's compactor (ADR 0176)."""
+
+        path = self._sqlite_path
+
+        return (
+            SQLiteContextWorkflows(path)
+            if path is not None
+            else SqlContextWorkflows(self._database)
         )
 
     @cached_property

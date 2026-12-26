@@ -75,6 +75,27 @@ The service API's `context` reads and writes it, recording the author the
 instance records with each write, and `azathoth context` asks that, here or
 on a remote.
 
+# The Compactor
+
+Every write is kept, so a slice's history only grows. The instance names a
+compactor, a workflow that keeps what matters (ADR 0176). It is given one
+compartment group of a slice at a time, a `CompactInput`: the compartments
+and the label the group is filed under, its values now, and its writes
+since the slice was last compacted, the latest `MAX_COMPACTION_WRITES` of
+them, with how many earlier ones were left out. It returns a
+`CompactOutput`: the keys of the group to set, each with its value, the
+keys to unset, and why. It is never given a value of another group, so what
+it returns draws on nothing filed for anyone else.
+
+`compact_input` builds what it is given. A workflow fits when its input
+schema takes every input `contract_examples` builds and its output schema
+allows every answer there, as `contract_violations` checks; the schemas are
+published in `docs/schemas` as `context-compactor-input.json` and
+`context-compactor-output.json`, written by `python -m
+azathoth.mutable_context docs/schemas`. `Repositories.context_workflows`
+keeps every naming and clearing, a `ContextCompactorSetting`, in
+`context_workflows`, and what is named now is the latest.
+
 # Reading It in a Step
 
 A step reads the context as its run reads: its caller's compartment, the

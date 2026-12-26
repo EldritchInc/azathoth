@@ -117,7 +117,8 @@ def test_the_decision_names_the_actions_audits_and_calls_a_remote_has() -> None:
 
     assert Action.MANAGE_AGENTS in HIGH_PRIVILEGE_ACTIONS
     assert Action.READ_AGENTS not in HIGH_PRIVILEGE_ACTIONS
-    assert len(HIGH_PRIVILEGE_ACTIONS) == 6
+    # Context compaction added `compact_context`, decided by ADR 0176.
+    assert len(HIGH_PRIVILEGE_ACTIONS) == 7
 
     for action in (Action.READ_AGENTS, Action.MANAGE_AGENTS):
         assert f"`{action.value}`" in decision, action

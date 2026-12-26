@@ -546,6 +546,17 @@ SERVICE_CALLS: Final[tuple[ServiceCall, ...]] = (
         also=(RESTRICTED_CONTEXT,),
         audit=(AuditEventKind.CONTEXT_READ, AuditEventKind.RESTRICTED_READ),
     ),
+    ServiceCall("context.compactor", (Action.READ_CONTEXT,), audit=(AuditEventKind.CONTEXT_READ,)),
+    ServiceCall(
+        "context.set_compactor",
+        (Action.COMPACT_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_COMPACTOR_SET,),
+    ),
+    ServiceCall(
+        "context.clear_compactor",
+        (Action.COMPACT_CONTEXT,),
+        audit=(AuditEventKind.CONTEXT_COMPACTOR_CLEARED,),
+    ),
     # Agents
     ServiceCall("agents.list", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
     ServiceCall("agents.get", (Action.READ_AGENTS,), audit=(AuditEventKind.AGENT_READ,)),
