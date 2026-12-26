@@ -4579,7 +4579,8 @@ Agent <AGENT_ID> was ended, and its slice is never written again.
 
 `context compactor set <WORKFLOW_ID>` names the workflow that compacts the
 context, given one compartment group of a slice at a time and returning the
-keys to set and unset to keep what matters (ADR 0176). Its input and output schemas
+keys to set and unset to keep what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). Its input and output schemas
 must fit those published in `docs/schemas/context-compactor-input.json` and
 `context-compactor-output.json`; `context compactor show` prints what is
 named, and `clear` names nothing, every naming kept with who made it and

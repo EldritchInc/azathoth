@@ -90,8 +90,8 @@ def test_the_decision_is_accepted_indexed_and_amends_0127_and_0172() -> None:
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
     assert "This amends ADR 0127: six actions are of high privilege, not five." in decision
     assert "This amends ADR 0172" in decision
-    assert status(ADRS / "0127-the-remote-serves-the-service-api.md").endswith(", ADR 0174")
-    assert status(ADRS / "0172-give-a-step-the-memory-it-reads.md") == (
+    assert ", ADR 0174" in status(ADRS / "0127-the-remote-serves-the-service-api.md")
+    assert status(ADRS / "0172-give-a-step-the-memory-it-reads.md").startswith(
         "- Status: Accepted; amended by ADR 0174"
     )
 

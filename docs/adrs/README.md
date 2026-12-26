@@ -198,3 +198,4 @@ requests that made it:
 - [ADR 0173: Keep an SQLite Connection for Each Thread](0173-keep-an-sqlite-connection-for-each-thread.md)
 - [ADR 0174: Run Workflows for Agents](0174-run-workflows-for-agents.md)
 - [ADR 0175: Keep Agents Working](0175-keep-agents-working.md)
+- [ADR 0176: Compact the Mutable Context](0176-compact-the-mutable-context.md)

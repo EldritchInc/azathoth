@@ -803,7 +803,8 @@ one no agent is, is a `NotFoundError`, and an ended agent's a
 
 The compactor is a workflow given one compartment group of a slice at a
 time, its values now and its writes since the slice was last compacted,
-that returns the keys to set and unset to keep what matters (ADR 0176). It
+that returns the keys to set and unset to keep what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). It
 fits when its input schema takes a `CompactInput` and its output schema
 allows every `CompactOutput`, published in `docs/schemas` as
 `context-compactor-input.json` and `context-compactor-output.json`; a workflow that does not fit is an

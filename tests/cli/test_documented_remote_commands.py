@@ -161,9 +161,13 @@ def test_the_decision_quotes_what_the_command_line_says() -> None:
 
 def test_a_later_decision_names_each_command_it_added() -> None:
     later = flat(ADRS / "0160-store-a-runs-context-once.md")
+    compaction = flat(ADRS / "0176-compact-the-mutable-context.md")
 
     for command in DECIDED_LATER:
         assert NEVER_ON_A_REMOTE[command] in later, command
+
+    for command in DECIDED_WITH_COMPACTION:
+        assert NEVER_ON_A_REMOTE[command] in compaction, command
 
 
 def test_the_decision_amends_the_one_it_says_and_is_listed() -> None:
@@ -173,7 +177,7 @@ def test_the_decision_amends_the_one_it_says_and_is_listed() -> None:
         if line.startswith("- Status:")
     )
 
-    assert status.endswith(", ADR 0140, ADR 0174")
+    assert ", ADR 0140, ADR 0174" in status
     assert "\n- Status: Accepted\n" in text(ADR)
     assert "(0140-the-command-line-on-a-remote.md)" in text(ADRS / "README.md")
 

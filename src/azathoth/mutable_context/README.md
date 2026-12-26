@@ -78,7 +78,8 @@ on a remote.
 # The Compactor
 
 Every write is kept, so a slice's history only grows. The instance names a
-compactor, a workflow that keeps what matters (ADR 0176). It is given one
+compactor, a workflow that keeps what matters
+([ADR 0176](../../../docs/adrs/0176-compact-the-mutable-context.md)). It is given one
 compartment group of a slice at a time, a `CompactInput`: the compartments
 and the label the group is filed under, its values now, and its writes
 since the slice was last compacted, the latest `MAX_COMPACTION_WRITES` of
