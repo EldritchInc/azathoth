@@ -232,6 +232,31 @@ class WikiToolExecutor:
             f"{implementation.entrypoint!r}, which Azathoth does not run."
         )
 
+    def replay_reads(
+        self,
+        implementation: ToolImplementation,
+    ) -> JsonValue:
+        """Return what a read of the wiki by the running step reads at (ADR 0177).
+
+        It is the wiki's revision, the reader the step's run reads as, its
+        caller, and, for a tree not started for production, the tree whose
+        own memory it reads too; None outside a step, where nothing is read.
+        """
+
+        step = active_step_lineage()
+
+        if step is None or implementation.runtime != WIKI_TOOL_RUNTIME:
+            return None
+
+        access = self._access or active_wiki() or environment_wiki()
+
+        return {
+            "wiki_revision": access.revision(),
+            "reader": access.reader(step).model_dump(mode="json"),
+            "caller": None if step.caller is None else step.caller.principal,
+            "tree": None if step.production else str(step.root.run_id),
+        }
+
 
 __all__ = [
     "ENVIRONMENT_WIKI_MODULE",

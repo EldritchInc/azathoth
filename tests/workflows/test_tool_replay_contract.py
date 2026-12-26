@@ -5,7 +5,9 @@ outputs. These tests pin that a tool step naming a replay setting is
 refused, what a tool implementation and a replay setting hold, what a
 model's replay key is made of and the digests it gives, how answers are
 indexed, which strategies name a key, and what a replay report says, so
-that every change to them is a deliberate one.
+that every change to them is a deliberate one. A tool's strategy names a
+key since ADR 0177, on purpose: none unless its implementation is
+replayable.
 """
 
 import re
@@ -159,11 +161,9 @@ def test_answers_are_indexed_where_they_are_today() -> None:
     assert columns(REPLAY_ANSWER_TABLES) == REPLAY_COLUMNS
 
 
-def test_only_a_strategy_that_asks_a_model_names_a_key() -> None:
-    for asks in (PromptStrategy, ContextPromptStrategy, ContextDecisionStrategy):
-        assert hasattr(asks, "replay_key"), asks
-
-    assert not hasattr(ToolStrategy, "replay_key")
+def test_a_strategy_that_asks_a_model_or_runs_a_tool_names_a_key() -> None:
+    for names in (PromptStrategy, ContextPromptStrategy, ContextDecisionStrategy, ToolStrategy):
+        assert hasattr(names, "replay_key"), names
 
 
 def test_a_replay_report_says_what_it_says_today() -> None:

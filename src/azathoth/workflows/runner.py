@@ -1019,29 +1019,37 @@ class WorkflowRunner:
 
             execution: ExecutionResult | None = None
             error: Exception | None = None
-            attempted = (
-                self._replayed(
+
+            def attempting(first: bool = attempt_number == 1) -> Strategy:
+                """Return what this attempt runs: a recorded answer on the first, or the step."""
+
+                if not first:
+                    return strategy
+
+                return self._replayed(
                     strategy=strategy,
                     context=context,
                     settings=replay,
                     step_digest=step_digest,
                     lineage=lineage,
                 )
-                if attempt_number == 1
-                else strategy
-            )
 
+            #
+            # A replay key is named as the step would run, inside its step,
+            # so a tool that reads what the instance keeps names what it
+            # would read at (ADR 0177).
+            #
             try:
                 with self._providing_content():
                     if lineage is not None and step_id is not None:
                         with running_step(lineage.step(step_id=step_id, attempt=attempt_number)):
                             execution = await self._executor.execute(
-                                attempted,
+                                attempting(),
                                 context,
                             )
                     else:
                         execution = await self._executor.execute(
-                            attempted,
+                            attempting(),
                             context,
                         )
 

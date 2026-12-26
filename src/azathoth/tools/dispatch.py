@@ -22,6 +22,7 @@ from azathoth.tools.mcp_binding import MCP_TOOL_RUNTIME
 from azathoth.tools.mcp_execution import McpToolExecutor
 from azathoth.tools.process import ProcessToolExecutor
 from azathoth.tools.protocols import ToolExecutor
+from azathoth.tools.replay import replay_reads
 from azathoth.tools.wiki import WikiToolExecutor
 
 
@@ -102,6 +103,14 @@ class RuntimeToolExecutor:
             implementation,
             inputs,
         )
+
+    def replay_reads(
+        self,
+        implementation: ToolImplementation,
+    ) -> JsonValue:
+        """Return what an implementation reads at, as its runtime's executor says (ADR 0177)."""
+
+        return replay_reads(self._executors.get(implementation.runtime), implementation)
 
 
 __all__ = [

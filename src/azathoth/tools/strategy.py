@@ -23,6 +23,7 @@ from azathoth.tools.extraction import ExtractionOutputError, keep_extraction
 from azathoth.tools.implementation import SideEffect, ToolImplementation
 from azathoth.tools.policy import DataLabelsFrom, tool_data_refusal, tool_side_effect_refusal
 from azathoth.tools.protocols import ToolExecutor
+from azathoth.tools.replay import replay_reads, tool_replay_key
 
 _WORKFLOW_INPUT_EVENT_TYPE = "workflow.input.bound"
 _WORKFLOW_INPUT_EVENT_PRODUCER = "workflow-runner"
@@ -112,6 +113,23 @@ class ToolStrategy:
 
         return self._implementation
 
+    def replay_key(self, context: Context) -> str | None:
+        """Return the key the tool's output would be kept under, or None when it is not replayable.
+
+        It is the key of the implementation's digest, the inputs the step
+        binds, and what the tool reads at, run now by the running step
+        (ADR 0177).
+        """
+
+        if not self._implementation.replayable:
+            return None
+
+        return tool_replay_key(
+            implementation=content_digest(self._implementation),
+            inputs=self._inputs_from_context(context),
+            reads=replay_reads(self._executor, self._implementation),
+        )
+
     async def run(
         self,
         context: Context,
@@ -146,6 +164,7 @@ class ToolStrategy:
 
         access = active_tool_content()
         source = self._implementation.extraction_source
+        key = self.replay_key(context)
 
         if source is not None and access is None:
             raise ExtractionOutputError(
@@ -197,12 +216,13 @@ class ToolStrategy:
         #
         # A tool calls no model, so its own work costs nothing. A tool that
         # starts child runs costs what they did, which the runner adds from
-        # their journals (ADR 0117).
+        # their journals (ADR 0117). A replayable tool's output names its
+        # key, so it is kept for replaying (ADR 0177).
         #
         return StrategyOutcome(
             output=output,
             resources=resources,
-            metrics=StrategyExecutionMetrics(estimated_cost_usd=0.0),
+            metrics=StrategyExecutionMetrics(estimated_cost_usd=0.0, replay_key=key),
         )
 
     @staticmethod

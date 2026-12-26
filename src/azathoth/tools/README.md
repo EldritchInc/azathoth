@@ -687,6 +687,16 @@ The standard `wiki_recall`, `wiki_page` and `wiki_read` are replayable, from
 their implementations' version 1.1.0. An implementation that does not say
 so serializes without it, so its digest is what it was.
 
+A replayable tool's output is kept under its key, `tool_replay_key`: the
+implementation's content digest, the inputs the step binds, and what the
+tool reads at, which its runtime's executor says as `replay_reads`. The
+wiki's executor says the wiki's revision, the reader the step's run reads
+as, its caller and, for a tree not started for production, the tree; so a
+changed wiki asks again, and an output is never given for another
+caller's, reader's or tree's. A `ToolStrategy` names that key before it
+runs, as `replay_key`, and its output's metrics name it, so the run's
+evidence holds it; a tool that is not replayable names none.
+
 ## The Operator's Word
 
 An instance's operator may declare, for one implementation, the labels it
