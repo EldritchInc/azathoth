@@ -319,6 +319,93 @@ def test_1_7_1s_upgrade_from_1_7_0_still_shows_its_commands() -> None:
         )
 
 
+UPGRADE_FROM_1_7 = "### Upgrading From 1.7\n"
+"""The heading of the upgrade from 1.7, in the entry that records 1.8."""
+
+SCHEMA_11_DECISIONS = (163, 164, 165, 172, 174, 175, 176)
+"""The decisions whose tables schema version 11 adds."""
+
+
+def upgrade_from_1_7() -> str:
+    """Return the upgrade from 1.7, as the entry that records 1.8 says it."""
+
+    release = entry(UNRELEASED)
+    start = release.index(UPGRADE_FROM_1_7)
+    end = release.find("\n### ", start + len(UPGRADE_FROM_1_7))
+
+    return release[start:] if end == -1 else release[start:end]
+
+
+def test_1_8s_upgrade_from_1_7_runs_the_install_guides_upgrade_commands() -> None:
+    install = (PROJECT_ROOT / "docs" / "install.md").read_text(encoding="utf-8")
+    upgrade = upgrade_from_1_7()
+
+    for language in ("bash", "powershell"):
+        assert fenced(upgrade, language, UPGRADE_FROM_1_7) == fenced(
+            install, language, "## Upgrading, Leaving and Uninstalling"
+        )
+
+
+def test_1_8s_upgrade_from_1_7_is_the_last_section_of_its_entry() -> None:
+    assert entry(UNRELEASED).rstrip().endswith(upgrade_from_1_7().rstrip())
+
+
+def test_1_8s_upgrade_from_1_7_says_the_schema_moves_to_version_11() -> None:
+    upgrade = " ".join(upgrade_from_1_7().split())
+
+    assert "The database schema moves from version 10 to version 11" in upgrade
+    assert "An SQLite file is upgraded the first time it is used" in upgrade
+    assert "A PostgreSQL database refuses every command until `azathoth init`" in upgrade
+    assert "and 1.7 refuses it after that, so upgrade Azathoth on every machine first" in upgrade
+    assert "1.8 of it requires 1.8 of `azathoth-ai`" in upgrade
+
+    for number in SCHEMA_11_DECISIONS:
+        assert f"ADR {number:04d}" in upgrade, number
+
+
+def test_1_8s_upgrade_from_1_7_says_what_init_installs() -> None:
+    upgrade = " ".join(upgrade_from_1_7().split())
+
+    for tool in (
+        "wiki_submit",
+        "wiki_receipt",
+        "wiki_read",
+        "wiki_page",
+        "wiki_recall",
+        "context_get",
+        "context_set",
+    ):
+        assert f"`{tool}`" in upgrade, tool
+
+    assert "azathoth run compact" in upgrade
+
+
+def test_1_8s_upgrade_from_1_7_says_what_an_existing_installation_will_notice() -> None:
+    upgrade = " ".join(upgrade_from_1_7().split())
+
+    for phrase in (
+        "`context_reads`",
+        "runs its child workflows in process",
+        "never restricted",
+        "at the price in effect when it ran",
+        "`--replay latest`",
+        "Azathoth 1.7 cannot read the runs 1.8 stores",
+    ):
+        assert phrase in upgrade, phrase
+
+
+def test_1_8s_upgrade_from_1_7_says_what_waits_until_it_is_set() -> None:
+    upgrade = " ".join(upgrade_from_1_7().split())
+
+    for phrase in (
+        "No budget refuses a call until one is set",
+        "until the instance names a judge",
+        "only when it is started for one",
+        "until the instance names a compactor",
+    ):
+        assert phrase in upgrade, phrase
+
+
 def test_a_release_may_make_no_decision() -> None:
     assert list(RELEASE_DECISIONS[RELEASE_1_7_2]) == []
     assert cited_numbers(RELEASE_1_7_2) == set()
