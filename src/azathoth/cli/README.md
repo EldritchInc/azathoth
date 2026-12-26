@@ -4073,7 +4073,7 @@ today. The time zone is this computer's unless `--time-zone` names one.
 `--group workflow`, `model`, `provider` or `source` groups each period's
 spend; `--workflow <WORKFLOW_ID>` counts only that workflow's, and
 `--agent <AGENT_ID>` only that of runs acting for the agent, the report
-naming it as `Agent ID: <AGENT_ID>` (ADR 0175).
+naming it as `Agent ID: <AGENT_ID>` ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)).
 
 ```text
 Since: 2026-11-18T00:00:00-05:00

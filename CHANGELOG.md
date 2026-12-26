@@ -25,7 +25,9 @@ its own, never the one whose work it checks. And a step can declare the
 memory it reads, from the wiki and from a mutable context of keyed values
 that runs and operators set, read as its run reads and recorded with it.
 Runs can act for an agent, with a slice of that memory of its own, and
-stop when it is paused, stopped or ended. SQLite keeps a connection for
+stop when it is paused, stopped or ended. An agent can be launched and kept
+working, its spend reported and capped on its own, and granted to read
+another agent's memory. SQLite keeps a connection for
 each thread, so a write on Windows no longer pays to open the file.
 
 ### Child Workflows
@@ -389,6 +391,37 @@ each thread, so a write on Windows no longer pays to open the file.
   there, journaled as `run.paused`, and `agent resume` carries it on; a
   stopped or ended agent halts a run there as `agent_stopped` or
   `agent_ended`. `agents.paused_runs` names the runs a pause stopped.
+
+### Agent Loops
+
+- A paused agent's children stop as its root does, before their next step
+  ([ADR 0175](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0175-keep-agents-working.md)). The step that started each records no failure and is not
+  retried, and resuming the root resumes its tree. `agents.paused_runs`
+  names roots alone, each with `paused_children`. A command whose run was
+  paused exits with status 75.
+- Each model call names the agent its tree acts for, in
+  `model_spend.agent_id`. `azathoth spend --agent <AGENT_ID>` reports one
+  agent's spend, and `spend.report` takes `agent_id`.
+- A budget per day, week or month can name an agent: `azathoth budget set
+  --per-day 5 --agent <AGENT_ID>` caps that agent's calls alone, beside the
+  instance's budgets. `budgets.set` and `budgets.clear`
+  take `agent_id`.
+- `azathoth agent launch` creates an agent and invokes its launch workflow
+  for it, stopping the agent when the launch does not succeed. `agent
+  create --loop` and `agent loop` name the workflow an agent loops on, a
+  `looped` change. The service API gains `agents.launch` and
+  `agents.set_loop`, audited as `agent_launched` and `agent_looped`.
+- `azathoth agent run <AGENT_ID>` invokes the agent's loop workflow every
+  `--every` seconds, `--times` times or until stopped, backing off after
+  failures. It waits while the agent is paused and ends once it is stopped
+  or ended.
+- `azathoth agent grant <READER_ID> --reads <AGENT_ID>` lets one agent's
+  runs read another's slice, with `slice: "agent:<AGENT_ID>"` on
+  `context_get` or a declared `context` read, and `agent revoke` takes it
+  back; `agent grants` lists them. No step writes another agent's slice.
+  Schema version 11 adds `agent_grants`, and the service API gains
+  `agents.grant`, `agents.revoke` and `agents.grants`, audited as
+  `agent_granted` and `agent_revoked`.
 
 ### SQLite Connections
 

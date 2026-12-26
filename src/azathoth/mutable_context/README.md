@@ -19,7 +19,9 @@ slice of its own, `run:` and its root run's ID, which no other tree reads.
 What such a tree writes to its agent's slice goes in `run:`, its root
 run's ID, `/agent:` and the agent's ID ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). A key is one line of up to 255
 characters, with no space around it. A value is any JSON value, null
-included, of up to 65536 characters of compact JSON.
+included, of up to 65536 characters of compact JSON. A step reads another
+agent's slice only while a grant lets its agent read it, and never writes
+it ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)).
 
 A value is filed in compartments and labelled as wiki evidence is:
 `everyone` and internal unless its writer says otherwise, so one grant

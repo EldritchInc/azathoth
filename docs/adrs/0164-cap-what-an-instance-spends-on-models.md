@@ -1,6 +1,6 @@
 # ADR 0164: Cap What an Instance Spends on Models
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0175
 - Date: 2026-12-07
 
 ## Context

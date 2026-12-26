@@ -838,7 +838,7 @@ stops there, unfinished, as a `ConflictError` from the call that ran it:
 Agent <AGENT_ID> is paused, so run <RUN_ID> stopped before its next step; resuming the agent resumes it.
 ```
 
-A child stops as its root does (ADR 0175). The step that started it records
+A child stops as its root does ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)). The step that started it records
 no failure and is not retried: its run stops too, and so on up to the root,
 and so does a step whose attempt failed while the agent was paused.
 `paused_runs` names the roots stopped so, each with `paused_children`, how

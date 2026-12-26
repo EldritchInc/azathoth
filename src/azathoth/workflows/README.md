@@ -477,7 +477,7 @@ any depth there with `RunAgentPausedError`, journaled as `run.paused` and
 unfinished. An attempt whose child stopped so, or that failed while the
 agent is paused, records no failure and is not retried: its run stops too,
 its layer uncommitted and the attempt left to execute again under its
-number, so the pause climbs to the root (ADR 0175); a stopped or ended agent, or one that
+number, so the pause climbs to the root ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)); a stopped or ended agent, or one that
 cannot be found, halts a run of any depth there, as a failed step halts it:
 the layer's first step fails with `RunAgentStoppedError` or
 `RunAgentEndedError`, and the layer's other steps are skipped.

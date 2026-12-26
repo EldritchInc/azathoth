@@ -86,7 +86,7 @@ def status(
 def test_the_decision_is_accepted_indexed_and_amends_0127_and_0172() -> None:
     decision = flat(ADR)
 
-    assert status(ADR) == "- Status: Accepted"
+    assert status(ADR) == "- Status: Accepted; amended by ADR 0175"
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
     assert "This amends ADR 0127: six actions are of high privilege, not five." in decision
     assert "This amends ADR 0172" in decision

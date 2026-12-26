@@ -105,7 +105,7 @@ place of the one that names none. A budget per day, week or month caps
 everything the instance spends in that UTC calendar period, a week starting
 on Monday; one that names an agent caps what the runs acting for that agent
 spend in it, beside the instance's, and stands after the agent is ended
-(ADR 0175). Setting a budget again replaces it.
+([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)). Setting a budget again replaces it.
 
 The `OutputAllowance` is the number of output tokens a call is taken to be
 able to cost before it is asked, since a reply's length cannot yet be

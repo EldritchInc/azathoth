@@ -145,7 +145,7 @@ the agent's values with those over them ([ADR 0174](../../../docs/adrs/0174-run-
 for no agent, either fails with `A run that acts for no agent has no
 agent's slice of the context.` `context_get` also takes `agent:` and
 another agent's ID, and reads that agent's slice as it stands when a grant
-lets the run's agent read it; `context_set` never writes one (ADR 0175).
+lets the run's agent read it; `context_set` never writes one ([ADR 0175](../../../docs/adrs/0175-keep-agents-working.md)).
 
 ## The Composition Tools
 
