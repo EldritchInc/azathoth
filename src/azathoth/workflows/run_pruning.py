@@ -4,7 +4,8 @@ Every run is kept until it is pruned. Pruning removes the runs that finished
 before a cutoff, each with what was kept for it alone: its journal, its
 lease, its place among its parent's children, its judges' evaluations, the
 replay answers it recorded and, for a root, what its tree submitted to its
-own memory, and the evidence it kept there (ADR 0165, ADR 0166).
+own memory, and the evidence it kept there (ADR 0165, ADR 0166), and its
+tree's slice of the mutable context with every write to it (ADR 0176).
 
 A run is kept, however old, when something names it:
 
@@ -39,6 +40,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
+from azathoth.mutable_context import RUN_SLICE_PREFIX, TREE_AGENT_SEPARATOR
 from azathoth.persistence import Database, require_integer, require_text
 from azathoth.prompting import MAXIMUM_REPLAY_SLOTS
 from azathoth.workflows.benchmark_case_source import SOURCE_RUN_METADATA_KEY
@@ -72,6 +74,13 @@ REMOVED_WITH_A_RUN: Final = (
     ("wiki_submission_keys", "root_run_id"),
 )
 """What is kept for a run alone, by table and the column naming the run."""
+
+REMOVED_WITH_A_TREE: Final = ("context_values", "context_writes")
+"""What is kept for a tree alone by its root's slice: `run:` and its ID, and its agents' under it.
+
+A tree not started for production writes its own slice of the context,
+read by that tree alone, and it goes with the tree (ADR 0176).
+"""
 
 
 @dataclass(frozen=True)
@@ -255,6 +264,14 @@ def _remove(
         for table, column in REMOVED_WITH_A_RUN:
             session.execute(f"DELETE FROM {table} WHERE {column} IN ({places})", named)
 
+        for run_id in named:
+            for table in REMOVED_WITH_A_TREE:
+                tree = f"{RUN_SLICE_PREFIX}{run_id}"
+                session.execute(
+                    f"DELETE FROM {table} WHERE slice = ? OR slice LIKE ?",
+                    (tree, f"{tree}{TREE_AGENT_SEPARATOR}%"),
+                )
+
 
 def prune(
     database: Database,
@@ -288,6 +305,7 @@ def prune(
 
 __all__ = [
     "DEFAULT_PRUNE_BATCH_SIZE",
+    "REMOVED_WITH_A_TREE",
     "NAMING_TABLES",
     "REMOVED_WITH_A_RUN",
     "PruningPlan",

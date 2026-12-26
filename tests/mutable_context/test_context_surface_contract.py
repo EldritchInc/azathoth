@@ -8,7 +8,8 @@ the service API's context answers and which actions it is, the `context`
 commands, the actions of high privilege, and what pruning a run removes,
 so that every change to them is a deliberate one. Naming the compactor
 and compacting (ADR 0176) added their calls, their commands and a seventh
-action of high privilege on purpose.
+action of high privilege on purpose, and folding and pruning a tree's slice
+let a superseded write, and a pruned tree's slice, be removed.
 """
 
 import re
@@ -39,7 +40,7 @@ from azathoth.mutable_context import (
 from azathoth.persistence import Table
 from azathoth.remote import Action, AuditEventKind
 from azathoth.remote.seams import HIGH_PRIVILEGE_ACTIONS
-from azathoth.workflows.run_pruning import REMOVED_WITH_A_RUN
+from azathoth.workflows.run_pruning import REMOVED_WITH_A_RUN, REMOVED_WITH_A_TREE
 
 AT = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 
@@ -79,8 +80,16 @@ CONTEXT_COLUMNS = {
 }
 """The columns a context is kept in."""
 
-REPOSITORY_OPERATIONS = ("revision", "set_value", "unset_value", "value", "values", "history")
-"""What a context's store does: nothing in it removes a write."""
+REPOSITORY_OPERATIONS = (
+    "revision",
+    "set_value",
+    "unset_value",
+    "value",
+    "values",
+    "history",
+    "fold",
+)
+"""What a context's store does: only folding removes a write, and only one superseded."""
 
 CONTEXT_OPERATIONS = (
     "list",
@@ -116,7 +125,7 @@ CONTEXT_CALLS = {
 }
 """Every call of the service API's context, with its actions and what it audits."""
 
-CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history", "compact", "compactor")
+CONTEXT_COMMANDS = ("list", "show", "set", "unset", "history", "compact", "fold", "compactor")
 """Every `azathoth context` command."""
 
 HIGH_PRIVILEGE = {
@@ -142,7 +151,7 @@ PRUNED_WITH_A_RUN = (
     ("wiki_evidence", "root_run_id"),
     ("wiki_submission_keys", "root_run_id"),
 )
-"""What pruning a run removes with it: no slice of the context."""
+"""What pruning a run removes with it by its ID; its tree's slice goes by the slice's name."""
 
 
 @pytest.fixture(params=["memory", "sqlite"])
@@ -208,7 +217,7 @@ def test_a_value_and_a_write_hold_what_they_hold_today() -> None:
     assert columns(CONTEXT_TABLES) == CONTEXT_COLUMNS
 
 
-def test_a_contexts_store_keeps_every_write_and_removes_none(
+def test_a_contexts_store_keeps_every_write_until_it_is_folded(
     store: ContextRepository,
 ) -> None:
     for minute in range(5):
@@ -269,6 +278,7 @@ def test_seven_actions_are_of_high_privilege() -> None:
     assert len(HIGH_PRIVILEGE_ACTIONS) == 7
 
 
-def test_pruning_a_run_removes_no_slice_of_the_context() -> None:
+def test_pruning_a_run_removes_its_trees_slice_of_the_context_alone() -> None:
     assert REMOVED_WITH_A_RUN == PRUNED_WITH_A_RUN
     assert all(not table.startswith("context_") for table, _ in REMOVED_WITH_A_RUN)
+    assert REMOVED_WITH_A_TREE == ("context_values", "context_writes")

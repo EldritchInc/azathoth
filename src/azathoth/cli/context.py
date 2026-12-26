@@ -5,7 +5,8 @@ unless `--slice` names an agent's; `set` sets a key's value, given as JSON,
 and `unset` removes it. `context compactor show`, `set` and `clear` show,
 name and clear the workflow that compacts the context, and `context
 compact` compacts a slice with it (ADR 0176). Each asks
-the service API's `context`, here or on a remote.
+the service API's `context`, here or on a remote. `context fold` removes
+the writes a compaction superseded from this machine's database alone.
 """
 
 import json
@@ -18,6 +19,7 @@ from pydantic import BaseModel, JsonValue
 
 from azathoth import api
 from azathoth.cli.configuration import CliRuntimeConfiguration
+from azathoth.cli.context_folding import fold_context
 from azathoth.cli.dispatching.context import ContextHandlers
 from azathoth.cli.service import service_instance
 from azathoth.mutable_context import (
@@ -384,6 +386,7 @@ CONTEXT_HANDLERS = ContextHandlers(
     set_compactor=context_set_compactor,
     clear_compactor=context_clear_compactor,
     compact=context_compact,
+    fold=lambda slice_id, dry_run: fold_context(slice_id, dry_run=dry_run),
 )
 """What each `azathoth context` command runs."""
 

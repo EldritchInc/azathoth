@@ -288,6 +288,9 @@ azathoth
 │   ├── compact
 │   │   ├── --slice <SLICE>
 │   │   └── --output text|json
+│   ├── fold
+│   │   ├── --slice <SLICE>
+│   │   └── --dry-run
 │   └── compactor
 │       ├── show
 │       │   └── --output text|json
@@ -4619,6 +4622,24 @@ compacted, nor an ended agent's. Given `--remote`, it is the remote's
 `compact_context` action, and its `read_restricted` action too for a slice
 holding restricted values.
 
+Once a slice is compacted, `context fold` removes from this machine's
+database each write up to the revision its latest finished compaction
+compacted it through that a later write to its key superseded. Each key's
+latest write is kept, an unset still in effect included, so the slice's
+values and revision are as they were; a slice never compacted folds nothing.
+`--dry-run` says what would be folded and folds nothing:
+
+```bash
+azathoth context fold
+```
+
+```text
+Folded 3 superseded writes of slice instance up to revision 5, which compaction 1 compacted it through.
+```
+
+`run prune` removes a tree's own slice, `run:` and its root run's ID, and
+its agents' under it, with the tree's runs.
+
 # Manage Agents
 
 `agent create` creates an active agent, under a new ID unless `--id` names
@@ -4890,7 +4911,7 @@ from that changing provider state.
 
 # Running a Command on a Remote
 
-Every command but sixteen takes `--remote <NAME>`, a remote this instance
+Every command but seventeen takes `--remote <NAME>`, a remote this instance
 named with `remote add`, or its URL, and runs on that remote rather than
 on this machine's database (ADR 0140). Its token is read as a push reads
 it, from the variable its name keeps, or from `AZATHOTH_REMOTE_TOKEN` for
@@ -4977,6 +4998,7 @@ and exits with status 2:
 | `tool verify` | tool verify runs a tool's tests on this machine, so it takes no --remote. |
 | `run compact` | run compact rewrites this machine's database, so it takes no --remote. |
 | `run prune` | run prune removes runs from this machine's database, so it takes no --remote. |
+| `context fold` | context fold removes writes from this machine's database, so it takes no --remote. |
 
 # Serving a Remote
 

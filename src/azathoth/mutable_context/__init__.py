@@ -44,6 +44,7 @@ from azathoth.mutable_context.storage import (
     InMemoryContextRepository,
     SqlContextRepository,
     SQLiteContextRepository,
+    superseded,
 )
 
 __all__ = [
@@ -86,4 +87,5 @@ __all__ = [
     "is_run_slice",
     "run_agent_slice",
     "run_slice",
+    "superseded",
 ]

@@ -107,6 +107,14 @@ finished, and each `ContextCompactionAttempt` that came to no compaction in
 `context_compaction_attempts`. The service API runs the compactor and
 applies its answers.
 
+Once a slice is compacted, `ContextRepository.fold` removes each write up
+to the revision it was compacted through that a later write to its key
+superseded, as `superseded` names them. Each key's latest write is kept,
+an unset still in effect included, so a slice's values and revision are as
+they were; `azathoth context fold` folds a slice of this machine's
+database. Pruning a tree's runs removes its slice, `run:` and its root
+run's ID, and its agents' under it.
+
 # Reading It in a Step
 
 A step reads the context as its run reads: its caller's compartment, the

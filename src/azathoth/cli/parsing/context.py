@@ -20,6 +20,7 @@ CONTEXT_UNSET_ACTION: Final = "unset"
 CONTEXT_HISTORY_ACTION: Final = "history"
 CONTEXT_COMPACTOR_ACTION: Final = "compactor"
 CONTEXT_COMPACT_ACTION: Final = "compact"
+CONTEXT_FOLD_ACTION: Final = "fold"
 
 CONTEXT_COMPACTOR_ACTION_ATTRIBUTE: Final = "context_compactor_action"
 
@@ -34,6 +35,7 @@ CONTEXT_COMPARTMENTS_ATTRIBUTE: Final = "context_compartments"
 CONTEXT_SENSITIVITY_ATTRIBUTE: Final = "context_sensitivity"
 CONTEXT_OUTPUT_ATTRIBUTE: Final = "context_output"
 CONTEXT_WORKFLOW_ATTRIBUTE: Final = "context_workflow"
+CONTEXT_DRY_RUN_ATTRIBUTE: Final = "context_dry_run"
 
 CONTEXT_OUTPUT_FORMATS: Final = ("text", "json")
 """How a command that reads the context prints it."""
@@ -142,6 +144,18 @@ def add_context_parser(
     _slice(compacting)
     _output(compacting)
 
+    folding = actions.add_parser(
+        CONTEXT_FOLD_ACTION,
+        help="Remove the writes a compaction superseded, from this machine's database.",
+    )
+    _slice(folding)
+    folding.add_argument(
+        "--dry-run",
+        dest=CONTEXT_DRY_RUN_ATTRIBUTE,
+        action="store_true",
+        help="Say what would be folded, and fold nothing.",
+    )
+
     compactor = actions.add_parser(
         CONTEXT_COMPACTOR_ACTION,
         help="Show, name or clear the workflow that compacts the context (ADR 0176).",
@@ -175,6 +189,8 @@ __all__ = [
     "CONTEXT_COMMAND",
     "CONTEXT_COMPACTOR_ACTION",
     "CONTEXT_COMPACT_ACTION",
+    "CONTEXT_DRY_RUN_ATTRIBUTE",
+    "CONTEXT_FOLD_ACTION",
     "CONTEXT_COMPACTOR_ACTION_ATTRIBUTE",
     "CONTEXT_COMPACTOR_CLEAR_ACTION",
     "CONTEXT_COMPACTOR_SET_ACTION",

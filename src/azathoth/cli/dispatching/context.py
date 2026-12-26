@@ -17,6 +17,8 @@ from azathoth.cli.parsing.context import (
     CONTEXT_COMPACTOR_SET_ACTION,
     CONTEXT_COMPACTOR_SHOW_ACTION,
     CONTEXT_COMPARTMENTS_ATTRIBUTE,
+    CONTEXT_DRY_RUN_ATTRIBUTE,
+    CONTEXT_FOLD_ACTION,
     CONTEXT_HISTORY_ACTION,
     CONTEXT_KEY_ATTRIBUTE,
     CONTEXT_LIST_ACTION,
@@ -45,6 +47,7 @@ class ContextHandlers:
     set_compactor: Callable[[UUID, str], int]
     clear_compactor: Callable[[str], int]
     compact: Callable[[str, str], int]
+    fold: Callable[[str, bool], int]
 
 
 def dispatch_context_command(
@@ -75,6 +78,9 @@ def dispatch_context_command(
 
     if action == CONTEXT_COMPACT_ACTION:
         return handlers.compact(slice_id, output)
+
+    if action == CONTEXT_FOLD_ACTION:
+        return handlers.fold(slice_id, bool(getattr(arguments, CONTEXT_DRY_RUN_ATTRIBUTE)))
 
     assert key is not None
 

@@ -63,6 +63,7 @@ NEVER = frozenset(
         "tool verify",
         "run compact",
         "run prune",
+        "context fold",
     }
 )
 
