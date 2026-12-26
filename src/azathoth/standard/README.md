@@ -30,9 +30,9 @@ mutable context:
 | `segment_pdf`     | 1.0.0   | 1.0.1          | Divide a PDF into citable segments.         |
 | `wiki_submit`     | 1.0.0   | 1.0.0          | Submit claims on evidence (ADR 0165).       |
 | `wiki_receipt`    | 1.0.0   | 1.0.0          | Say where a submission stands.              |
-| `wiki_read`       | 1.0.0   | 1.0.0          | Read what stands of a subject in a scope.   |
-| `wiki_page`       | 1.0.0   | 1.0.0          | Show a subject's page and its summary.      |
-| `wiki_recall`     | 1.0.0   | 1.0.0          | Recall subjects by name or description.     |
+| `wiki_read`       | 1.0.0   | 1.1.0          | Read what stands of a subject in a scope.   |
+| `wiki_page`       | 1.0.0   | 1.1.0          | Show a subject's page and its summary.      |
+| `wiki_recall`     | 1.0.0   | 1.1.0          | Recall subjects by name or description.     |
 | `context_get`     | 1.0.0   | 1.0.0          | Read the mutable context (ADR 0172).        |
 | `context_set`     | 1.0.0   | 1.0.0          | Set one key of the mutable context.         |
 
@@ -97,6 +97,10 @@ embeds, so it never spends on a model to recall:
 as a step's declared reads are recorded: the kind, the target, the wiki's
 revision, and the `digest` of what the step was shown (ADR 0172). The step's
 output keeps it, so a run keeps what each of its tools read.
+
+`wiki_read`, `wiki_page` and `wiki_recall` are replayable from their
+implementations' version 1.1.0: each declares it only reads, so a step
+running one may replay its recorded outputs (ADR 0177).
 
 ## The Context Tools
 

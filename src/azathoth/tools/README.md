@@ -573,7 +573,8 @@ ToolImplementation
 ├── command            (process implementations only)
 ├── timeout_seconds    (process implementations only)
 ├── side_effects       (left out when undeclared)
-└── data_labels        (left out when undeclared)
+├── data_labels        (left out when undeclared)
+└── replayable         (left out unless true)
 ```
 
 Several identities therefore coexist deliberately:
@@ -670,6 +671,21 @@ child's own tool steps are guarded as any run's.
 
 A declaration is its author's word. Azathoth does not check that a tool does
 only what it declares.
+
+An implementation may also say it is `replayable`: a step running it may
+then replay its recorded outputs instead of running it again, as a step
+asking a model replays its answers (ADR 0177). Only an implementation that
+declares its side effects, and they are `read` at most, may say so, and
+none given content or keeping an extraction, since a replayed output names
+nothing kept:
+
+```text
+A replayable tool implementation does nothing but read; this one may write.
+```
+
+The standard `wiki_recall`, `wiki_page` and `wiki_read` are replayable, from
+their implementations' version 1.1.0. An implementation that does not say
+so serializes without it, so its digest is what it was.
 
 ## The Operator's Word
 

@@ -173,6 +173,12 @@ class ToolImplementation(BaseModel):
     effects are all five, and undeclared labels public and internal, never
     restricted; an implementation that declares neither serializes without
     them, and one that declares no side effects keeps the empty list.
+
+    An implementation may say it is `replayable`: a step running it may then
+    replay its recorded outputs instead of running it again (ADR 0177). Only
+    one that declares it does nothing but read may say so, and none that
+    keeps an extraction or is given content. One that does not say so
+    serializes without it.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -208,6 +214,8 @@ class ToolImplementation(BaseModel):
     side_effects: tuple[SideEffect, ...] | None = None
 
     data_labels: tuple[Sensitivity, ...] | None = None
+
+    replayable: bool = False
 
     @field_validator("side_effects")
     @classmethod
@@ -525,6 +533,40 @@ class ToolImplementation(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def validate_replayable(self) -> Self:
+        """Require a replayable implementation to declare it only reads, and to keep nothing.
+
+        Raises:
+            ValueError: It declares no side effects, or one other than read,
+                or it is given content or keeps an extraction.
+        """
+
+        if not self.replayable:
+            return self
+
+        if self.side_effects is None:
+            raise ValueError(
+                "A replayable tool implementation declares its side effects, and does "
+                "nothing but read; this one declares none, so it may do anything."
+            )
+
+        other = [effect for effect in self.side_effects if effect != "read"]
+
+        if other:
+            raise ValueError(
+                "A replayable tool implementation does nothing but read; this one may "
+                f"{', '.join(other)}."
+            )
+
+        if self.content_inputs or self.extraction_output is not None:
+            raise ValueError(
+                "A replayable tool implementation is given no content and keeps no "
+                "extraction, since a replayed output names nothing kept."
+            )
+
+        return self
+
     @model_serializer(mode="wrap")
     def serialize_without_unset_process_fields(
         self,
@@ -561,5 +603,12 @@ class ToolImplementation(BaseModel):
         for name in ("side_effects", "data_labels"):
             if serialized.get(name) is None:
                 serialized.pop(name, None)
+
+        #
+        # An implementation that does not say it is replayable is left as it
+        # was, document and digest (ADR 0177).
+        #
+        if not serialized.get("replayable"):
+            serialized.pop("replayable", None)
 
         return serialized

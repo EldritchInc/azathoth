@@ -5396,6 +5396,8 @@ data it may be given, before its source, if it has one (ADR 0163). An
 implementation that declares nothing may do anything, and may be given
 public and internal data, never restricted. Labels the operator declared
 here say so: `Data Labels: public, internal, restricted, as declared here`.
+A replayable implementation, whose recorded outputs a step may replay, says
+`Replayable: yes, a step may replay its recorded outputs` (ADR 0177).
 
 `tool verify` runs every implementation through the runtime it declares, so
 process and MCP tools are verified against their test cases exactly like

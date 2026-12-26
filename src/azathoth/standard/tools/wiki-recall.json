@@ -44,7 +44,7 @@
       "id": "c5000000-0000-4000-8000-000000000055",
       "tool_id": "c5000000-0000-4000-8000-000000000005",
       "tool_version": "1.0.0",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "runtime": "wiki",
       "entrypoint": "recall",
       "side_effects": [
@@ -54,7 +54,8 @@
         "public",
         "internal",
         "restricted"
-      ]
+      ],
+      "replayable": true
     }
   ],
   "test_cases": []

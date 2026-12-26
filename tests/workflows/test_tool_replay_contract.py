@@ -52,8 +52,9 @@ IMPLEMENTATION_FIELDS = (
     "mcp",
     "side_effects",
     "data_labels",
+    "replayable",
 )
-"""What a tool implementation holds."""
+"""What a tool implementation holds: whether it is replayable since ADR 0177, on purpose."""
 
 SETTINGS_FIELDS = ("slots", "scope")
 """What a step's replay setting holds."""

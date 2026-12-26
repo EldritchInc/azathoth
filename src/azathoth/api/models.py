@@ -300,6 +300,11 @@ class ToolImplementationDetail(ToolImplementationSummary):
         description="Whether it declares its side effects.",
     )
 
+    replayable: bool = Field(
+        default=False,
+        description="Whether a step running it may replay its recorded outputs (ADR 0177).",
+    )
+
     data_labels: tuple[Sensitivity, ...] = Field(
         description=(
             "The labels of the data it may be given: those this instance's operator declares, "
