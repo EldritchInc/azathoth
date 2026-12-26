@@ -96,6 +96,7 @@ def generate_workflow_candidate(
                 f"workflow step {workflow_step.id}."
             )
 
+        _replayable(workflow_step, strategies[0])
         strategies_by_step[workflow_step.id] = strategies
 
     chosen = choose_distinct(specification, strategies_by_step, strategy_model)
@@ -257,6 +258,28 @@ def _generate_tool_strategy(
         "No executable tool implementation satisfies requirement "
         f"{specification.requirement.name!r}."
     )
+
+
+def _replayable(
+    workflow_step: WorkflowStepSpecification,
+    strategy: Strategy,
+) -> None:
+    """Refuse a tool step that replays a tool whose implementation is not replayable (ADR 0177).
+
+    Raises:
+        WorkflowGenerationError: It does.
+    """
+
+    if workflow_step.replay is None or not isinstance(strategy, ToolStrategy):
+        return
+
+    implementation = strategy.implementation
+
+    if not implementation.replayable:
+        raise WorkflowGenerationError(
+            f"Workflow step {workflow_step.id} replays its tool's outputs, but implementation "
+            f"{implementation.id} of tool {strategy.metadata.name} is not replayable."
+        )
 
 
 def _declared_here(

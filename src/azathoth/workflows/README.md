@@ -1406,6 +1406,20 @@ again, as a bad judgment does. The repositories are in memory, in SQLite,
 and in either database through `SqlReplayAnswerRepository`, whose tables,
 `replay_answers` and `replay_evicted_runs`, schema version 10 adds.
 
+A tool step may replay too, when its tool's implementation is replayable
+(ADR 0177). It names `replay` as a step asking a model does, and its
+`ToolStrategy` names its key before running; on its first attempt it is
+given one of the outputs found as a model step is given an answer, and
+otherwise runs the tool. Production, labels, scopes, retries, eviction and
+`latest` and `off` work as they do for models, and `latest` gives a
+replayable tool step the latest output whether or not it names `replay`. A
+step naming `replay` whose tool resolves to an implementation that is not
+replayable is refused when its candidate is made:
+
+```text
+Workflow step <STEP_ID> replays its tool's outputs, but implementation <IMPLEMENTATION_ID> of tool <TOOL> is not replayable.
+```
+
 ## Production Promotion
 
 Production promotion is explicit.

@@ -1,8 +1,9 @@
 """Contract tests pinning what replay is before tool steps replay (ADR 0153).
 
 Tool replay (ADR 0177) lets a tool step replay a replayable tool's recorded
-outputs. These tests pin that a tool step naming a replay setting is
-refused, what a tool implementation and a replay setting hold, what a
+outputs. These tests pinned that a tool step naming a replay setting was
+refused, which ADR 0177 changed on purpose, and pin what a tool
+implementation and a replay setting hold, what a
 model's replay key is made of and the digests it gives, how answers are
 indexed, which strategies name a key, and what a replay report says, so
 that every change to them is a deliberate one. A tool's strategy names a
@@ -12,9 +13,6 @@ replayable.
 
 import re
 from collections.abc import Sequence
-
-import pytest
-from pydantic import ValidationError
 
 from azathoth.api.models import ReplayedStep, ReplayReport, WorkflowReplaySummary
 from azathoth.persistence import Table
@@ -130,15 +128,13 @@ def columns(
     return declared
 
 
-def test_a_tool_step_naming_a_replay_setting_is_refused() -> None:
+def test_a_tool_step_names_a_replay_setting_since_tool_replay() -> None:
     step = tool_step(COUNT_STEP_ID, "word_count")
     step["replay"] = {"slots": 3}
 
-    with pytest.raises(
-        ValidationError,
-        match="runs a tool, and only a step that asks a model replays its answers",
-    ):
-        WorkflowSpecification.model_validate(workflow(COUNT_WORKFLOW_ID, step))
+    (declared,) = WorkflowSpecification.model_validate(workflow(COUNT_WORKFLOW_ID, step)).steps
+
+    assert declared.replay == ReplaySettings(slots=3)
 
 
 def test_an_implementation_and_a_replay_setting_hold_what_they_hold_today() -> None:

@@ -112,13 +112,14 @@ def test_a_step_that_does_not_replay_serializes_as_steps_always_did() -> None:
         assert "replay" not in step.model_dump(mode="json")
 
 
-def test_a_tool_step_never_replays() -> None:
+def test_a_tool_step_may_name_how_it_replays_its_tools_outputs() -> None:
     (tool,) = (step for step in create_workflow().steps if step.id == TOOL_STEP_ID)
+    replaying = WorkflowStepSpecification.model_validate(
+        {**tool.model_dump(mode="json"), "replay": {"slots": 3}}
+    )
 
-    with pytest.raises(ValidationError, match="only a step that asks a model replays"):
-        WorkflowStepSpecification.model_validate(
-            {**tool.model_dump(mode="json"), "replay": {"slots": 3}}
-        )
+    assert replaying.replay == ReplaySettings(slots=3)
+    assert replaying.definition_digest == tool.definition_digest
 
 
 def test_a_steps_definition_leaves_out_how_it_replays() -> None:
