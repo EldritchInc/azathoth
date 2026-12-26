@@ -255,14 +255,14 @@ STANDARD = {
     ("wiki_receipt", "1.0.0", "wiki", "1.0.0"): (
         "18a4f04dc0bca60a513abafc7265326add169c97f7b9b703d12cf4684b4d20f9"
     ),
-    ("wiki_read", "1.0.0", "wiki", "1.0.0"): (
-        "d61cc79013e0ff902d33a8493e5e9db3371db737d4f21accdfde4fd681ce39f8"
+    ("wiki_read", "1.0.0", "wiki", "1.1.0"): (
+        "c1de55f1c1371ad291755620aa3d0f632dc9044f43d768f1b975f9f680123bd0"
     ),
-    ("wiki_page", "1.0.0", "wiki", "1.0.0"): (
-        "8b3e9296cc00ba18e48fb591caabbbde9393dce704d517ea6de6fef2ab7f5c2c"
+    ("wiki_page", "1.0.0", "wiki", "1.1.0"): (
+        "830a9c850a8ce5dcde1dd387dd58642533011e87abd7f864c6ae768736d7fd81"
     ),
-    ("wiki_recall", "1.0.0", "wiki", "1.0.0"): (
-        "135b9e4d3039eb927525552fe9f9ad456d48536fb004bfb65f40271bee163d70"
+    ("wiki_recall", "1.0.0", "wiki", "1.1.0"): (
+        "b903d59e4a40a8f55e7a0ade67651586cdbd337e4f3539e5b57239f83a83f939"
     ),
     ("context_get", "1.0.0", "context", "1.0.0"): (
         "b7f5085c97688ea1ffa72588b7c30f1cc0b59a7d9b724013cd10bc37f49827d9"

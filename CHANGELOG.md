@@ -28,7 +28,8 @@ Runs can act for an agent, with a slice of that memory of its own, and
 stop when it is paused, stopped or ended. An agent can be launched and kept
 working, its spend reported and capped on its own, and granted to read
 another agent's memory, and the context is compacted by a workflow the
-instance names, one compartment group at a time. SQLite keeps a connection for
+instance names, one compartment group at a time. A tool step whose tool only
+reads may replay its recorded outputs too. SQLite keeps a connection for
 each thread, so a write on Windows no longer pays to open the file.
 
 ### Child Workflows
@@ -450,6 +451,25 @@ each thread, so a write on Windows no longer pays to open the file.
   actions of high privilege, now seven; compacting a slice holding
   restricted values asks `read_restricted` too.
 - `examples/workflows/context-compactor.json` is a compactor to start from.
+
+### Tool Replay
+
+- A tool implementation may say it is `replayable` when it declares its
+  side effects and they are `read` at most, with no content inputs or
+  extraction ([ADR 0177](https://github.com/EldritchInc/azathoth/blob/main/docs/adrs/0177-replay-tool-steps.md)); `tool implementation-show` says so. The
+  standard `wiki_read`, `wiki_page` and `wiki_recall` are replayable from
+  their implementations' version 1.1.0.
+- A tool step may name `replay`, and replays a replayable tool's recorded
+  outputs as a step asking a model replays its answers: slots, scopes,
+  production, labels, retries, eviction, `latest` and `off`. A step naming
+  `replay` whose tool is not replayable is refused when its candidate is
+  made.
+- A tool's key is `tool_replay_key`: the implementation's digest, its
+  inputs, and what it reads at. The wiki's tools read at the wiki revision,
+  the reader, the caller and a trial tree, so a changed wiki asks again and
+  no output crosses callers.
+- `workflow replays` counts tool steps, as `kind` `tool`, and every step's
+  `saved_seconds`; a workflow's summary counts its `tool_steps`.
 
 ### SQLite Connections
 

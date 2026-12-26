@@ -83,6 +83,7 @@ def implementation_detail(
         ),
         side_effects=implementation.side_effects_in_effect,
         side_effects_declared=implementation.side_effects is not None,
+        replayable=implementation.replayable,
         data_labels=(
             implementation.data_labels_in_effect if policy is None else policy.data_labels
         ),

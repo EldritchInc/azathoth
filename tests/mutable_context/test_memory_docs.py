@@ -89,7 +89,7 @@ def test_the_decision_is_accepted_indexed_and_amends_0153_and_0165() -> None:
     assert f"({ADR.name})" in (ADRS / "README.md").read_text(encoding="utf-8")
     assert "This amends ADR 0165" in flat(ADR)
     assert "This amends ADR 0153" in flat(ADR)
-    assert status(ADRS / "0153-replaying-model-calls.md") == (
+    assert status(ADRS / "0153-replaying-model-calls.md").startswith(
         "- Status: Accepted; amended by ADR 0172"
     )
     assert status(ADRS / "0165-give-workflows-the-mechanics-of-a-wiki.md").endswith(", ADR 0172")

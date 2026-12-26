@@ -573,7 +573,8 @@ ToolImplementation
 ├── command            (process implementations only)
 ├── timeout_seconds    (process implementations only)
 ├── side_effects       (left out when undeclared)
-└── data_labels        (left out when undeclared)
+├── data_labels        (left out when undeclared)
+└── replayable         (left out unless true)
 ```
 
 Several identities therefore coexist deliberately:
@@ -670,6 +671,31 @@ child's own tool steps are guarded as any run's.
 
 A declaration is its author's word. Azathoth does not check that a tool does
 only what it declares.
+
+An implementation may also say it is `replayable`: a step running it may
+then replay its recorded outputs instead of running it again, as a step
+asking a model replays its answers ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)). Only an implementation that
+declares its side effects, and they are `read` at most, may say so, and
+none given content or keeping an extraction, since a replayed output names
+nothing kept:
+
+```text
+A replayable tool implementation does nothing but read; this one may write.
+```
+
+The standard `wiki_recall`, `wiki_page` and `wiki_read` are replayable, from
+their implementations' version 1.1.0. An implementation that does not say
+so serializes without it, so its digest is what it was.
+
+A replayable tool's output is kept under its key, `tool_replay_key`: the
+implementation's content digest, the inputs the step binds, and what the
+tool reads at, which its runtime's executor says as `replay_reads`. The
+wiki's executor says the wiki's revision, the reader the step's run reads
+as, its caller and, for a tree not started for production, the tree; so a
+changed wiki asks again, and an output is never given for another
+caller's, reader's or tree's. A `ToolStrategy` names that key before it
+runs, as `replay_key`, and its output's metrics name it, so the run's
+evidence holds it; a tool that is not replayable names none.
 
 ## The Operator's Word
 

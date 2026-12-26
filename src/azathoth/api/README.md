@@ -447,6 +447,14 @@ of the asked answers to a question asked more than once, how many agree
 with that question's most common answer. It holds no answer. A workflow
 neither configured nor run raises `NotFoundError` (ADR 0153).
 
+A step running a replayable tool is counted the same way, its
+`ReplayedStep` of `kind` `tool` ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)): how often the tool ran and its
+output was replayed, and how often it gave the same output to the same
+inputs. A tool costs nothing, so each step's `saved_seconds`, and the
+report's, is the time the replayed outputs' sources took.
+`WorkflowReplaySummary` counts those steps as `tool_steps`, apart from the
+`steps` that asked a model.
+
 `instance.runs.replay_summary()` says what replay did in each workflow
 that has a configured or production run, as `azathoth workflow replays`
 does without a workflow: a `ReplaySummary` holding a

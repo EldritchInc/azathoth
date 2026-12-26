@@ -4,7 +4,9 @@ The report reads kept runs. A step that asked a model names its answer's
 replay key; one replayed names where its answer came from, whose cost is
 what replaying it saved. Answers are compared by the digest of their JSON
 under their key, so the report says how often a model agreed with itself
-without ever holding an answer.
+without ever holding an answer. A step running a replayable tool is counted
+the same way (ADR 0177): its tool costs nothing, so what replaying it saved
+is the time its source took.
 """
 
 from collections import Counter, defaultdict
@@ -13,9 +15,11 @@ from dataclasses import dataclass, field
 from uuid import UUID
 
 from azathoth.api.models import ReplayedStep, ReplayReport, RunSource
+from azathoth.execution import ExecutionResult
 from azathoth.revisions.digest import json_digest
 from azathoth.strategies import StrategyExecutionMetrics
 from azathoth.workflows import (
+    ToolStepSpecification,
     WorkflowRun,
     WorkflowSpecification,
     WorkflowStepSpecification,
@@ -36,6 +40,8 @@ class _Tally:
     unpriced_asked: int = 0
     saved_usd: float = 0.0
     unpriced_replayed: int = 0
+    saved_seconds: float = 0.0
+    tool: bool = False
     answers: defaultdict[str, Counter[str]] = field(
         default_factory=lambda: defaultdict(Counter),
     )
@@ -49,7 +55,7 @@ def replay_report(
     specification: WorkflowSpecification | None,
     kept: Callable[[UUID], WorkflowRun | None],
 ) -> ReplayReport:
-    """Return how a workflow's steps that ask a model were answered across its runs.
+    """Return how a workflow's steps that ask a model or run a tool were answered across its runs.
 
     `sources` says what made each run, `configured` when it names none;
     only configured and production runs are read. `specification` is the
@@ -62,7 +68,7 @@ def replay_report(
     tallies: dict[UUID, _Tally] = {}
     sources_kept: dict[UUID, WorkflowRun | None] = {}
 
-    def source_cost(metrics: StrategyExecutionMetrics) -> float | None:
+    def source_of(metrics: StrategyExecutionMetrics) -> ExecutionResult | None:
         origin = metrics.replayed_from
 
         if origin is None:
@@ -77,10 +83,8 @@ def replay_report(
             if run is None
             else next((each for each in run.steps if each.step_id == origin.step_id), None)
         )
-        execution = None if step is None else step.execution
-        source = None if execution is None else execution.metrics
 
-        return None if source is None else source.estimated_cost_usd
+        return None if step is None else step.execution
 
     for run in sorted(read, key=lambda each: each.started_at):
         for step in run.steps:
@@ -96,15 +100,26 @@ def replay_report(
                 continue
 
             tally = tallies.setdefault(step.step_id, _Tally())
+            tally.tool = tally.tool or (metrics.model is None and metrics.provider is None)
 
             if metrics.replayed_from is not None:
                 tally.replayed += 1
-                saved = source_cost(metrics)
+                source = source_of(metrics)
+                saved = (
+                    None
+                    if source is None or source.metrics is None
+                    else source.metrics.estimated_cost_usd
+                )
 
                 if saved is None:
                     tally.unpriced_replayed += 1
                 else:
                     tally.saved_usd += saved
+
+                if source is not None:
+                    tally.saved_seconds += max(
+                        (source.completed_at - source.started_at).total_seconds(), 0.0
+                    )
 
                 continue
 
@@ -128,6 +143,7 @@ def replay_report(
         steps=steps,
         spent_usd=sum(step.spent_usd for step in steps),
         saved_usd=sum(step.saved_usd for step in steps),
+        saved_seconds=sum(step.saved_seconds for step in steps),
     )
 
 
@@ -140,9 +156,15 @@ def _step(
 
     replay = None if declared is None else declared.replay
     groups = [counts for counts in tally.answers.values() if counts.total() > 1]
+    tool = (
+        isinstance(declared.specification, ToolStepSpecification)
+        if declared is not None
+        else tally.tool
+    )
 
     return ReplayedStep(
         step_id=step_id,
+        kind="tool" if tool else "model",
         replay_slots=None if replay is None else replay.slots,
         replay_scope=None if replay is None else replay.scope.value,
         asked=tally.asked,
@@ -153,6 +175,7 @@ def _step(
         unpriced_replayed=tally.unpriced_replayed,
         compared=sum(counts.total() for counts in groups),
         agreeing=sum(max(counts.values()) for counts in groups),
+        saved_seconds=tally.saved_seconds,
     )
 
 

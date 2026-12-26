@@ -1741,6 +1741,25 @@ never known, saved an amount nobody knows, so it is counted apart, never
 as free. A step whose model rarely agrees with itself may be one whose
 answers are meant to vary: keep its slots few.
 
+A step running a replayable tool is shown too ([ADR 0177](../../../docs/adrs/0177-replay-tool-steps.md)). A tool costs
+nothing, so its step says how often the tool ran and how often its output
+was replayed, the time the replayed outputs' sources took, and how often
+the tool gave the same output to the same inputs; the workflow's totals
+add the time saved, and the summary names its steps that ran a replayable
+tool:
+
+```text
+Step 9a2e4c1d-0b7f-4e3a-8c5d-6f1b2a3c4d55 (a tool)
+  Replay: 9 slots, scope model
+  Ran: 3
+  Replayed: 9 (75%)
+  Saved: 4.500 seconds
+  Stability: 2 of 2 agree (100%)
+```
+
+`workflow run --replay latest` gives a replayable tool step the latest
+output found too, whether or not it names `replay`.
+
 # Run Exit Status
 
 A run that completes has succeeded, even when steps that tolerate failure
@@ -5396,6 +5415,8 @@ data it may be given, before its source, if it has one (ADR 0163). An
 implementation that declares nothing may do anything, and may be given
 public and internal data, never restricted. Labels the operator declared
 here say so: `Data Labels: public, internal, restricted, as declared here`.
+A replayable implementation, whose recorded outputs a step may replay, says
+`Replayable: yes, a step may replay its recorded outputs` (ADR 0177).
 
 `tool verify` runs every implementation through the runtime it declares, so
 process and MCP tools are verified against their test cases exactly like

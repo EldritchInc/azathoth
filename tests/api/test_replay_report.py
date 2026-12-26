@@ -110,7 +110,10 @@ def test_a_step_says_what_was_asked_what_was_replayed_and_what_it_saved() -> Non
         unpriced_replayed=0,
         compared=0,
         agreeing=0,
+        saved_seconds=step.saved_seconds,
     )
+    assert step.kind == "model"
+    assert step.saved_seconds >= 0.0
 
 
 def test_stability_counts_the_answers_that_agree_with_their_keys_most_common() -> None:

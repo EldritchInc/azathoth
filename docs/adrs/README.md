@@ -199,3 +199,4 @@ requests that made it:
 - [ADR 0174: Run Workflows for Agents](0174-run-workflows-for-agents.md)
 - [ADR 0175: Keep Agents Working](0175-keep-agents-working.md)
 - [ADR 0176: Compact the Mutable Context](0176-compact-the-mutable-context.md)
+- [ADR 0177: Replay Tool Steps](0177-replay-tool-steps.md)

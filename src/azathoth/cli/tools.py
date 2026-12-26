@@ -405,6 +405,9 @@ def _print_tool_implementation(
     print(f"Side Effects: {_side_effects(implementation)}")
     print(f"Data Labels: {_data_labels(implementation)}")
 
+    if implementation.replayable:
+        print("Replayable: yes, a step may replay its recorded outputs")
+
     if implementation.source is not None:
         print("Source:")
         print(implementation.source)

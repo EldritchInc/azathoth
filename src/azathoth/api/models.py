@@ -300,6 +300,11 @@ class ToolImplementationDetail(ToolImplementationSummary):
         description="Whether it declares its side effects.",
     )
 
+    replayable: bool = Field(
+        default=False,
+        description="Whether a step running it may replay its recorded outputs (ADR 0177).",
+    )
+
     data_labels: tuple[Sensitivity, ...] = Field(
         description=(
             "The labels of the data it may be given: those this instance's operator declares, "
@@ -3422,7 +3427,11 @@ def parse_run_event(
 
 
 class ReplayedStep(ApiModel):
-    """How one step that asks a model was answered across a workflow's runs (ADR 0153).
+    """How one step that asks a model, or runs a replayable tool, was answered (ADR 0153, 0177).
+
+    A tool step's outputs are counted as a model step's answers are: run or
+    replayed, and how often the tool gave the same output to the same
+    inputs. A tool costs nothing, so what replaying it saved is time.
 
     An answer was either asked of the model or replayed from an earlier run.
     The money an asked answer cost was spent; a replayed answer cost
@@ -3436,6 +3445,11 @@ class ReplayedStep(ApiModel):
     """
 
     step_id: UUID
+
+    kind: Literal["model", "tool"] = Field(
+        default="model",
+        description="Whether the step asks a model or runs a tool (ADR 0177).",
+    )
 
     replay_slots: int | None = Field(
         description="The slots the step keeps in the workflow's latest revision, or None.",
@@ -3482,6 +3496,12 @@ class ReplayedStep(ApiModel):
         description="How many of those are their key's most common answer.",
     )
 
+    saved_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="How long the replayed answers' sources took, when their runs are kept.",
+    )
+
 
 class ReplayReport(ApiModel):
     """How a workflow's steps were answered: asked or replayed, and what it saved (ADR 0153).
@@ -3508,6 +3528,12 @@ class ReplayReport(ApiModel):
 
     saved_usd: float = Field(ge=0.0, description="What every step's replayed answers saved.")
 
+    saved_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="How long every step's replayed answers' sources took (ADR 0177).",
+    )
+
 
 class WorkflowReplaySummary(ApiModel):
     """What replay did in one workflow, summed from its report (ADR 0155).
@@ -3530,6 +3556,12 @@ class WorkflowReplaySummary(ApiModel):
 
     steps: int = Field(ge=0, description="How many of its steps asked a model in them.")
 
+    tool_steps: int = Field(
+        default=0,
+        ge=0,
+        description="How many of its steps ran a replayable tool in them (ADR 0177).",
+    )
+
     asked: int = Field(ge=0, description="How many answers were asked of a model.")
 
     replayed: int = Field(ge=0, description="How many answers were replayed instead.")
@@ -3548,6 +3580,12 @@ class WorkflowReplaySummary(ApiModel):
         description="How many replayed answers saved an amount nobody knows.",
     )
 
+    saved_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="How long the replayed answers' sources took (ADR 0177).",
+    )
+
 
 class ReplaySummary(ApiModel):
     """What replay did across an instance's workflows (ADR 0155).
@@ -3563,6 +3601,12 @@ class ReplaySummary(ApiModel):
     spent_usd: float = Field(ge=0.0, description="What every workflow's asked answers cost.")
 
     saved_usd: float = Field(ge=0.0, description="What every workflow's replayed answers saved.")
+
+    saved_seconds: float = Field(
+        default=0.0,
+        ge=0.0,
+        description="How long every workflow's replayed answers' sources took (ADR 0177).",
+    )
 
 
 class ProviderStatus(ApiModel):

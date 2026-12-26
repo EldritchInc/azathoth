@@ -91,7 +91,7 @@ class WorkflowStepSpecification(BaseModel):
     )
 
     replay: ReplaySettings | None = None
-    """How the step replays its model's recorded answers, if it does (ADR 0153)."""
+    """How the step replays its model's recorded answers, or its tool's outputs (ADR 0177)."""
 
     distinct_from: tuple[UUID, ...] = ()
     """The steps whose model this step must never run on, nor they on its (ADR 0171)."""
@@ -214,22 +214,6 @@ class WorkflowStepSpecification(BaseModel):
                         f"Workflow step {self.id} reads variable {read.variable!r} from input "
                         f"{name!r}, which the step does not declare."
                     )
-
-        return self
-
-    @model_validator(mode="after")
-    def validate_replay_asks_a_model(self) -> Self:
-        """Ensure only a step that asks a model replays its answers (ADR 0153).
-
-        Raises:
-            ValueError: A tool step names a replay setting.
-        """
-
-        if self.replay is not None and isinstance(self.specification, ToolStepSpecification):
-            raise ValueError(
-                f"Workflow step {self.id} runs a tool, and only a step that asks a model "
-                "replays its answers."
-            )
 
         return self
 

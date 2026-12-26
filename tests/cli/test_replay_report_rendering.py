@@ -72,7 +72,9 @@ def test_a_step_that_does_not_replay_and_was_never_asked_twice_says_so() -> None
 
 
 def test_a_report_with_no_step_that_asked_a_model_says_so() -> None:
-    assert render_replay_report(report()).endswith("\n\nNo step asked a model.")
+    assert render_replay_report(report()).endswith(
+        "\n\nNo step asked a model or ran a replayable tool."
+    )
 
 
 def summary(*workflows: api.WorkflowReplaySummary) -> api.ReplaySummary:
@@ -158,3 +160,47 @@ def test_an_asked_answer_of_unknown_cost_is_counted_apart() -> None:
     rendered = render_replay_summary(summary(workflow(unpriced_asked=3)))
 
     assert "  Spent: $0.004200 (3 unpriced)\n" in rendered
+
+
+# A step running a replayable tool (ADR 0177)
+
+
+def test_a_tool_step_says_how_often_it_ran_and_the_time_replaying_saved() -> None:
+    tool = step(
+        kind="tool",
+        asked=3,
+        replayed=9,
+        spent_usd=0.0,
+        saved_usd=0.0,
+        unpriced_replayed=0,
+        compared=2,
+        agreeing=2,
+        saved_seconds=4.5,
+    )
+    rendered = render_replay_report(report(tool).model_copy(update={"saved_seconds": 4.5}))
+
+    assert rendered == (
+        f"Workflow: {WORKFLOW_ID}\n"
+        "Runs: 12 configured, 40 production\n"
+        "Spent: $0.000000\n"
+        "Saved: $0.000000\n"
+        "Saved time: 4.500 seconds\n"
+        "\n"
+        f"Step {STEP_ID} (a tool)\n"
+        "  Replay: 9 slots, scope model\n"
+        "  Ran: 3\n"
+        "  Replayed: 9 (75%)\n"
+        "  Saved: 4.500 seconds\n"
+        "  Stability: 2 of 2 agree (100%)"
+    )
+    assert render_replay_report(report(tool.model_copy(update={"compared": 0}))).endswith(
+        "  Stability: no inputs given twice"
+    )
+
+
+def test_a_summary_names_a_workflows_replayable_tool_steps_and_the_time_saved() -> None:
+    rendered = render_replay_summary(summary(workflow(tool_steps=2, saved_seconds=1.25)))
+
+    assert "  Steps that ran a replayable tool: 2\n" in rendered
+    assert rendered.endswith("  Saved time: 1.250 seconds")
+    assert "replayable tool" not in render_replay_summary(summary(workflow()))
