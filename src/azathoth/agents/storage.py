@@ -3,6 +3,8 @@
 An agent is kept as its latest change left it. Every change, its creation
 included, is also kept, in the order made, and none is ever changed or
 removed, so an agent's life can always be read back, an ended one's too.
+So is every grant that lets one agent's runs read another's slice, and
+every revocation of one (ADR 0175).
 """
 
 import threading
@@ -12,10 +14,12 @@ from pathlib import Path
 from typing import Final, Protocol
 from uuid import UUID, uuid4
 
+from azathoth.agents.grants import AgentGrant, AgentGrantKind, next_grant, stands
 from azathoth.agents.shapes import (
     Agent,
     AgentChange,
     AgentChangeKind,
+    AgentEndedError,
     AgentNotFoundError,
     changed,
     check_name,
@@ -62,12 +66,31 @@ AGENT_TABLES: Final = (
             """,
         ),
     ),
+    Table(
+        name="agent_grants",
+        statements=(
+            """
+            CREATE TABLE IF NOT EXISTS
+                agent_grants (
+                    reader_id TEXT NOT NULL,
+                    agent_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    kind TEXT NOT NULL,
+                    changed_at TEXT NOT NULL,
+                    document TEXT NOT NULL,
+                    PRIMARY KEY (reader_id, agent_id, revision)
+                )
+            """,
+        ),
+    ),
 )
 """The agents' tables, first declared in schema version 11, so nothing is backfilled.
 
 `agents` holds each agent as its latest change left it, replaced by every
 change. `agent_changes` holds every change to every agent, under the
 revision it raised the agent to, never changed or removed.
+`agent_grants` holds every grant and revocation between two agents, under
+the revision it raised their grant to, never changed or removed (ADR 0175).
 """
 
 
@@ -142,6 +165,53 @@ class AgentRepository(Protocol):
 
         ...
 
+    def grant(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        kind: AgentGrantKind,
+        *,
+        changed_by: ContextWriter,
+        changed_at: datetime,
+        reason: str | None = None,
+    ) -> AgentGrant:
+        """Give or revoke a grant that lets the reader's runs read the agent's slice; keep it.
+
+        Raises:
+            AgentNotFoundError: Either agent does not exist.
+            AgentEndedError: A grant is given for an agent that was ended.
+            AgentGrantError: The grant is given and stands, or revoked and
+                does not.
+            ValueError: The reader is the agent read, or the reason is refused.
+        """
+
+        ...
+
+    def grant_history(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> tuple[AgentGrant, ...]:
+        """Return every change to the grant between two agents, oldest first."""
+
+        ...
+
+    def may_read(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> bool:
+        """Return whether a grant that lets the reader's runs read the agent's slice stands."""
+
+        ...
+
+    def grants(
+        self,
+    ) -> tuple[AgentGrant, ...]:
+        """Return the last change of every grant that stands, oldest first."""
+
+        ...
+
 
 def _ordered(
     agents: Sequence[Agent],
@@ -158,6 +228,38 @@ def _ordered(
     )
 
 
+def _granting(
+    agents: dict[UUID, Agent | None],
+    kind: AgentGrantKind,
+) -> None:
+    """Require that both agents of a grant exist, and that neither was ended to give one.
+
+    Raises:
+        AgentNotFoundError: Either does not exist.
+        AgentEndedError: A grant is given for an agent that was ended.
+    """
+
+    for agent_id, agent in agents.items():
+        if agent is None:
+            raise AgentNotFoundError(agent_id)
+
+        if kind is AgentGrantKind.GRANTED and agent.ending is not None:
+            raise AgentEndedError(agent_id)
+
+
+def _standing(
+    histories: Sequence[tuple[AgentGrant, ...]],
+) -> tuple[AgentGrant, ...]:
+    """Return the last change of every grant that stands, oldest first."""
+
+    return tuple(
+        sorted(
+            (history[-1] for history in histories if stands(history)),
+            key=lambda grant: (grant.changed_at, str(grant.reader_id), str(grant.agent_id)),
+        )
+    )
+
+
 class InMemoryAgentRepository:
     """Keep agents in memory, for tests and short-lived instances."""
 
@@ -165,6 +267,7 @@ class InMemoryAgentRepository:
         self._lock = threading.Lock()
         self._agents: dict[UUID, Agent] = {}
         self._changes: dict[UUID, list[AgentChange]] = {}
+        self._grants: dict[tuple[UUID, UUID], list[AgentGrant]] = {}
 
     def create(
         self,
@@ -253,6 +356,64 @@ class InMemoryAgentRepository:
         with self._lock:
             return tuple(self._changes.get(agent_id, ()))
 
+    def grant(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        kind: AgentGrantKind,
+        *,
+        changed_by: ContextWriter,
+        changed_at: datetime,
+        reason: str | None = None,
+    ) -> AgentGrant:
+        """Give or revoke a grant that lets the reader's runs read the agent's slice; keep it."""
+
+        with self._lock:
+            _granting(
+                {reader_id: self._agents.get(reader_id), agent_id: self._agents.get(agent_id)},
+                kind,
+            )
+            history = self._grants.setdefault((reader_id, agent_id), [])
+            change = next_grant(
+                tuple(history),
+                reader_id=reader_id,
+                agent_id=agent_id,
+                kind=kind,
+                changed_by=changed_by,
+                changed_at=changed_at,
+                reason=reason,
+            )
+            history.append(change)
+
+        return change
+
+    def grant_history(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> tuple[AgentGrant, ...]:
+        """Return every change to the grant between two agents, oldest first."""
+
+        with self._lock:
+            return tuple(self._grants.get((reader_id, agent_id), ()))
+
+    def may_read(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> bool:
+        """Return whether a grant that lets the reader's runs read the agent's slice stands."""
+
+        return stands(self.grant_history(reader_id, agent_id))
+
+    def grants(
+        self,
+    ) -> tuple[AgentGrant, ...]:
+        """Return the last change of every grant that stands, oldest first."""
+
+        with self._lock:
+            return _standing([tuple(history) for history in self._grants.values()])
+
 
 def _document(
     row: Row,
@@ -260,6 +421,21 @@ def _document(
     """Return the document a row holds."""
 
     return require_text(row[0], "An agent's document was not text.")
+
+
+def _grant_rows(
+    session: Session,
+    reader_id: UUID,
+    agent_id: UUID,
+) -> tuple[AgentGrant, ...]:
+    """Return every change to the grant between two agents, oldest first."""
+
+    rows = session.fetchall(
+        "SELECT document FROM agent_grants WHERE reader_id = ? AND agent_id = ? ORDER BY revision",
+        (str(reader_id), str(agent_id)),
+    )
+
+    return tuple(AgentGrant.model_validate_json(_document(row)) for row in rows)
 
 
 def _insert_change(
@@ -409,6 +585,91 @@ class SqlAgentRepository:
             )
 
         return tuple(AgentChange.model_validate_json(_document(row)) for row in rows)
+
+    def grant(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        kind: AgentGrantKind,
+        *,
+        changed_by: ContextWriter,
+        changed_at: datetime,
+        reason: str | None = None,
+    ) -> AgentGrant:
+        """Give or revoke a grant that lets the reader's runs read the agent's slice; keep it."""
+
+        with self._database.transaction(lock="agents") as session:
+            found: dict[UUID, Agent | None] = {}
+
+            for named in (reader_id, agent_id):
+                row = session.fetchone(
+                    "SELECT document FROM agents WHERE agent_id = ?", (str(named),)
+                )
+                found[named] = None if row is None else Agent.model_validate_json(_document(row))
+
+            _granting(found, kind)
+            change = next_grant(
+                _grant_rows(session, reader_id, agent_id),
+                reader_id=reader_id,
+                agent_id=agent_id,
+                kind=kind,
+                changed_by=changed_by,
+                changed_at=changed_at,
+                reason=reason,
+            )
+            session.execute(
+                """
+                INSERT INTO agent_grants (reader_id, agent_id, revision, kind, changed_at, document)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(reader_id),
+                    str(agent_id),
+                    change.revision,
+                    change.kind.value,
+                    change.changed_at.isoformat(),
+                    change.model_dump_json(),
+                ),
+            )
+
+        return change
+
+    def grant_history(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> tuple[AgentGrant, ...]:
+        """Return every change to the grant between two agents, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            return _grant_rows(session, reader_id, agent_id)
+
+    def may_read(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+    ) -> bool:
+        """Return whether a grant that lets the reader's runs read the agent's slice stands."""
+
+        return stands(self.grant_history(reader_id, agent_id))
+
+    def grants(
+        self,
+    ) -> tuple[AgentGrant, ...]:
+        """Return the last change of every grant that stands, oldest first."""
+
+        with self._database.transaction(read_only=True) as session:
+            rows = session.fetchall(
+                "SELECT document FROM agent_grants ORDER BY reader_id, agent_id, revision"
+            )
+
+        histories: dict[tuple[UUID, UUID], list[AgentGrant]] = {}
+
+        for row in rows:
+            change = AgentGrant.model_validate_json(_document(row))
+            histories.setdefault((change.reader_id, change.agent_id), []).append(change)
+
+        return _standing([tuple(history) for history in histories.values()])
 
 
 class SQLiteAgentRepository(SqlAgentRepository):

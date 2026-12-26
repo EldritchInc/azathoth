@@ -21,7 +21,7 @@ from uuid import UUID
 from pydantic import BaseModel, JsonValue
 
 from azathoth import api
-from azathoth.agents import Agent, AgentChange, AgentChangeKind
+from azathoth.agents import Agent, AgentChange, AgentChangeKind, AgentGrant
 from azathoth.api.agents import LAUNCH_FAILED_PREFIX
 from azathoth.cli.agent_loop import agent_run
 from azathoth.cli.configuration import CliRuntimeConfiguration
@@ -30,6 +30,7 @@ from azathoth.cli.dispatching.agents import AgentHandlers
 from azathoth.cli.output_format import WorkflowOutputFormat
 from azathoth.cli.parsing.agents import (
     AGENT_END_ACTION,
+    AGENT_GRANT_ACTION,
     AGENT_PAUSE_ACTION,
     AGENT_RESUME_ACTION,
     AGENT_STOP_ACTION,
@@ -279,6 +280,79 @@ def agent_loop(
     return 0
 
 
+def render_grants(
+    grants: api.AgentGrants,
+) -> str:
+    """Return an agent's grants, as `azathoth agent grants` prints them."""
+
+    def listed(
+        heading: str,
+        held: tuple[AgentGrant, ...],
+        other: Callable[[AgentGrant], UUID],
+    ) -> list[str]:
+        if not held:
+            return [f"{heading}: none"]
+
+        return [
+            f"{heading}:",
+            *(
+                f"  {other(grant)}  (granted {writer_phrase(grant.changed_by)}, "
+                f"{grant.changed_at.isoformat()}){_because(grant.reason)}"
+                for grant in held
+            ),
+        ]
+
+    return "\n".join(
+        [
+            f"Grants of agent {grants.agent_id}:",
+            *listed("Reads", grants.reads, lambda grant: grant.agent_id),
+            *listed("Read by", grants.read_by, lambda grant: grant.reader_id),
+        ]
+    )
+
+
+def agent_grants(
+    agent_id: UUID,
+    output: str,
+) -> int:
+    """Print whose slices an agent's runs may read, and whose runs may read its."""
+
+    grants = _asked(lambda agents: agents.grants(agent_id))
+
+    if grants is None:
+        return 1
+
+    return _printed(grants, output, render_grants, grants)
+
+
+def agent_grant(
+    action: str,
+    reader_id: UUID,
+    agent_id: UUID,
+    reason: str | None,
+) -> int:
+    """Give or revoke a grant, and say so."""
+
+    granting = action == AGENT_GRANT_ACTION
+    grant = _asked(
+        lambda agents: (
+            agents.grant(reader_id, agent_id, reason=reason)
+            if granting
+            else agents.revoke(reader_id, agent_id, reason=reason)
+        )
+    )
+
+    if grant is None:
+        return 1
+
+    if granting:
+        print(f"Agent {reader_id} may read the slice of agent {agent_id}.")
+    else:
+        print(f"Agent {reader_id} may no longer read the slice of agent {agent_id}.")
+
+    return 0
+
+
 def agent_change(
     action: str,
     agent_id: UUID,
@@ -342,6 +416,8 @@ AGENT_HANDLERS = AgentHandlers(
     launch=agent_launch,
     loop=agent_loop,
     run=agent_run,
+    grants=agent_grants,
+    grant=agent_grant,
 )
 """What each `azathoth agent` command runs."""
 
@@ -350,6 +426,8 @@ __all__ = [
     "AGENT_HANDLERS",
     "agent_change",
     "agent_create",
+    "agent_grant",
+    "agent_grants",
     "agent_history",
     "agent_launch",
     "agent_list",
@@ -358,6 +436,7 @@ __all__ = [
     "render_agent",
     "render_agents",
     "render_change",
+    "render_grants",
     "render_history",
     "resume_paused_runs",
 ]

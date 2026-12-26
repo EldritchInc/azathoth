@@ -23,6 +23,9 @@ AGENT_END_ACTION: Final = "end"
 AGENT_LAUNCH_ACTION: Final = "launch"
 AGENT_LOOP_ACTION: Final = "loop"
 AGENT_RUN_ACTION: Final = "run"
+AGENT_GRANT_ACTION: Final = "grant"
+AGENT_REVOKE_ACTION: Final = "revoke"
+AGENT_GRANTS_ACTION: Final = "grants"
 
 AGENT_CHANGE_ACTIONS: Final = (
     AGENT_PAUSE_ACTION,
@@ -43,6 +46,7 @@ AGENT_INPUT_ATTRIBUTE: Final = "agent_input"
 AGENT_CLEAR_ATTRIBUTE: Final = "agent_clear"
 AGENT_EVERY_ATTRIBUTE: Final = "agent_every"
 AGENT_TIMES_ATTRIBUTE: Final = "agent_times"
+AGENT_READS_ATTRIBUTE: Final = "agent_reads"
 
 AGENT_OUTPUT_FORMATS: Final = ("text", "json")
 """How a command that reads agents prints them."""
@@ -259,6 +263,36 @@ def add_agent_parser(
         help="Each invocation's input, as JSON; null unless given.",
     )
 
+    shown_grants = actions.add_parser(
+        AGENT_GRANTS_ACTION,
+        help="Show whose slices an agent's runs may read, and whose runs may read its.",
+    )
+    _agent(shown_grants)
+    _output(shown_grants)
+
+    for granting, said in (
+        (AGENT_GRANT_ACTION, "Let one agent's runs read another agent's slice, never write it."),
+        (AGENT_REVOKE_ACTION, "Revoke a grant that let one agent's runs read another's slice."),
+    ):
+        changing_grant = actions.add_parser(granting, help=said)
+        changing_grant.add_argument(
+            AGENT_ID_ATTRIBUTE, type=UUID, metavar="READER_ID", help="The agent whose runs read."
+        )
+        changing_grant.add_argument(
+            "--reads",
+            dest=AGENT_READS_ATTRIBUTE,
+            type=UUID,
+            required=True,
+            metavar="AGENT_ID",
+            help="The agent whose slice they read.",
+        )
+        changing_grant.add_argument(
+            "--reason",
+            dest=AGENT_REASON_ATTRIBUTE,
+            metavar="REASON",
+            help="Why, kept with the change.",
+        )
+
     for action in AGENT_CHANGE_ACTIONS:
         changing = actions.add_parser(action, help=_CHANGE_HELP[action])
         _agent(changing)
@@ -275,6 +309,10 @@ __all__ = [
     "AGENT_CHANGE_ACTIONS",
     "AGENT_CLEAR_ATTRIBUTE",
     "AGENT_EVERY_ATTRIBUTE",
+    "AGENT_GRANTS_ACTION",
+    "AGENT_GRANT_ACTION",
+    "AGENT_READS_ATTRIBUTE",
+    "AGENT_REVOKE_ACTION",
     "AGENT_RUN_ACTION",
     "AGENT_TIMES_ATTRIBUTE",
     "AGENT_INPUT_ATTRIBUTE",

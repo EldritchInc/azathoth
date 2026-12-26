@@ -17,6 +17,10 @@ of its own. `launch` creates an agent and invokes its launch workflow in
 production for it, and stops the agent when that does not succeed
 (ADR 0175).
 
+An agent's runs read another agent's slice only by a grant, which
+`grant` gives and `revoke` revokes, each kept; `grants` names those that
+stand (ADR 0175).
+
 A run checks its agent before each step. Pausing an agent stops its runs
 there, unfinished, children and all, the pause climbing to each root;
 `paused_runs` names the roots, and each is resumed, by
@@ -39,6 +43,9 @@ from azathoth.agents import (
     AgentChangeKind,
     AgentChangeRefusedError,
     AgentEndedError,
+    AgentGrant,
+    AgentGrantError,
+    AgentGrantKind,
     AgentNotFoundError,
     AgentStatus,
 )
@@ -46,6 +53,7 @@ from azathoth.api.authorship import AuthorAccess
 from azathoth.api.browsing import RepositoriesAccess
 from azathoth.api.errors import ApiError, ConflictError, InvalidArgumentError, NotFoundError
 from azathoth.api.models import (
+    AgentGrants,
     AgentHistory,
     AgentLaunch,
     AgentList,
@@ -149,6 +157,105 @@ class Agents:
         agent = self.get(agent_id)
 
         return AgentHistory(agent=agent, changes=self._repositories().agents.changes(agent_id))
+
+    def grants(
+        self,
+        agent_id: UUID,
+    ) -> AgentGrants:
+        """Return the grants that stand of an agent: whose slices it reads, and who reads its.
+
+        It is the `read_agents` action (ADR 0175).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: No agent has the ID.
+        """
+
+        self.get(agent_id)
+        standing = self._repositories().agents.grants()
+
+        return AgentGrants(
+            agent_id=agent_id,
+            reads=tuple(grant for grant in standing if grant.reader_id == agent_id),
+            read_by=tuple(grant for grant in standing if grant.agent_id == agent_id),
+        )
+
+    def grant(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        *,
+        reason: str | None = None,
+    ) -> AgentGrant:
+        """Let the reader's runs read the agent's slice, as `azathoth agent grant` does.
+
+        The grant lets them read it, never write it, and what they read is
+        filtered by the compartments their callers may see. Neither agent
+        may have been ended. It is the `manage_agents` action, audited as
+        `agent_granted` (ADR 0175).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: Either agent does not exist.
+            ConflictError: Either was ended, or the grant stands already.
+            InvalidArgumentError: The reader is the agent read, or the
+                reason is refused.
+            InvalidAuthorError: Who is granting it could not be told.
+        """
+
+        return self._granted(reader_id, agent_id, AgentGrantKind.GRANTED, reason)
+
+    def revoke(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        *,
+        reason: str | None = None,
+    ) -> AgentGrant:
+        """Revoke a grant that let the reader's runs read the agent's slice, as `agent revoke` does.
+
+        A run reads by a grant only while it stands: the next read after it
+        is revoked is refused. It is the `manage_agents` action, audited as
+        `agent_revoked` (ADR 0175).
+
+        Raises:
+            InstanceClosedError: The instance was closed.
+            NotFoundError: Either agent does not exist.
+            ConflictError: No such grant stands.
+            InvalidArgumentError: The reader is the agent read, or the
+                reason is refused.
+            InvalidAuthorError: Who is revoking it could not be told.
+        """
+
+        return self._granted(reader_id, agent_id, AgentGrantKind.REVOKED, reason)
+
+    def _granted(
+        self,
+        reader_id: UUID,
+        agent_id: UUID,
+        kind: AgentGrantKind,
+        reason: str | None,
+    ) -> AgentGrant:
+        """Give or revoke one grant, as the author the instance records."""
+
+        writer = ContextWriter.of_author(self._author())
+        agents = self._repositories().agents
+
+        try:
+            return _refusing(
+                lambda: agents.grant(
+                    reader_id,
+                    agent_id,
+                    kind,
+                    changed_by=writer,
+                    changed_at=datetime.now(UTC),
+                    reason=reason,
+                )
+            )
+        except AgentNotFoundError as exc:
+            raise NotFoundError(str(exc)) from exc
+        except (AgentEndedError, AgentGrantError) as exc:
+            raise ConflictError(str(exc)) from exc
 
     def paused_runs(
         self,
@@ -501,7 +608,7 @@ def _refusing(
 
     try:
         return change()
-    except (AgentNotFoundError, AgentEndedError, AgentChangeRefusedError):
+    except (AgentNotFoundError, AgentEndedError, AgentChangeRefusedError, AgentGrantError):
         raise
     except ValidationError as exc:
         first = exc.errors()[0]

@@ -15,6 +15,8 @@ from azathoth.cli.parsing.agents import (
     AGENT_CREATE_ACTION,
     AGENT_ENDED_ATTRIBUTE,
     AGENT_EVERY_ATTRIBUTE,
+    AGENT_GRANT_ACTION,
+    AGENT_GRANTS_ACTION,
     AGENT_HISTORY_ACTION,
     AGENT_ID_ATTRIBUTE,
     AGENT_INPUT_ATTRIBUTE,
@@ -24,7 +26,9 @@ from azathoth.cli.parsing.agents import (
     AGENT_LOOP_ATTRIBUTE,
     AGENT_NAME_ATTRIBUTE,
     AGENT_OUTPUT_ATTRIBUTE,
+    AGENT_READS_ATTRIBUTE,
     AGENT_REASON_ATTRIBUTE,
+    AGENT_REVOKE_ACTION,
     AGENT_RUN_ACTION,
     AGENT_SHOW_ACTION,
     AGENT_TIMES_ATTRIBUTE,
@@ -44,6 +48,8 @@ class AgentHandlers:
     launch: Callable[[str, UUID, JsonValue, UUID | None, UUID | None], int]
     loop: Callable[[UUID, UUID | None, str | None], int]
     run: Callable[[UUID, float, int | None, JsonValue], int]
+    grants: Callable[[UUID, str], int]
+    grant: Callable[[str, UUID, UUID, str | None], int]
 
 
 def dispatch_agent_command(
@@ -86,6 +92,17 @@ def dispatch_agent_command(
 
     if action == AGENT_HISTORY_ACTION:
         return handlers.history(agent_id, output)
+
+    if action == AGENT_GRANTS_ACTION:
+        return handlers.grants(agent_id, output)
+
+    if action in (AGENT_GRANT_ACTION, AGENT_REVOKE_ACTION):
+        return handlers.grant(
+            action,
+            agent_id,
+            cast(UUID, getattr(arguments, AGENT_READS_ATTRIBUTE)),
+            cast(str | None, getattr(arguments, AGENT_REASON_ATTRIBUTE)),
+        )
 
     if action == AGENT_RUN_ACTION:
         return handlers.run(

@@ -309,6 +309,14 @@ azathoth
 │   │   ├── --every <SECONDS>
 │   │   ├── --times <N>
 │   │   └── --input <JSON>
+│   ├── grants <AGENT_ID>
+│   │   └── --output text|json
+│   ├── grant <READER_ID>
+│   │   ├── --reads <AGENT_ID>
+│   │   └── --reason <REASON>
+│   ├── revoke <READER_ID>
+│   │   ├── --reads <AGENT_ID>
+│   │   └── --reason <REASON>
 │   ├── pause <AGENT_ID>
 │   │   └── --reason <REASON>
 │   ├── resume <AGENT_ID>
@@ -4606,6 +4614,19 @@ an hour, and one that succeeds returns it to the interval. With
 Run 1 of agent <AGENT_ID>: succeeded, invocation <INVOCATION_ID>.
 Run 2 of agent <AGENT_ID>: failed, invocation <INVOCATION_ID>: <MESSAGE>
 Agent <AGENT_ID> is stopped, so its loop ends.
+```
+
+An agent's runs read its own slice and no other agent's, unless granted.
+`agent grant <READER_ID> --reads <AGENT_ID>` lets the reader's runs read
+the agent's slice, never write it, and `agent revoke` takes that back,
+each kept with who made it, when and why; `agent grants <AGENT_ID>` lists
+whose slices an agent's runs read and whose runs read its (ADR 0175). A
+step reads it with `slice: "agent:<AGENT_ID>"`, on `context_get` or a
+declared `context` read, filtered by the compartments its caller may see;
+without a grant the read fails:
+
+```text
+Agent <READER_ID> may not read the slice of agent <AGENT_ID>; grant it with `azathoth agent grant <READER_ID> --reads <AGENT_ID>`.
 ```
 
 `agent pause`, `resume`, `stop` and `end` change one, each with an optional

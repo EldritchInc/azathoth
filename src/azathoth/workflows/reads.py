@@ -28,8 +28,8 @@ from pydantic import (
 )
 
 from azathoth.context import Context
-from azathoth.mutable_context import AGENT_SLICE_PREFIX, check_key
-from azathoth.mutable_context.memory import ContextScope
+from azathoth.mutable_context import AGENT_SLICE_PREFIX, agent_slice, check_key
+from azathoth.mutable_context.memory import ContextScope, reached
 from azathoth.prompting import MEMORY_READ_EVENT_TYPE, template_variables
 from azathoth.wiki.pages import MAX_TOPIC_DEPTH
 from azathoth.wiki.recall import MAX_RECALLED
@@ -196,31 +196,45 @@ class RecallRead(_Read):
 class ContextRead(_Read):
     """Read the mutable context the run reads: one key's value, or every value without one.
 
-    `slice` is `agent` for the slice of the agent the run acts for; a read
-    of the instance's names none, so it is kept as it always was.
+    `slice` is `agent` for the slice of the agent the run acts for, or
+    `agent:` and another agent's ID for that agent's, which the run reads
+    when a grant lets its agent read it (ADR 0175); a read of the
+    instance's names none, so it is kept as it always was.
     """
 
     kind: Literal[MemoryReadKind.CONTEXT] = MemoryReadKind.CONTEXT
     key: str | None = None
-    slice: ContextScope | None = None
+    slice: str | None = None
 
     @field_validator("slice")
     @classmethod
     def instance_named_as_none(
         cls,
-        scope: ContextScope | None,
-    ) -> ContextScope | None:
-        """Keep a read of the instance's slice as one that names no slice."""
+        named: str | None,
+    ) -> str | None:
+        """Keep a read of the instance's slice as one that names no slice, and refuse any other.
 
-        return None if scope is ContextScope.INSTANCE else scope
+        Raises:
+            ValueError: The slice names none a step reads.
+        """
+
+        if named is None:
+            return None
+
+        scope = reached(named)
+
+        if scope is ContextScope.INSTANCE:
+            return None
+
+        return scope.value if isinstance(scope, ContextScope) else agent_slice(scope)
 
     @property
     def scope(
         self,
-    ) -> ContextScope:
-        """Return whose slice the read reads."""
+    ) -> ContextScope | UUID:
+        """Return whose slice the read reads: the instance's, its agent's, or another agent's ID."""
 
-        return self.slice or ContextScope.INSTANCE
+        return ContextScope.INSTANCE if self.slice is None else reached(self.slice)
 
     @field_validator("key")
     @classmethod
@@ -340,7 +354,14 @@ def describe_read(
         asked = f"input {read.asked_input}" if read.asked is None else repr(read.asked)
         what = f"what the wiki recalls of {asked}, at most {_counted(read.limit, 'subject')}"
     else:
-        whose = "the agent's context" if read.scope is ContextScope.AGENT else "the context"
+        scope = read.scope
+        whose = (
+            "the agent's context"
+            if scope is ContextScope.AGENT
+            else "the context"
+            if scope is ContextScope.INSTANCE
+            else f"agent {scope}'s context"
+        )
         what = f"every value of {whose}" if read.key is None else f"{whose}'s value of {read.key}"
 
     return f"{read.variable}: {what}, up to {_counted(read.max_tokens, 'token')}"

@@ -143,7 +143,9 @@ of the instance's, in the same way: a tree not started for production
 writes `run:`, its root run's ID, `/agent:` and the agent's ID, and reads
 the agent's values with those over them ([ADR 0174](../../../docs/adrs/0174-run-workflows-for-agents.md)). In a run that acts
 for no agent, either fails with `A run that acts for no agent has no
-agent's slice of the context.`
+agent's slice of the context.` `context_get` also takes `agent:` and
+another agent's ID, and reads that agent's slice as it stands when a grant
+lets the run's agent read it; `context_set` never writes one (ADR 0175).
 
 ## The Composition Tools
 

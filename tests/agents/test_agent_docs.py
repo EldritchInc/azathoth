@@ -105,7 +105,8 @@ def test_the_decision_names_every_status_change_and_table() -> None:
     for named in (*AgentStatus, *(kind for kind in AgentChangeKind if kind not in decided_later)):
         assert f"`{named.value}`" in decision, named
 
-    for table in AGENT_TABLES:
+    # Grants added `agent_grants`, decided by ADR 0175.
+    for table in (table for table in AGENT_TABLES if table.name != "agent_grants"):
         assert f"`{table.name}`" in decision, table.name
 
     assert "Schema version 11 adds `agents` and `agent_changes`" in decision

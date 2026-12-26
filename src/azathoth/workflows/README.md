@@ -429,7 +429,7 @@ template that no binding fills, cut to at most `max_tokens`:
 | `links` | The pages up to `hops` links from a subject, 1 to 3, 1 unless named. |
 | `topic` | The page of each subject in a topic, `depth` levels deep, 1 to 8, 1 unless named. |
 | `recall` | What the wiki recalls of a question, at most `limit` subjects, 1 to 50, 10 unless named. |
-| `context` | One `key`'s value of the instance's mutable context, or every value; with `"slice": "agent"`, of the agent's the run acts for. |
+| `context` | One `key`'s value of the instance's mutable context, or every value; with `"slice": "agent"`, of the agent's the run acts for; with `"slice": "agent:<AGENT_ID>"`, of another agent's its agent is granted (ADR 0175). |
 
 A wiki read names its `subject`, or `subject_input`, the step input that
 holds it; a recall names what it is `asked`, or `asked_input`. A tool step

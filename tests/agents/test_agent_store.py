@@ -265,4 +265,4 @@ def test_an_instance_opens_its_agents_and_its_schema_has_their_tables(
 
     assert open_repositories(tmp_path / "azathoth.db").agents.agent(agent.id) == agent
     assert all(table in SCHEMA_TABLES for table in AGENT_TABLES)
-    assert [table.name for table in AGENT_TABLES] == ["agents", "agent_changes"]
+    assert [table.name for table in AGENT_TABLES] == ["agents", "agent_changes", "agent_grants"]

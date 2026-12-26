@@ -226,6 +226,8 @@ def test_only_mcp_tools_standard_tools_and_managing_agents_always_ask_high_privi
         "agents.create": {Action.MANAGE_AGENTS},
         "agents.launch": {Action.MANAGE_AGENTS},
         "agents.set_loop": {Action.MANAGE_AGENTS},
+        "agents.grant": {Action.MANAGE_AGENTS},
+        "agents.revoke": {Action.MANAGE_AGENTS},
         "agents.pause": {Action.MANAGE_AGENTS},
         "agents.resume": {Action.MANAGE_AGENTS},
         "agents.stop": {Action.MANAGE_AGENTS},

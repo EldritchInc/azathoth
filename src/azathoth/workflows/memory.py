@@ -34,12 +34,14 @@ from azathoth.budgets.ceilings import tokens_at_most
 from azathoth.context import Context, ContextEvent, RunLineage, context_sensitivity
 from azathoth.mutable_context.memory import (
     ENVIRONMENT_MEMORY_MODULE,
+    ContextScope,
     ContextScopeError,
     MemoryAccess,
     active_memory,
     context_lines,
     context_reach,
     environment_memory,
+    granted_reach,
     providing_memory,
     read_target,
     visible_values,
@@ -482,8 +484,14 @@ class _Reading:
                 acts for no agent.
         """
 
+        scope = read.scope
+
         try:
-            reach = context_reach(self._lineage, read.scope)
+            reach = (
+                context_reach(self._lineage, scope)
+                if isinstance(scope, ContextScope)
+                else granted_reach(self._access.agents, self._lineage, scope)
+            )
         except ContextScopeError as exc:
             raise WorkflowMemoryReadError(str(exc)) from exc
 

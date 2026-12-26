@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter
 
-from azathoth.agents import Agent, AgentChange
+from azathoth.agents import Agent, AgentChange, AgentGrant
 from azathoth.costs import CostBasis
 from azathoth.mutable_context import ContextValue, ContextWrite
 from azathoth.sensitivity import DataPolicy, Sensitivity
@@ -3095,6 +3095,23 @@ class AgentList(ApiModel):
     )
 
 
+class AgentGrants(ApiModel):
+    """The grants that stand of one agent: whose slices its runs read, and whose runs read its.
+
+    Each is the grant's last change (ADR 0175).
+    """
+
+    agent_id: UUID
+
+    reads: tuple[AgentGrant, ...] = Field(
+        description="The grants that let this agent's runs read another agent's slice.",
+    )
+
+    read_by: tuple[AgentGrant, ...] = Field(
+        description="The grants that let another agent's runs read this agent's slice.",
+    )
+
+
 class AgentLaunch(ApiModel):
     """An agent launched, and how its launch workflow's invocation ended (ADR 0175).
 
@@ -3539,6 +3556,7 @@ __all__ = [
     "BudgetScope",
     "Budgets",
     "ContextChanged",
+    "AgentGrants",
     "AgentHistory",
     "AgentLaunch",
     "PausedRun",

@@ -268,6 +268,8 @@ class AuditEventKind(StrEnum):
     AGENT_ENDED = "agent_ended"
     AGENT_LAUNCHED = "agent_launched"
     AGENT_LOOPED = "agent_looped"
+    AGENT_GRANTED = "agent_granted"
+    AGENT_REVOKED = "agent_revoked"
     RESTRICTED_READ = "restricted_read"
     REQUEST_FAILED = "request_failed"
     JOB_CANCELLED = "job_cancelled"
@@ -340,6 +342,8 @@ _KIND_ACTIONS: Final[Mapping[AuditEventKind, Action]] = {
     AuditEventKind.AGENT_ENDED: Action.MANAGE_AGENTS,
     AuditEventKind.AGENT_LAUNCHED: Action.MANAGE_AGENTS,
     AuditEventKind.AGENT_LOOPED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_GRANTED: Action.MANAGE_AGENTS,
+    AuditEventKind.AGENT_REVOKED: Action.MANAGE_AGENTS,
     AuditEventKind.RESTRICTED_READ: Action.READ_RESTRICTED,
 }
 """The action each kind records; a refusal, `request_denied`, a failure, `request_failed`,

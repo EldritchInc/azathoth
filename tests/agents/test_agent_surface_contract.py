@@ -6,7 +6,9 @@ children. These tests pin what an agent holds and how it changes, what the
 service API's agents answer and which actions they are, what the spend
 ledger and the budgets keep, and which slices a step reaches, so that
 every change to them is a deliberate one. A paused agent's child stops as
-its root does, since pausing children (ADR 0175) changed that on purpose.
+its root does, since pausing children (ADR 0175) changed that on purpose,
+and a step reads another agent's slice only by a grant, never writing it,
+since grants (ADR 0175) changed that on purpose too.
 """
 
 import re
@@ -83,6 +85,7 @@ CHANGES = ("created", "paused", "resumed", "stopped", "ended", "looped")
 AGENT_COLUMNS = {
     "agents": ("agent_id", "created_at", "status", "document"),
     "agent_changes": ("agent_id", "revision", "kind", "changed_at", "document"),
+    "agent_grants": ("reader_id", "agent_id", "revision", "kind", "changed_at", "document"),
 }
 """The columns agents are kept in."""
 
@@ -97,6 +100,9 @@ AGENT_CALLS = {
         (AuditEventKind.AGENT_LAUNCHED,),
     ),
     "agents.set_loop": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_LOOPED,)),
+    "agents.grants": ((Action.READ_AGENTS,), (AuditEventKind.AGENT_READ,)),
+    "agents.grant": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_GRANTED,)),
+    "agents.revoke": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_REVOKED,)),
     "agents.pause": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_PAUSED,)),
     "agents.resume": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_RESUMED,)),
     "agents.stop": ((Action.MANAGE_AGENTS,), (AuditEventKind.AGENT_STOPPED,)),
@@ -218,25 +224,39 @@ def test_the_spend_ledger_and_budgets_keep_what_they_keep_today() -> None:
     assert columns(BUDGET_TABLES) == BUDGET_COLUMNS
 
 
-def test_a_step_reaches_the_instances_slice_or_its_own_agents_and_no_other() -> None:
+def test_a_step_reaches_the_instances_slice_its_own_agents_or_a_granted_one() -> None:
     assert tuple(scope.value for scope in ContextScope) == ("instance", "agent")
+
+    read = ContextRead.model_validate(
+        {
+            "kind": "context",
+            "variable": "held",
+            "max_tokens": 200,
+            "slice": f"agent:{UUID(int=3)}",
+        }
+    )
+
+    assert read.scope == UUID(int=3)
 
     with pytest.raises(ValueError, match="slice"):
         ContextRead.model_validate(
-            {
-                "kind": "context",
-                "variable": "held",
-                "max_tokens": 200,
-                "slice": f"agent:{UUID(int=3)}",
-            }
+            {"kind": "context", "variable": "held", "max_tokens": 200, "slice": "run:x"}
         )
 
 
-def test_a_context_tool_refuses_another_agents_slice(
+def test_a_context_tool_reads_another_agents_slice_only_by_a_grant(
     memory: MemoryAccess,
 ) -> None:
-    with pytest.raises(ToolExecutionError, match="a step reaches the `instance` slice or its"):
+    with pytest.raises(ToolExecutionError, match="may not read the slice of agent"):
         execute(memory, "get", {"slice": f"agent:{UUID(int=3)}"}, agent=UUID(int=4))
+
+    with pytest.raises(ToolExecutionError, match="never writes another agent's slice"):
+        execute(
+            memory,
+            "set",
+            {"key": "k", "value": 1, "slice": f"agent:{UUID(int=3)}"},
+            agent=UUID(int=4),
+        )
 
 
 def test_a_paused_agents_child_stops_as_its_root_does() -> None:
