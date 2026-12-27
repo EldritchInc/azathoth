@@ -1827,6 +1827,13 @@ class RunSummary(ApiModel):
         ),
     )
 
+    agent_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The agent the run's tree acts for, or None when it acts for none (ADRs 0174 and 0178)."
+        ),
+    )
+
 
 class StepMetrics(ApiModel):
     """What a step's strategy measured as it ran; what it did not measure is None."""
@@ -2042,11 +2049,6 @@ class RunDetail(RunSummary):
     lineage: RunLineage | None = Field(
         default=None,
         description="Where a run another run's step started came from; None for any other run.",
-    )
-
-    agent_id: UUID | None = Field(
-        default=None,
-        description="The agent the run's tree acts for, or None when it acts for none (ADR 0174).",
     )
 
     evaluations: tuple[RunEvaluation, ...] = Field(

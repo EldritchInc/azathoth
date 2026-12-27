@@ -7,6 +7,7 @@ from uuid import UUID
 
 from azathoth.persistence import Database, IntegrityError, Table
 from azathoth.workflows.execution import WorkflowRun
+from azathoth.workflows.run_agent_index import root_run_agent
 from azathoth.workflows.run_storage import read_run, store_run
 
 WORKFLOW_RUN_TABLES = (
@@ -135,6 +136,14 @@ class SqlWorkflowRunRepository:
             )
 
         return tuple(self._deserialize_payload(row[0]) for row in rows)
+
+    def runs_for_agent(
+        self,
+        agent_id: UUID,
+    ) -> tuple[WorkflowRun, ...]:
+        """Return the root runs acting for one agent in insertion order."""
+
+        return tuple(run for run in self.runs() if root_run_agent(run) == agent_id)
 
     @staticmethod
     def _deserialize_payload(

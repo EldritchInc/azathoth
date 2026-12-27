@@ -39,3 +39,11 @@ class WorkflowRunRepository(Protocol):
         """Return persisted runs for one workflow in insertion order."""
 
         ...
+
+    def runs_for_agent(
+        self,
+        agent_id: UUID,
+    ) -> tuple[WorkflowRun, ...]:
+        """Return the root runs acting for one agent in insertion order (ADR 0178)."""
+
+        ...

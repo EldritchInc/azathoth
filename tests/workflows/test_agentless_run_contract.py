@@ -116,8 +116,9 @@ RUN_SUMMARY_FIELDS = (
     "command",
     "feedback",
     "source",
+    "agent_id",
 )
-"""What the service API says of a kept run in a list of runs."""
+"""What the service API says of a kept run in a list of runs; None for an agent (ADR 0178)."""
 
 API_LINEAGE_FIELDS = (
     "depth",

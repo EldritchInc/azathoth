@@ -178,12 +178,16 @@ from azathoth.workflows import (
     decode_workflow_document,
     generate_workflow_candidate,
     journal_resumes,
+    root_run_agent,
     validate_idempotency_key,
     workflow_result,
 )
 from azathoth.workflows.replaying import ReplayMode, RunReplay
 
 SENSITIVITY_WITHOUT_INPUT_MESSAGE: Final = "A sensitivity labels a run's input; give input too."
+
+NO_RUNS_NAMED_MESSAGE: Final = "Name a workflow, an agent or both, whose runs to list."
+"""Why listing runs that names neither a workflow nor an agent is refused (ADR 0178)."""
 """What a run given a label but no input is refused with (ADR 0123)."""
 
 RUN_PRODUCER: Final = "azathoth.api"
@@ -679,42 +683,69 @@ class Runs:
 
     def list(
         self,
-        workflow_id: UUID,
+        workflow_id: UUID | None = None,
         *,
+        agent_id: UUID | None = None,
         limit: int | None = None,
     ) -> tuple[RunSummary, ...]:
-        """Return a workflow's kept runs newest first, at most `limit` of them (ADR 0121).
+        """Return kept runs newest first, at most `limit` of them (ADRs 0121 and 0178).
 
-        A workflow's runs are listed as `azathoth workflow runs` lists them:
-        a workflow since removed from configuration keeps its runs. Each is
-        judged by the revision that ran. A run that has not finished is not
-        kept yet, so it is not listed.
+        Given `workflow_id`, a workflow's runs are listed as `azathoth
+        workflow runs` lists them: a workflow since removed from
+        configuration keeps its runs. Given `agent_id`, the root runs acting
+        for that agent are listed, of every workflow, as `azathoth agent
+        runs` lists them; a child is listed under its parent, not here.
+        Given both, the agent's root runs of that workflow are listed. Each
+        is judged by the revision that ran. A run that has not finished is
+        not kept yet, so it is not listed.
 
         It is the `read_runs` action (ADR 0134).
 
         Raises:
             InstanceClosedError: The instance was closed.
-            InvalidArgumentError: The limit is below 1.
-            NotFoundError: The workflow is neither configured nor has runs.
+            InvalidArgumentError: The limit is below 1, or neither a workflow
+                nor an agent is named.
+            NotFoundError: The workflow is neither configured nor has runs,
+                or no agent has the ID `agent_id`.
         """
 
         if limit is not None and limit < 1:
             raise InvalidArgumentError(LIMIT_MESSAGE)
 
-        repositories = self._repositories()
-        runs = repositories.runs.runs_for_workflow(workflow_id)
-        history = repositories.workflows.revisions(workflow_id)
+        if workflow_id is None and agent_id is None:
+            raise InvalidArgumentError(NO_RUNS_NAMED_MESSAGE)
 
-        if not runs and not history:
-            raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+        repositories = self._repositories()
+
+        if agent_id is not None and repositories.agents.agent(agent_id) is None:
+            raise NotFoundError(f"No agent has ID {agent_id}.")
+
+        if workflow_id is None:
+            assert agent_id is not None
+            runs = repositories.runs.runs_for_agent(agent_id)
+        else:
+            runs = repositories.runs.runs_for_workflow(workflow_id)
+
+            if not runs and not repositories.workflows.revisions(workflow_id):
+                raise NotFoundError(f"Workflow {workflow_id} is not configured.")
+
+            if agent_id is not None:
+                runs = tuple(run for run in runs if root_run_agent(run) == agent_id)
 
         newest_first = sorted(runs, key=lambda run: run.started_at, reverse=True)[:limit]
+        workflow_ids = tuple(dict.fromkeys(run.workflow.id for run in newest_first))
+        histories = {listed: repositories.workflows.revisions(listed) for listed in workflow_ids}
         invocations = _invocations(repositories)
         judgments = latest_dispositions(repositories.feedback.feedback())
-        sources = _sources(repositories, workflow_id, invocations)
+        sources: dict[UUID, RunSource] = {}
+
+        for listed in workflow_ids:
+            sources.update(_sources(repositories, listed, invocations))
 
         return tuple(
-            _summary(run, _judged(run, history), invocations.get(run.id)).model_copy(
+            _summary(
+                run, _judged(run, histories[run.workflow.id]), invocations.get(run.id)
+            ).model_copy(
                 update={
                     "feedback": judgments.get(run.id),
                     "source": sources.get(run.id, "configured"),
@@ -769,7 +800,6 @@ class Runs:
             resumes=journal_resumes(entries),
             steps=tuple(_step_detail(step) for step in run.steps),
             lineage=_lineage(run.initial_context),
-            agent_id=_agent(run.initial_context),
             evaluations=tuple(
                 _evaluation(record)
                 for record in repositories.run_evaluations.evaluations_for_run(run_id)
@@ -1654,6 +1684,7 @@ def _summary(
         started_at=run.started_at,
         completed_at=run.completed_at,
         command=f"azathoth run show {run.id}",
+        agent_id=_agent(run.initial_context),
     )
 
 
