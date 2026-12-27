@@ -19,6 +19,7 @@ from azathoth.mutable_context import (
     SQLiteContextWorkflows,
 )
 from azathoth.persistence.repositories import SCHEMA_TABLES, open_repositories
+from azathoth.workflows import RUN_AGENT_TABLES
 
 AT = datetime(2026, 12, 26, 12, 0, tzinfo=UTC)
 
@@ -108,4 +109,7 @@ def test_an_instance_opens_its_compactor_and_its_schema_has_its_table(
         "context_compactions",
         "context_compaction_attempts",
     ]
-    assert SCHEMA_TABLES[-len(COMPACTION_TABLES) :] == COMPACTION_TABLES
+    assert (
+        SCHEMA_TABLES[-len(COMPACTION_TABLES) - len(RUN_AGENT_TABLES) : -len(RUN_AGENT_TABLES)]
+        == COMPACTION_TABLES
+    )

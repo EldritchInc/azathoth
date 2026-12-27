@@ -1,13 +1,15 @@
 """Durable workflow run evidence, in either database (ADR 0102).
 
-A run is stored with its context once (ADR 0160): see `run_storage`.
+A run is stored with its context once (ADR 0160): see `run_storage`. It is
+indexed by the agent its tree acts for as it is saved (ADR 0178): see
+`run_agent_index`.
 """
 
 from uuid import UUID
 
 from azathoth.persistence import Database, IntegrityError, Table
 from azathoth.workflows.execution import WorkflowRun
-from azathoth.workflows.run_agent_index import root_run_agent
+from azathoth.workflows.run_agent_index import RUN_AGENT_TABLES, index_run
 from azathoth.workflows.run_storage import read_run, store_run
 
 WORKFLOW_RUN_TABLES = (
@@ -44,7 +46,7 @@ class SqlWorkflowRunRepository:
         database: Database,
     ) -> None:
         self._database = database
-        database.prepare(WORKFLOW_RUN_TABLES)
+        database.prepare((*WORKFLOW_RUN_TABLES, *RUN_AGENT_TABLES))
 
     def save(
         self,
@@ -73,6 +75,7 @@ class SqlWorkflowRunRepository:
                         store_run(run),
                     ),
                 )
+                index_run(session, run)
         except IntegrityError as exc:
             raise ValueError(f"Workflow run {run.id} already exists.") from exc
 
@@ -141,9 +144,22 @@ class SqlWorkflowRunRepository:
         self,
         agent_id: UUID,
     ) -> tuple[WorkflowRun, ...]:
-        """Return the root runs acting for one agent in insertion order."""
+        """Return the root runs acting for one agent in insertion order, by its index."""
 
-        return tuple(run for run in self.runs() if root_run_agent(run) == agent_id)
+        with self._database.transaction() as session:
+            rows = session.fetchall(
+                """
+                SELECT workflow_runs.payload
+                FROM run_agents
+                JOIN workflow_runs ON workflow_runs.run_id = run_agents.run_id
+                WHERE run_agents.agent_id = ?
+                AND run_agents.root_run_id = run_agents.run_id
+                ORDER BY workflow_runs.sequence
+                """,
+                (str(agent_id),),
+            )
+
+        return tuple(self._deserialize_payload(row[0]) for row in rows)
 
     @staticmethod
     def _deserialize_payload(

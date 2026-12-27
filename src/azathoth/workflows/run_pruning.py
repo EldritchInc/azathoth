@@ -63,6 +63,7 @@ NAMING_TABLES: Final = (
 
 REMOVED_WITH_A_RUN: Final = (
     ("workflow_runs", "run_id"),
+    ("run_agents", "run_id"),
     ("run_journal", "run_id"),
     ("run_leases", "run_id"),
     ("run_children", "child_run_id"),

@@ -15,9 +15,10 @@ never replayed (ADR 0153); version 11 adds the tables of the data labels an
 operator declares each tool implementation may be given, and of the side
 effects the instance refuses tools do (ADR 0163), and every other table
 1.8 adds, through the mutable context's values and writes (ADR 0172) and
-agents and their changes (ADR 0174). A
-table added without a new version, or a version that drops a table, fails
-here.
+agents and their changes (ADR 0174); version 12 adds the table of the agent
+each kept run acts for, which backfills from the runs already kept (ADR
+0178). A table added without a new version, or a version that drops a
+table, fails here.
 """
 
 from datetime import UTC, datetime
@@ -63,6 +64,7 @@ from azathoth.tools import TOOL_POLICY_TABLES
 from azathoth.wiki import WIKI_TABLES
 from azathoth.workflows import (
     REPLAY_ANSWER_TABLES,
+    RUN_AGENT_TABLES,
     RUN_CHILD_TABLES,
     RUN_JOURNAL_TABLES,
     RUN_LEASE_TABLES,
@@ -156,6 +158,8 @@ VERSION_11_TABLE_NAMES = (
     "context_compaction_attempts",
 )
 
+VERSION_12_TABLE_NAMES = ("run_agents",)
+
 VERSION_3_TABLES = (*REVISION_LINEAGE_TABLES, *MODEL_PORTFOLIO_PROVENANCE_TABLES)
 
 VERSION_4_TABLES = MODEL_PORTFOLIO_POLICY_TABLES
@@ -182,7 +186,11 @@ VERSION_11_TABLES = (
     *COMPACTION_TABLES,
 )
 
-VERSION_10_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_11_TABLES)
+VERSION_12_TABLES = RUN_AGENT_TABLES
+
+VERSION_11_SCHEMA = tuple(table for table in SCHEMA_TABLES if table not in VERSION_12_TABLES)
+
+VERSION_10_SCHEMA = tuple(table for table in VERSION_11_SCHEMA if table not in VERSION_11_TABLES)
 
 VERSION_9_SCHEMA = tuple(table for table in VERSION_10_SCHEMA if table not in VERSION_10_TABLES)
 
@@ -286,6 +294,15 @@ def initialize_version_3(
     record_version(database, 3)
 
 
+def initialize_version_11(
+    database: PostgresDatabase,
+) -> None:
+    """Initialize a PostgreSQL database as an Azathoth of schema version 11 did."""
+
+    database.initialize(VERSION_11_SCHEMA)
+    record_version(database, 11)
+
+
 def initialize_version_10(
     database: PostgresDatabase,
 ) -> None:
@@ -363,8 +380,8 @@ def execute(
 # What each version holds
 
 
-def test_this_azathoth_uses_schema_version_11() -> None:
-    assert SCHEMA_VERSION == 11
+def test_this_azathoth_uses_schema_version_12() -> None:
+    assert SCHEMA_VERSION == 12
 
 
 def test_version_1_holds_the_tables_of_1_1() -> None:
@@ -476,13 +493,18 @@ def test_version_10_adds_the_replayed_answers_after_every_earlier_table() -> Non
 
 
 def test_version_11_adds_the_tool_policies_after_every_earlier_table() -> None:
-    assert names(SCHEMA_TABLES) == names(VERSION_10_SCHEMA) + VERSION_11_TABLE_NAMES
+    assert names(VERSION_11_SCHEMA) == names(VERSION_10_SCHEMA) + VERSION_11_TABLE_NAMES
     assert names(VERSION_11_TABLES) == VERSION_11_TABLE_NAMES
 
 
-def test_only_the_version_3_tables_backfill() -> None:
+def test_version_12_adds_the_run_agents_after_every_earlier_table() -> None:
+    assert names(SCHEMA_TABLES) == names(VERSION_11_SCHEMA) + VERSION_12_TABLE_NAMES
+    assert names(VERSION_12_TABLES) == VERSION_12_TABLE_NAMES
+
+
+def test_only_the_version_3_tables_and_the_run_agents_backfill() -> None:
     assert tuple(table.name for table in SCHEMA_TABLES if table.backfill is not None) == (
-        VERSION_3_TABLE_NAMES
+        VERSION_3_TABLE_NAMES + VERSION_12_TABLE_NAMES
     )
 
 
@@ -498,6 +520,7 @@ def test_every_table_is_created_only_if_it_does_not_exist() -> None:
         *VERSION_9_TABLES,
         *VERSION_10_TABLES,
         *VERSION_11_TABLES,
+        *VERSION_12_TABLES,
     ):
         for statement in table.statements:
             assert "IF NOT EXISTS" in statement, table.name
@@ -596,11 +619,11 @@ def test_an_sqlite_file_of_version_1_gains_the_new_tables_when_they_are_prepared
 # Upgrading a PostgreSQL database
 
 
-def test_a_fresh_postgresql_database_is_created_at_version_11(
+def test_a_fresh_postgresql_database_is_created_at_version_12(
     postgres_database: PostgresDatabase,
 ) -> None:
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.CREATED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert all(
         has_table(postgres_database, name)
         for name in (
@@ -614,6 +637,7 @@ def test_a_fresh_postgresql_database_is_created_at_version_11(
             + VERSION_9_TABLE_NAMES
             + VERSION_10_TABLE_NAMES
             + VERSION_11_TABLE_NAMES
+            + VERSION_12_TABLE_NAMES
         )
     )
 
@@ -630,7 +654,7 @@ def test_a_version_1_database_is_refused_until_initialized(
         with pytest.raises(DatabaseSchemaOutdatedError) as error:
             reader.prepare(SCHEMA_TABLES)
 
-        assert "has schema version 1, but this Azathoth uses version 11; run azathoth init" in str(
+        assert "has schema version 1, but this Azathoth uses version 12; run azathoth init" in str(
             error.value
         )
         assert not has_table(writer, "run_journal")
@@ -654,7 +678,7 @@ def test_initializing_a_version_1_database_upgrades_it_and_keeps_its_rows(
         )
 
         assert writer.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-        assert recorded_version(writer) == 11
+        assert recorded_version(writer) == 12
         assert all(has_table(writer, name) for name in VERSION_2_TABLE_NAMES)
         assert all(has_table(writer, name) for name in VERSION_3_TABLE_NAMES)
         assert all(has_table(writer, name) for name in VERSION_4_TABLE_NAMES)
@@ -665,6 +689,7 @@ def test_initializing_a_version_1_database_upgrades_it_and_keeps_its_rows(
         assert all(has_table(writer, name) for name in VERSION_9_TABLE_NAMES)
         assert all(has_table(writer, name) for name in VERSION_10_TABLE_NAMES)
         assert all(has_table(writer, name) for name in VERSION_11_TABLE_NAMES)
+        assert all(has_table(writer, name) for name in VERSION_12_TABLE_NAMES)
 
         reader.prepare(SCHEMA_TABLES)
 
@@ -725,7 +750,7 @@ def test_initializing_a_version_2_database_records_the_lineage_it_already_holds(
     )
 
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
 
     lineage = Lineage(kind=RevisionKind.WORKFLOW, id=UUID(WORKFLOW_ID))
 
@@ -750,7 +775,7 @@ def test_initializing_a_version_3_database_adds_the_policy_declarations(
 
     assert not has_table(postgres_database, "model_portfolio_policy_declarations")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert has_table(postgres_database, "model_portfolio_policy_declarations")
 
 
@@ -761,7 +786,7 @@ def test_initializing_a_version_4_database_adds_the_remote_tokens(
 
     assert not has_table(postgres_database, "remote_tokens")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert has_table(postgres_database, "remote_tokens")
 
 
@@ -772,7 +797,7 @@ def test_initializing_a_version_5_database_adds_the_portfolio_snapshots(
 
     assert not has_table(postgres_database, "remote_portfolio_snapshots")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert has_table(postgres_database, "remote_portfolio_snapshots")
 
 
@@ -783,7 +808,7 @@ def test_initializing_a_version_6_database_adds_the_remotes(
 
     assert not has_table(postgres_database, "remotes")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert has_table(postgres_database, "remotes")
 
 
@@ -794,7 +819,7 @@ def test_initializing_a_version_7_database_adds_the_service_jobs(
 
     assert not has_table(postgres_database, "service_jobs")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert all(has_table(postgres_database, name) for name in VERSION_8_TABLE_NAMES)
 
 
@@ -805,7 +830,7 @@ def test_initializing_a_version_8_database_adds_the_token_commands(
 
     assert not has_table(postgres_database, "remote_token_commands")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert all(has_table(postgres_database, name) for name in VERSION_9_TABLE_NAMES)
 
 
@@ -816,7 +841,7 @@ def test_initializing_a_version_9_database_adds_the_replayed_answers(
 
     assert not has_table(postgres_database, "replay_answers")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert all(has_table(postgres_database, name) for name in VERSION_10_TABLE_NAMES)
 
 
@@ -827,5 +852,19 @@ def test_initializing_a_version_10_database_adds_the_tool_policies(
 
     assert not has_table(postgres_database, "tool_data_label_policies")
     assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
-    assert recorded_version(postgres_database) == 11
+    assert recorded_version(postgres_database) == 12
     assert all(has_table(postgres_database, name) for name in VERSION_11_TABLE_NAMES)
+
+
+def test_initializing_a_version_11_database_indexes_the_runs_it_already_holds(
+    postgres_database: PostgresDatabase,
+) -> None:
+    initialize_version_11(postgres_database)
+
+    assert not has_table(postgres_database, "run_agents")
+    assert postgres_database.initialize(SCHEMA_TABLES) is InitializationOutcome.UPGRADED
+    assert recorded_version(postgres_database) == 12
+    assert all(has_table(postgres_database, name) for name in VERSION_12_TABLE_NAMES)
+
+    with postgres_database.transaction() as session:
+        assert session.fetchall("SELECT run_id FROM run_agents") == []

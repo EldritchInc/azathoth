@@ -15,7 +15,7 @@ SCHEMA_TABLE: Final = "azathoth_schema"
 READ_ONLY_LOCK_MESSAGE: Final = "A read-only transaction takes no lock, since it writes nothing."
 """Why a transaction asked both to lock a table and to only read is refused."""
 
-SCHEMA_VERSION: Final = 11
+SCHEMA_VERSION: Final = 12
 """The schema version this Azathoth uses.
 
 Version 2 adds the tables that record a run while it executes (ADR 0105).
@@ -39,7 +39,9 @@ mutable context's values and of every write to them (ADR 0172), and the
 tables of agents and of every change to one (ADR 0174), and the table of the
 grants of one agent's memory to another (ADR 0175), and the tables of the
 workflows an instance names to compact its context, of the compactions they
-made and of the attempts that made none (ADR 0176).
+made and of the attempts that made none (ADR 0176). Version 12 adds the
+table of the agent each kept run acts for, so an agent's runs can be listed
+(ADR 0178).
 """
 
 Parameter = str | int | float | bytes | None

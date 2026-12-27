@@ -132,6 +132,7 @@ from azathoth.workflows import (
     PRODUCTION_INVOCATION_RUN_TABLES,
     PRODUCTION_INVOCATION_TABLES,
     REPLAY_ANSWER_TABLES,
+    RUN_AGENT_TABLES,
     RUN_PROGRESS_TABLES,
     WORKFLOW_BENCHMARK_EXECUTION_TABLES,
     WORKFLOW_EXPERIMENT_TABLES,
@@ -220,6 +221,7 @@ SCHEMA_TABLES: Final[tuple[Table, ...]] = (
     *CONTEXT_TABLES,
     *AGENT_TABLES,
     *COMPACTION_TABLES,
+    *RUN_AGENT_TABLES,
 )
 """Every table of the schema, in the order `initialize` creates them.
 

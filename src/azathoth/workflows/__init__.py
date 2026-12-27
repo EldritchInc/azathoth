@@ -326,7 +326,7 @@ from azathoth.workflows.rollback import (
     WorkflowRollbackError,
     roll_back_workflow_production,
 )
-from azathoth.workflows.run_agent_index import root_run_agent
+from azathoth.workflows.run_agent_index import RUN_AGENT_TABLES, root_run_agent
 from azathoth.workflows.run_agents import (
     AGENT_HALT_CODES,
     RunAgentEndedError,
@@ -551,6 +551,7 @@ __all__ = [
     "RunAgentStoppedError",
     "RunAgentPausedError",
     "root_run_agent",
+    "RUN_AGENT_TABLES",
     "agent_halt",
     "BENCHMARK_INPUT_PRODUCER",
     "CITATIONS_EVIDENCE_LABEL",
